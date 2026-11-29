@@ -2294,7 +2294,7 @@
   //           flat bottom; `cover` = material ref of the fabric (area worked out, +15% waste)
   // cnc: yes adds the CNC clamping margin (+50 on length and width) to the cutting list blank.
   // Views, cutting list, material totals and the costing hand-off are all worked out from the parts.
-  var PART_SHAPES = { box: 1, taper: 1, round: 1, cushion: 1 };
+  var PART_SHAPES = { box: 1, taper: 1, round: 1, cushion: 1, profile: 1 };   // profile: made by the families (not offered in the parts editor)
   // Shane, 28 Nov 2026: a thickness can only be the thickness of a real material ("17mm Oak
   // Veneer" is 17, "Solid Oak - 25mm" is 25). The material's name sets it; anything else is refused.
   function matThick(name) {
@@ -2322,6 +2322,7 @@
     if (/glass|mirror/.test(t)) return GLASS;
     if (/mdf|chipboard|melamine/.test(t)) return MDF;
     if (/veneer|ply|board/.test(t)) return VENEER;
+    if (/rattan|cane|wicker/.test(t)) return '#e3cf98';
     return OAK;
   }
   function shadeHex(hex, f) {
@@ -2339,7 +2340,9 @@
       var q = { n: i + 1, name: String(p.name || ('Part ' + (i + 1))), shape: PART_SHAPES[p.shape] ? p.shape : 'box', code: String(p.mat || '').trim(),
         x: Number(p.x) || 0, y: Number(p.y) || 0, z: Number(p.z) || 0, w: Number(p.w), h: Number(p.h), d: Number(p.d),
         axis: p.axis === 'x' || p.axis === 'z' ? p.axis : 'y', end: Math.max(0, Number(p.end) || 0), corner: Math.max(0, Number(p.corner) || 0),
-        radius: Math.max(0, Number(p.radius) || 0), cnc: p.cnc === true || p.cnc === 'yes', cover: String(p.cover || '').trim(), note: String(p.note || '') };
+        radius: Math.max(0, Number(p.radius) || 0), cnc: p.cnc === true || p.cnc === 'yes', cover: String(p.cover || '').trim(), note: String(p.note || ''),
+        profile: Array.isArray(p.profile) ? p.profile.map(function (v) { return [Number(v[0]), Number(v[1])]; }) : null };
+      if (q.shape === 'profile' && !(q.profile && q.profile.length >= 3)) q.shape = 'box';
       var who = 'Part ' + q.n + ' (' + q.name + ')';
       if (!(q.w > 0 && q.h > 0 && q.d > 0)) throw new Error(who + ': width, height and depth must all be more than 0');
       if (!mats[q.code]) throw new Error(who + ': material ref "' + q.code + '" is not in the materials list');
@@ -2364,7 +2367,8 @@
     }
     var ai = { x: 0, y: 1, z: 2 }[q.shape === 'box' ? 'y' : q.axis], ui = ai === 0 ? 2 : 0, vi = ai === 1 ? 2 : 1;
     var cu = (q.lo[ui] + q.hi[ui]) / 2, cv = (q.lo[vi] + q.hi[vi]) / 2, hu = (q.hi[ui] - q.lo[ui]) / 2, hv = (q.hi[vi] - q.lo[vi]) / 2, o2 = [];
-    if (q.shape === 'round') for (var i = 0; i < 32; i++) { var t = 2 * Math.PI * i / 32; o2.push([hu * Math.cos(t), hv * Math.sin(t)]); }
+    if (q.shape === 'profile') o2 = q.profile.map(function (v) { return [v[0] - cu, v[1] - cv]; });     // the outline, absolute (u, v) in the part's plane
+    else if (q.shape === 'round') for (var i = 0; i < 32; i++) { var t = 2 * Math.PI * i / 32; o2.push([hu * Math.cos(t), hv * Math.sin(t)]); }
     else if (q.shape === 'box' && q.corner > 0) {
       var rc = Math.min(q.corner, hu, hv);
       [[hu - rc, hv - rc, 0], [-hu + rc, hv - rc, 1], [-hu + rc, -hv + rc, 2], [hu - rc, -hv + rc, 3]].forEach(function (c) {
@@ -2383,6 +2387,16 @@
       var len = sz[ai], dia = Math.max(sz[(ai + 1) % 3], sz[(ai + 2) % 3]);
       if (len < dia) return { L: dia, W: Math.min(sz[(ai + 1) % 3], sz[(ai + 2) % 3]), T: len, note: 'round Ø' + dia + (sz[(ai + 1) % 3] !== sz[(ai + 2) % 3] ? ' (oval)' : '') };
       return { L: len, W: dia, T: dia, unit: 'm', note: 'turned Ø' + dia + (q.end ? ' tapering to Ø' + q.end : '') };
+    }
+    if (q.shape === 'profile') {                       // the smallest board it can be cut from (rectangle along one of its edges)
+      var pf = q.profile, best = null, tq = sz[ai];
+      for (var e = 0; e < pf.length; e++) {
+        var a0 = pf[e], a1 = pf[(e + 1) % pf.length], dx = a1[0] - a0[0], dy = a1[1] - a0[1], ln = Math.hypot(dx, dy); if (!ln) continue;
+        dx /= ln; dy /= ln; var u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+        pf.forEach(function (v) { var u = v[0] * dx + v[1] * dy, w2 = -v[0] * dy + v[1] * dx; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, w2); v1 = Math.max(v1, w2); });
+        var A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A: A, a: u1 - u0, b: v1 - v0 };
+      }
+      return { L: Math.round(Math.max(best.a, best.b)), W: Math.round(Math.min(best.a, best.b)), T: tq, note: 'cut to the outline (side view)' };
     }
     var s3 = sz.slice().sort(function (a, b) { return b - a; });
     return { L: s3[0], W: s3[1], T: s3[2], note: q.shape === 'taper' && q.end ? 'tapers to ' + q.end + ' at the ' + (q.axis === 'y' ? 'foot' : 'end') : q.corner ? 'R' + q.corner + ' corners' : '' };
@@ -2835,18 +2849,52 @@
   }
   // Table / bench / stool: a top on four legs with aprons; optional stretchers and a seat cushion
   function famLegged(s) {
-    var W = famNum(s.width, 0), H = famNum(s.height, 0), D = famNum(s.depth, 0), tp = s.top || {}, tt = famNum(tp.thickness, 30);
-    var lg = s.legs || {}, ls = famNum(lg.size, 50), li = famNum(lg.inset, 0), ap = s.apron || {}, ah = famNum(ap.height, 0), at = famNum(ap.thickness, 22), asb = famNum(ap.setBack, 10);
+    var W = famNum(s.width, 0), H = famNum(s.height, 0), D = famNum(s.depth, 0), tp = s.top || {}, cane = tp.type === 'cane', tt = cane ? famNum(tp.frameHeight, 60) : famNum(tp.thickness, 30);
+    var lg = s.legs || {}, compass = lg.type === 'compass', ls = compass ? (matThick(lg.material) || famNum(lg.size, 23)) : famNum(lg.size, 50), li = famNum(lg.inset, 0), ap = s.apron || {}, ah = famNum(ap.height, 0), at = famNum(ap.thickness, 22), asb = famNum(ap.setBack, 10);
     var mats = [famMat(tp, 'M1'), famMat(lg, 'M2')], parts = [], hw = [], lh = H - tt;
     if (!(W > 0 && H > 0 && D > 0)) throw new Error('Width, height and depth must all be more than 0');
     if (lh < 50) throw new Error('The top is thicker than the height allows');
-    if (2 * (li + ls) >= Math.min(W, D)) throw new Error('The legs touch: smaller legs or less inset');
+    if (!compass && 2 * (li + ls) >= Math.min(W, D)) throw new Error('The legs touch: smaller legs or less inset');
     function P(name, w, h, d, x, y, z, code, extra) { var p = { name: name, shape: 'box', mat: code, w: w, h: h, d: d, x: x, y: y, z: z }; for (var k in extra || {}) p[k] = extra[k]; parts.push(p); }
-    var shape = tp.shape || 'rect';
-    if (shape === 'rect') P('Top', W, tt, D, 0, lh, 0, mats[0].code, { corner: famNum(tp.corner, 0), cnc: famNum(tp.corner, 0) > 0 ? 'yes' : 'no' });
+    var shape = cane ? 'rect' : (tp.shape || 'rect');
+    if (cane) {
+      // seat frame (Shane, 29 Nov, Grace Bench): rails on edge round the outside, dividers between the cane panels,
+      // the cane 2 below the top; the rail width is the frame material's thickness
+      var rw = matThick(tp.material) || famNum(tp.thickness, 23), np = Math.max(1, Math.round(famNum(tp.panels, 3))), iw = W - 2 * rw - (np - 1) * rw, cd = D - 2 * rw;
+      var pw = typeof tp.panelWidths === 'string' ? tp.panelWidths.split(/[,\s]+/).filter(Boolean).map(Number) : (tp.panelWidths || []).map(Number);
+      if (pw.length !== np) pw = split(iw, np);
+      else if (Math.abs(pw.reduce(function (a, b) { return a + b; }, 0) - iw) > 1) throw new Error('The cane panels add up to ' + pw.reduce(function (a, b) { return a + b; }, 0) + ' but ' + Math.round(iw * 10) / 10 + ' fits between the rails (blank = equal)');
+      if (pw.some(function (v) { return v < 100; }) || cd < 100) throw new Error('The cane panels are too small: fewer panels or a bigger seat');
+      var dh = Math.min(rw, tt - 2), cm = famMat(tp.cane || { material: 'Natural fibre rattan' }, 'M2');
+      if (!cm.material) cm.material = 'Natural fibre rattan';
+      mats.push(cm);
+      P('Seat rail, long', W, tt, rw, 0, lh, 0, mats[0].code); P('Seat rail, long', W, tt, rw, 0, lh, D - rw, mats[0].code);
+      P('Seat rail, end', rw, tt, cd, 0, lh, rw, mats[0].code); P('Seat rail, end', rw, tt, cd, W - rw, lh, rw, mats[0].code);
+      var px = rw;
+      pw.forEach(function (w0, i) {
+        P('Cane panel', w0, 2, cd, px, H - 4, rw, cm.code, { note: 'woven cane, 2 below the top' });
+        px += w0;
+        if (i < np - 1) { P('Seat divider', rw, dh, cd, px, H - 2 - dh, rw, mats[0].code, { note: 'top 2 below the seat top' }); px += rw; }
+      });
+    }
+    else if (shape === 'rect') P('Top', W, tt, D, 0, lh, 0, mats[0].code, { corner: famNum(tp.corner, 0), cnc: famNum(tp.corner, 0) > 0 ? 'yes' : 'no' });
     else P('Top', W, tt, D, 0, lh, 0, mats[0].code, { shape: 'round', axis: 'y', cnc: 'yes' });
     var x0 = li, x1 = W - li - ls, z0 = li, z1 = D - li - ls;
     if (shape !== 'rect') { x0 = W / 2 - (W / 2 - li - ls) * 0.72 - ls / 2; x1 = W - x0 - ls; z0 = D / 2 - (D / 2 - li - ls) * 0.72 - ls / 2; z1 = D - z0 - ls; }   // legs inside the curve
+    var cmp = null;
+    if (compass) {
+      // compass legs (Grace Bench): at each end two boards meet under the middle of the seat, butted on the centre
+      // line down to the apex, and splay out to the front and back edges; feet in from the edges by the inset
+      var lt = famNum(lg.top, 74), lf = famNum(lg.foot, 30), la = famNum(lg.apex, 60), zc = D / 2;
+      if (la >= lh - 50) throw new Error('The legs join too low: less below the seat');
+      if (li + lf >= zc - 20) throw new Error('The compass legs are too wide at the floor for the depth');
+      var front = [[li, 0], [li + lf, 0], [zc, lh - la], [zc, lh], [zc - lt, lh]], back = front.map(function (v) { return [D - v[0], v[1]]; }).reverse();
+      [li, W - li - ls].forEach(function (lx) {
+        P('Compass leg', ls, lh, zc - li, lx, 0, li, mats[1].code, { shape: 'profile', axis: 'x', profile: front, note: 'feet rounded' });
+        P('Compass leg', ls, lh, zc - li, lx, 0, zc, mats[1].code, { shape: 'profile', axis: 'x', profile: back, note: 'feet rounded' });
+      });
+      cmp = { zt: zc - lt / 2, zf: li + lf / 2 };   // the leg's centre line: top middle, foot middle (front leg)
+    } else
     [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].forEach(function (q) { P('Leg', ls, lh, ls, q[0], 0, q[1], mats[1].code, { shape: famLegShape(lg), axis: 'y', end: famNum(lg.end, 0) }); });
     var am = null;
     if (ah > 0) {
@@ -2858,8 +2906,13 @@
     }
     // stretchers: from the apron material (its thickness), else from the leg material; centred on the legs
     var st = s.stretchers || {}, sty = famNum(st.height, 150), sth = Math.max(famNum(st.size, 40), am ? at : ls), stc = am ? am.code : mats[1].code, sw = am ? at : ls, so = (ls - sw) / 2;
-    if (sth > ls && !am) sth = ls;
-    if (st.type === 'sides' || st.type === 'H') {
+    if (sth > ls && !am && !compass) sth = ls;
+    if (compass && (st.type || 'none') !== 'none') {
+      // two long rails between the end frames, one on each leg's centre line (the leg thickness wide, tenoned into the legs)
+      var yc = sty + sth / 2, zr = cmp.zf + (cmp.zt - cmp.zf) * yc / lh, rwd = ls;
+      P('Long rail', W - 2 * (li + ls), sth, rwd, li + ls, sty, zr - rwd / 2, mats[1].code, { note: 'plus tenons into the legs' });
+      P('Long rail', W - 2 * (li + ls), sth, rwd, li + ls, sty, D - zr - rwd / 2, mats[1].code, { note: 'plus tenons into the legs' });
+    } else if (st.type === 'sides' || st.type === 'H') {
       P('Stretcher, side', sw, sth, z1 - z0 - ls, x0 + so, sty, z0 + ls, stc); P('Stretcher, side', sw, sth, z1 - z0 - ls, x1 + so, sty, z0 + ls, stc);
       if (st.type === 'H') P('Stretcher, middle', x1 - x0 - ls, sth, sw, x0 + ls, sty, (D - sw) / 2, stc);
     } else if (st.type === 'box') {
