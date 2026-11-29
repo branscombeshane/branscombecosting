@@ -2438,7 +2438,14 @@
     totals.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
     var used = {}; list.forEach(function (q) { used[q.code] = 1; if (q.cover) used[q.cover] = 1; });
     var hardware = (s.hardware || []).filter(function (h) { return h && (h.item || h.name); }).map(function (h) { return { code: String(h.code || ''), qty: Number(h.qty) || 1, name: String(h.item || h.name) }; });
-    var den = pickScale(function (k) { return (W + D) * k + 56 <= 200 && (H + D) * k + 60 <= 186; });
+    // the largest scale that still leaves (client) a 3D view at least 90 across beside the side or top view and
+    // (workshop) room for the part-numbered 3D and the positions table (Shane, 29 Nov: "spacing can be improved")
+    var den = pickScale(function (k) {
+      var w = W * k, h = H * k, d = D * k, oy = 26 + h, sx = 30 + w + 34, ty = oy + 30;
+      if (sx + d > 228 || ty + d + 16 > 214 || w > 124) return false;
+      var r1 = Math.min(318 - (sx + d + 22), 205), r2 = Math.min(318 - sx, 214 - ty);
+      return Math.max(r1, r2) >= 90;
+    });
     return { scale: '1:' + den, k: 1 / den, list: list, bb: bb, W: W, H: H, D: D, parts: parts, totals: totals, hardware: hardware, fam: s._fam || null,
       materials: materialsOf(Object.keys(used).map(function (c) { return matByCode[c]; })),
       overall: { width: Math.round(W), depth: Math.round(D), height: Math.round(H) } };
@@ -2527,7 +2534,8 @@
   }
   var CHAIN_K = 0.1;                               // scale of the chain being labelled (too small on paper = no label)
   function chainVals(e) { var v = []; for (var i = 1; i < e.length; i++) { var g = e[i] - e[i - 1]; v.push(g * CHAIN_K < 2.6 ? '' : Math.round(g)); } return v; }
-  function partsDims(m, ox, oy, sx, ty) {
+  function partsDims(m, ox, oy, sx, ty, soy) {
+    if (soy == null) soy = oy;                     // the side view's floor line (its own when the views are stacked)
     var k = m.k, w = m.W * k, h = m.H * k, d = m.D * k, lo = m.bb.lo, hi = m.bb.hi, L = m.list, out = '';
     CHAIN_K = k;
     function standing(q) { return q.lo[1] <= lo[1] + 5 || (q.hi[1] - q.lo[1]) >= 0.6 * m.H; }
@@ -2542,11 +2550,11 @@
     // side: front to back
     var ez = []; L.forEach(function (q) { if (standing(q)) ez.push(q.lo[2], q.hi[2]); });
     var cz = edgeChain(lo[2], hi[2], ez);
-    if (cz.length > 2) out += hChain(cz.map(function (v) { return sx + (v - lo[2]) * k; }), chainVals(cz), oy + 5, oy);
+    if (cz.length > 2) out += hChain(cz.map(function (v) { return sx + (v - lo[2]) * k; }), chainVals(cz), soy + 5, soy);
     // side: levels of parts spanning most of the depth
     var ey2 = []; L.forEach(function (q) { if (q.hi[1] - q.lo[1] < 5) return; if ((q.hi[2] - q.lo[2]) >= 0.5 * m.D && !standing(q)) ey2.push(q.lo[1], q.hi[1]); });
     var cy2 = edgeChain(lo[1], hi[1], ey2);
-    if (cy2.length > 2) out += vChain(cy2.slice().reverse().map(function (v) { return oy - (v - lo[1]) * k; }), chainVals(cy2).reverse(), sx - 6, sx);
+    if (cy2.length > 2) out += vChain(cy2.slice().reverse().map(function (v) { return soy - (v - lo[1]) * k; }), chainVals(cy2).reverse(), sx - 6, sx);
     // top: the legs under the top, dashed, with their positions
     var legs = L.filter(function (q) { return q.lo[1] <= lo[1] + 5 && (q.hi[0] - q.lo[0]) < 0.3 * m.W && (q.hi[2] - q.lo[2]) < 0.3 * m.D; });
     legs.forEach(function (q) { out += rect(ox + (q.lo[0] - lo[0]) * k, ty + (q.lo[2] - lo[2]) * k, (q.hi[0] - q.lo[0]) * k, (q.hi[2] - q.lo[2]) * k, 0.2, 'none', DASH); });
@@ -2557,14 +2565,24 @@
       out += text(ox + 1, ty + d + 4, 'dashed: legs under the top', 1.6, { fill: '#555' });
     }
     // overall sizes
-    out += hChain([ox, ox + w], [Math.round(m.W)], oy - h - 5, oy - h) + vChain([oy - h, oy], [Math.round(m.H)], sx + d + 6, sx + d) +
-      hChain([sx, sx + d], [Math.round(m.D)], oy + 11, oy) + vChain([ty, ty + d], [Math.round(m.D)], ox + w + 6, ox + w);
+    out += hChain([ox, ox + w], [Math.round(m.W)], oy - h - 5, oy - h) + vChain([soy - h, soy], [Math.round(m.H)], sx + d + 6, sx + d) +
+      hChain([sx, sx + d], [Math.round(m.D)], soy + 11, soy) + vChain([ty, ty + d], [Math.round(m.D)], ox + w + 6, ox + w);
     return out;
   }
   TEMPLATES.parts = {
     build: buildParts,
     clientViews: function (s, m) {
       var k = m.k, w = m.W * k, h = m.H * k, d = m.D * k, oy = 26 + h, sx = 30 + w + 34, ty = oy + 30, ix = sx + d + 22;
+      // a long, low piece (bench, sideboard): front, top and side stacked down the left, evenly spaced, and the
+      // 3D in the whole right-hand column (Shane, 29 Nov: "spacing on the drawing can be improved")
+      var slack = 196 - (96 + 2 * h + d), cx = 30 + Math.max(w, d) + 34;
+      if (m.W >= 2.5 * Math.max(m.H, m.D) && slack >= 0 && 318 - cx >= 100) {
+        var gp = slack / 4, fy = 18 + gp + 8 + h, tY = fy + 30 + gp, sy = tY + d + 28 + gp + h;
+        return partsView(s, m, 30, fy, 'front') + viewTitle(24, fy + 18, 1, 'FRONT VIEW', m.scale) +
+          partsView(s, m, 30, tY, 'top') + viewTitle(24, tY + d + 12, 2, 'TOP VIEW', m.scale) +
+          partsView(s, m, 30, sy, 'side') + viewTitle(24, sy + 18, 3, 'SIDE VIEW', m.scale) + partsDims(m, 30, fy, 30, tY, sy) +
+          partsIso(s, m, cx, 18, 318 - cx, 196 - 14, false) + viewTitle(cx, 210, 4, '3D VIEW', 'not to scale');
+      }
       var out = partsView(s, m, 30, oy, 'front') + viewTitle(24, oy + 18, 1, 'FRONT VIEW', m.scale) +
         partsView(s, m, sx, oy, 'side') + viewTitle(sx, oy + 18, 2, 'SIDE VIEW', m.scale) +
         partsView(s, m, 30, ty, 'top') + viewTitle(24, ty + d + 12, 3, 'TOP VIEW', m.scale) + partsDims(m, 30, oy, sx, ty);
