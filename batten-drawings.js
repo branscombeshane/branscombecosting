@@ -2750,9 +2750,15 @@
       out += line(a0[0], a0[1], a1[0], a1[1], 0.2) + line(e0[0], e0[1], e1[0], e1[1], 0.25);
     }
     var ring = chestShell(m, 0, 0, 1, 24).map(function (p) { return P(p[0], -p[1], D); });
+    // seen through the open base, under the drawers: the inside face of the left side (leg) and the centre
+    // support as a solid (its front edge and the side facing the viewer); the faces drawn after cover the rest
+    if (m.yB > 0) out += poly([P(m.T, 0, 0), P(m.T, m.yB, 0), P(m.T, m.yB, D), P(m.T, 0, D)], '#c4aa82', 0.2);
+    if (m.support) {
+      var sx0 = W / 2 - m.T / 2, sx1 = W / 2 + m.T / 2, sz0 = m.B + m.T, sz1 = D - m.fT - m.T;
+      out += poly([P(sx1, 0, sz0), P(sx1, m.yB, sz0), P(sx1, m.yB, sz1), P(sx1, 0, sz1)], '#c4aa82', 0.2);
+      out += poly([P(sx0, 0, sz1), P(sx1, 0, sz1), P(sx1, m.yB, sz1), P(sx0, m.yB, sz1)], '#d8c19c', 0.2);
+    }
     out += poly(ring, '#d8c19c', 0.3);
-    var sTop = Math.min(m.yB, m.faces.reduce(function (a, f) { return Math.min(a, f.bot); }, m.H));
-    if (m.support && sTop > 0) out += poly([P(W / 2 - m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, sTop, D - m.fT - m.T), P(W / 2 - m.T / 2, sTop, D - m.fT - m.T)], '#8a6a48', 0.2);
     m.faces.forEach(function (f) {
       var rr = m.R - m.T - m.g, tl = f.c === 0 && f.r === 0, tr = f.c === m.cols - 1 && f.r === 0, pts = [];
       pts.push([f.x, f.bot]); pts.push([f.x + f.w, f.bot]);
