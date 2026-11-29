@@ -2330,6 +2330,16 @@
     function c(v) { return Math.max(0, Math.min(255, Math.round(v * f))); }
     return '#' + ((1 << 24) + (c(n >> 16) << 16) + (c((n >> 8) & 255) << 8) + c(n & 255)).toString(16).slice(1);
   }
+  function profileRect(pf) {
+    var best = null;
+    for (var e = 0; e < pf.length; e++) {
+      var a0 = pf[e], a1 = pf[(e + 1) % pf.length], dx = a1[0] - a0[0], dy = a1[1] - a0[1], ln = Math.hypot(dx, dy); if (!ln) continue;
+      dx /= ln; dy /= ln; var u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      pf.forEach(function (v) { var u = v[0] * dx + v[1] * dy, w2 = -v[0] * dy + v[1] * dx; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, w2); v1 = Math.max(v1, w2); });
+      var A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A: A, a: u1 - u0, b: v1 - v0 };
+    }
+    return best;
+  }
   function partsNorm(s) {
     var mats = {};
     (s.materials || []).forEach(function (x) { if (x && String(x.code || '').trim()) mats[String(x.code).trim()] = x; });
@@ -2341,7 +2351,8 @@
         x: Number(p.x) || 0, y: Number(p.y) || 0, z: Number(p.z) || 0, w: Number(p.w), h: Number(p.h), d: Number(p.d),
         axis: p.axis === 'x' || p.axis === 'z' ? p.axis : 'y', end: Math.max(0, Number(p.end) || 0), corner: Math.max(0, Number(p.corner) || 0),
         radius: Math.max(0, Number(p.radius) || 0), cnc: p.cnc === true || p.cnc === 'yes', cover: String(p.cover || '').trim(), note: String(p.note || ''),
-        profile: Array.isArray(p.profile) ? p.profile.map(function (v) { return [Number(v[0]), Number(v[1])]; }) : null };
+        profile: Array.isArray(p.profile) ? p.profile.map(function (v) { return [Number(v[0]), Number(v[1])]; }) : null,
+        cutL: Number(p.cutL) || 0, cutPlus: Number(p.cutPlus) || 0 };
       if (q.shape === 'profile' && !(q.profile && q.profile.length >= 3)) q.shape = 'box';
       var who = 'Part ' + q.n + ' (' + q.name + ')';
       if (!(q.w > 0 && q.h > 0 && q.d > 0)) throw new Error(who + ': width, height and depth must all be more than 0');
@@ -2349,6 +2360,7 @@
       if (q.cover && !mats[q.cover]) throw new Error(who + ': cover ref "' + q.cover + '" is not in the materials list');
       q.mat = mats[q.code];
       var mt = matThick(q.mat.material), md = Math.min(q.w, q.h, q.d);
+      if (q.shape === 'profile') { var pr0 = profileRect(q.profile), ln0 = [q.w, q.h, q.d][{ x: 0, y: 1, z: 2 }[q.axis]]; md = Math.round(Math.min(ln0, pr0.a, pr0.b) * 10) / 10; }
       if (mt != null && Math.abs(mt - md) > 0.01) throw new Error(who + ': it is ' + md + ' thick, but ' + q.mat.material + ' is ' + mt + ' mm. Change the part to ' + mt + ', or give it a ' + md + ' mm material.');
       q.lo = [q.x, q.y, q.z]; q.hi = [q.x + q.w, q.y + q.h, q.z + q.d];
       return q;
@@ -2389,16 +2401,12 @@
       return { L: len, W: dia, T: dia, unit: 'm', note: 'turned Ø' + dia + (q.end ? ' tapering to Ø' + q.end : '') };
     }
     if (q.shape === 'profile') {                       // the smallest board it can be cut from (rectangle along one of its edges)
-      var pf = q.profile, best = null, tq = sz[ai];
-      for (var e = 0; e < pf.length; e++) {
-        var a0 = pf[e], a1 = pf[(e + 1) % pf.length], dx = a1[0] - a0[0], dy = a1[1] - a0[1], ln = Math.hypot(dx, dy); if (!ln) continue;
-        dx /= ln; dy /= ln; var u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
-        pf.forEach(function (v) { var u = v[0] * dx + v[1] * dy, w2 = -v[0] * dy + v[1] * dx; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, w2); v1 = Math.max(v1, w2); });
-        var A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A: A, a: u1 - u0, b: v1 - v0 };
-      }
-      return { L: Math.round(Math.max(best.a, best.b)), W: Math.round(Math.min(best.a, best.b)), T: tq, note: 'cut to the outline (side view)' };
+      var best = profileRect(q.profile), d3 = [best.a, best.b, sz[ai]].map(function (v) { return Math.round(v * 10) / 10; }).sort(function (a, b) { return b - a; });
+      d3[0] = q.cutL || d3[0] + q.cutPlus;
+      return { L: d3[0], W: d3[1], T: d3[2], note: sz[ai] >= Math.max(best.a, best.b) ? '' : 'cut to the outline (side view)' };
     }
     var s3 = sz.slice().sort(function (a, b) { return b - a; });
+    if (q.cutL) s3[0] = q.cutL;
     return { L: s3[0], W: s3[1], T: s3[2], note: q.shape === 'taper' && q.end ? 'tapers to ' + q.end + ' at the ' + (q.axis === 'y' ? 'foot' : 'end') : q.corner ? 'R' + q.corner + ' corners' : '' };
   }
   function buildParts(s) {
@@ -2431,7 +2439,7 @@
     var used = {}; list.forEach(function (q) { used[q.code] = 1; if (q.cover) used[q.cover] = 1; });
     var hardware = (s.hardware || []).filter(function (h) { return h && (h.item || h.name); }).map(function (h) { return { code: String(h.code || ''), qty: Number(h.qty) || 1, name: String(h.item || h.name) }; });
     var den = pickScale(function (k) { return (W + D) * k + 56 <= 200 && (H + D) * k + 60 <= 186; });
-    return { scale: '1:' + den, k: 1 / den, list: list, bb: bb, W: W, H: H, D: D, parts: parts, totals: totals, hardware: hardware,
+    return { scale: '1:' + den, k: 1 / den, list: list, bb: bb, W: W, H: H, D: D, parts: parts, totals: totals, hardware: hardware, fam: s._fam || null,
       materials: materialsOf(Object.keys(used).map(function (c) { return matByCode[c]; })),
       overall: { width: Math.round(W), depth: Math.round(D), height: Math.round(H) } };
   }
@@ -2528,7 +2536,7 @@
     var cx = edgeChain(lo[0], hi[0], ex);
     if (cx.length > 2) out += hChain(cx.map(function (v) { return ox + (v - lo[0]) * k; }), chainVals(cx), oy + 5, oy);
     // front: levels up the left
-    var ey = []; L.forEach(function (q) { if ((q.hi[0] - q.lo[0]) >= 0.3 * m.W && !standing(q)) ey.push(q.lo[1], q.hi[1]); else if ((q.hi[0] - q.lo[0]) >= 0.3 * m.W) ey.push(q.hi[1]); });
+    var ey = []; L.forEach(function (q) { if (q.hi[1] - q.lo[1] < 5) return; if ((q.hi[0] - q.lo[0]) >= 0.3 * m.W && !standing(q)) ey.push(q.lo[1], q.hi[1]); else if ((q.hi[0] - q.lo[0]) >= 0.3 * m.W) ey.push(q.hi[1]); });
     var cy = edgeChain(lo[1], hi[1], ey);
     if (cy.length > 2) out += vChain(cy.slice().reverse().map(function (v) { return oy - (v - lo[1]) * k; }), chainVals(cy).reverse(), ox - 6, ox);
     // side: front to back
@@ -2536,7 +2544,7 @@
     var cz = edgeChain(lo[2], hi[2], ez);
     if (cz.length > 2) out += hChain(cz.map(function (v) { return sx + (v - lo[2]) * k; }), chainVals(cz), oy + 5, oy);
     // side: levels of parts spanning most of the depth
-    var ey2 = []; L.forEach(function (q) { if ((q.hi[2] - q.lo[2]) >= 0.5 * m.D && !standing(q)) ey2.push(q.lo[1], q.hi[1]); });
+    var ey2 = []; L.forEach(function (q) { if (q.hi[1] - q.lo[1] < 5) return; if ((q.hi[2] - q.lo[2]) >= 0.5 * m.D && !standing(q)) ey2.push(q.lo[1], q.hi[1]); });
     var cy2 = edgeChain(lo[1], hi[1], ey2);
     if (cy2.length > 2) out += vChain(cy2.slice().reverse().map(function (v) { return oy - (v - lo[1]) * k; }), chainVals(cy2).reverse(), sx - 6, sx);
     // top: the legs under the top, dashed, with their positions
@@ -2870,16 +2878,17 @@
       if (pw.length !== np) pw = split(iw, np);
       else if (Math.abs(pw.reduce(function (a, b) { return a + b; }, 0) - iw) > 1) throw new Error('The cane panels add up to ' + pw.reduce(function (a, b) { return a + b; }, 0) + ' but ' + Math.round(iw * 10) / 10 + ' fits between the rails (blank = equal)');
       if (pw.some(function (v) { return v < 100; }) || cd < 100) throw new Error('The cane panels are too small: fewer panels or a bigger seat');
-      var dh = Math.min(rw, tt - 2), cm = famMat(tp.cane || { material: 'Natural fibre rattan' }, 'M2');
+      var dh = Math.min(rw, tt - 2), cm = famMat(tp.cane || { material: 'Natural fibre rattan' }, 'M2'), mitre = tp.corners !== 'butt', hs = 10;
       if (!cm.material) cm.material = 'Natural fibre rattan';
       mats.push(cm);
-      P('Seat rail, long', W, tt, rw, 0, lh, 0, mats[0].code); P('Seat rail, long', W, tt, rw, 0, lh, D - rw, mats[0].code);
-      P('Seat rail, end', rw, tt, cd, 0, lh, rw, mats[0].code); P('Seat rail, end', rw, tt, cd, W - rw, lh, rw, mats[0].code);
+      var lr = { note: mitre ? 'mitred both ends' : '' }, er = mitre ? { cutL: D, note: 'mitred both ends' } : { note: 'between the long rails' };
+      P('Seat rail, long', W, tt, rw, 0, lh, 0, mats[0].code, lr); P('Seat rail, long', W, tt, rw, 0, lh, D - rw, mats[0].code, lr);
+      P('Seat rail, end', rw, tt, cd, 0, lh, rw, mats[0].code, er); P('Seat rail, end', rw, tt, cd, W - rw, lh, rw, mats[0].code, er);
       var px = rw;
       pw.forEach(function (w0, i) {
         P('Cane panel', w0, 2, cd, px, H - 4, rw, cm.code, { note: 'woven cane, 2 below the top' });
         px += w0;
-        if (i < np - 1) { P('Seat divider', rw, dh, cd, px, H - 2 - dh, rw, mats[0].code, { note: 'top 2 below the seat top' }); px += rw; }
+        if (i < np - 1) { P('Seat divider', rw, dh, cd, px, H - 2 - dh, rw, mats[0].code, { cutL: cd + 2 * hs, note: 'housed ' + hs + ' into the long rails, top 2 below the seat top' }); px += rw; }
       });
     }
     else if (shape === 'rect') P('Top', W, tt, D, 0, lh, 0, mats[0].code, { corner: famNum(tp.corner, 0), cnc: famNum(tp.corner, 0) > 0 ? 'yes' : 'no' });
@@ -2890,15 +2899,16 @@
     if (compass) {
       // compass legs (Grace Bench): at each end two boards meet under the middle of the seat, butted on the centre
       // line down to the apex, and splay out to the front and back edges; feet in from the edges by the inset
-      var lt = famNum(lg.top, 74), lf = famNum(lg.foot, 30), la = famNum(lg.apex, 60), zc = D / 2;
+      var lt = famNum(lg.top, 74), lf = famNum(lg.foot, 30), la = famNum(lg.apex, 60), zc = D / 2, tn = famNum(lg.tenon, 30);
       if (la >= lh - 50) throw new Error('The legs join too low: less below the seat');
       if (li + lf >= zc - 20) throw new Error('The compass legs are too wide at the floor for the depth');
       var front = [[li, 0], [li + lf, 0], [zc, lh - la], [zc, lh], [zc - lt, lh]], back = front.map(function (v) { return [D - v[0], v[1]]; }).reverse();
       [li, W - li - ls].forEach(function (lx) {
-        P('Compass leg', ls, lh, zc - li, lx, 0, li, mats[1].code, { shape: 'profile', axis: 'x', profile: front, note: 'feet rounded' });
-        P('Compass leg', ls, lh, zc - li, lx, 0, zc, mats[1].code, { shape: 'profile', axis: 'x', profile: back, note: 'feet rounded' });
+        var ln = { shape: 'profile', axis: 'x', note: 'feet rounded; + ' + tn + ' tenon at the top', cutPlus: tn };
+        P('Compass leg', ls, lh, zc - li, lx, 0, li, mats[1].code, Object.assign({ profile: front }, ln));
+        P('Compass leg', ls, lh, zc - li, lx, 0, zc, mats[1].code, Object.assign({ profile: back }, ln));
       });
-      cmp = { zt: zc - lt / 2, zf: li + lf / 2 };   // the leg's centre line: top middle, foot middle (front leg)
+      cmp = { zt: zc - lt / 2, zf: li + lf / 2, lt: lt, lf: lf, la: la, zc: zc, tn: tn, tt: Math.round(ls / 3) };   // centre line: top middle, foot middle (front leg)
     } else
     [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].forEach(function (q) { P('Leg', ls, lh, ls, q[0], 0, q[1], mats[1].code, { shape: famLegShape(lg), axis: 'y', end: famNum(lg.end, 0) }); });
     var am = null;
@@ -2914,9 +2924,15 @@
     if (sth > ls && !am && !compass) sth = ls;
     if (compass && (st.type || 'none') !== 'none') {
       // two long rails between the end frames, one on each leg's centre line (the leg thickness wide, tenoned into the legs)
+      // (Shane, 29 Nov) turned to the leg's angle: the section's long side runs along the leg, square to its faces
       var yc = sty + sth / 2, zr = cmp.zf + (cmp.zt - cmp.zf) * yc / lh, rwd = ls;
-      P('Long rail', W - 2 * (li + ls), sth, rwd, li + ls, sty, zr - rwd / 2, mats[1].code, { note: 'plus tenons into the legs' });
-      P('Long rail', W - 2 * (li + ls), sth, rwd, li + ls, sty, D - zr - rwd / 2, mats[1].code, { note: 'plus tenons into the legs' });
+      var uz = cmp.zt - cmp.zf, uy = lh, ul = Math.hypot(uz, uy); uz /= ul; uy /= ul;   // along the front leg, upwards
+      var sec = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (t) { return [zr + t[0] * sth / 2 * uz + t[1] * rwd / 2 * uy, yc + t[0] * sth / 2 * uy - t[1] * rwd / 2 * uz]; });
+      var zs = sec.map(function (v) { return v[0]; }), ys = sec.map(function (v) { return v[1]; }), z0r = Math.min.apply(null, zs), z1r = Math.max.apply(null, zs), y0r = Math.min.apply(null, ys), y1r = Math.max.apply(null, ys);
+      var ang = Math.round(Math.atan2(uy, uz) * 180 / Math.PI * 10) / 10, rn = { shape: 'profile', axis: 'x', cutL: W - 2 * li, note: Math.round(W - 2 * (li + ls)) + ' between the legs + ' + ls + ' through tenon each end; section turned to the leg (' + ang + '° to the floor)' };
+      P('Long rail', W - 2 * (li + ls), y1r - y0r, z1r - z0r, li + ls, y0r, z0r, mats[1].code, Object.assign({ profile: sec }, rn));
+      P('Long rail', W - 2 * (li + ls), y1r - y0r, z1r - z0r, li + ls, y0r, D - z1r, mats[1].code, Object.assign({ profile: sec.map(function (v) { return [D - v[0], v[1]]; }) }, rn));
+      cmp.rails = [zr, D - zr]; cmp.sec = sec; cmp.rwd = rwd; cmp.sty = sty; cmp.sth = sth; cmp.yc = yc; cmp.ang = ang; cmp.along = Math.round((lh - yc) / uy);
     } else if (st.type === 'sides' || st.type === 'H') {
       P('Stretcher, side', sw, sth, z1 - z0 - ls, x0 + so, sty, z0 + ls, stc); P('Stretcher, side', sw, sth, z1 - z0 - ls, x1 + so, sty, z0 + ls, stc);
       if (st.type === 'H') P('Stretcher, middle', x1 - x0 - ls, sth, sw, x0 + ls, sty, (D - sw) / 2, stc);
@@ -2924,6 +2940,7 @@
       P('Stretcher, long', x1 - x0 - ls, sth, sw, x0 + ls, sty, z0 + so, stc); P('Stretcher, long', x1 - x0 - ls, sth, sw, x0 + ls, sty, z1 + so, stc);
       P('Stretcher, side', sw, sth, z1 - z0 - ls, x0 + so, sty, z0 + ls, stc); P('Stretcher, side', sw, sth, z1 - z0 - ls, x1 + so, sty, z0 + ls, stc);
     }
+    var info = { compass: cmp, cane: cane ? { rw: rw, fh: tt, np: np, pw: pw, mitre: mitre, hs: hs, dh: dh } : null, W: W, D: D, H: H, lh: lh, tt: tt, li: li, ls: ls };
     var cu = s.cushion || {}, ct = famNum(cu.thickness, 0);
     if (ct > 0) {
       if (!cu.material || /^\d+\s*mm Foam$/i.test(cu.material)) cu.material = ct + 'mm Foam';   // the foam name follows its thickness
@@ -2931,7 +2948,7 @@
       if (fb.material) mats.push(fb);
       P('Seat cushion', W, ct, D, 0, H, 0, fm.code, { shape: 'cushion', radius: Math.min(ct / 2, 30), cover: fb.material ? fb.code : '' });
     }
-    return { materials: mats, parts: parts, hardware: hw };
+    return { materials: mats, parts: parts, hardware: hw, info: info };
   }
   var FAMILIES = { shelves: famShelves, legtable: famLegged, bench: famLegged };
   // a family design as a plain parts design: its parts, then the extras
@@ -2940,11 +2957,90 @@
     var e = f(s), seen = {}, mats = [];
     e.materials.concat(s.extraMaterials || []).forEach(function (m) { var c = String(m.code || '').trim(); if (c && !seen[c]) { seen[c] = 1; mats.push(m); } });
     var out = {}; for (var k in s) out[k] = s[k];
-    out.materials = mats; out.parts = e.parts.concat(s.extraParts || []); out.hardware = e.hardware.concat(s.hardware || []);
+    out.materials = mats; out.parts = e.parts.concat(s.extraParts || []); out.hardware = e.hardware.concat(s.hardware || []); out._fam = e.info || null;
+    return out;
+  }
+  // workshop: the end frame of a compass-legged piece drawn large with every setting-out size, and the joints
+  // (Shane, 29 Nov, Grace Bench). Sizes from the AOC1421 drawing are given as they are; the rest say "confirm".
+  function famJoints(f) {
+    var out = [], c = f.compass, k = f.cane;
+    if (c) {
+      out.push(['Leg to leg', 'butt on the centre line from the seat down to the apex (' + c.la + '), glued, 2 x Ø8 dowels (confirm)']);
+      out.push(['Leg to seat', 'stub tenon ' + c.tt + ' thick x ' + (c.lt - 20) + ' long x ' + c.tn + ' deep into the end rail, 10 shoulders (confirm)']);
+      if (c.rails) out.push(['Long rail to leg', 'section ' + c.rwd + ' x ' + c.sth + ' turned to the leg (' + c.ang + '°), its centre ' + c.along + ' down the leg from the seat; full-section tenon through the ' + f.ls + ' leg (as on AOC1421), glued; wedge from outside (confirm)']);
+    }
+    if (k) {
+      out.push(['Seat corners', (k.mitre ? 'mitred (as drawn on AOC1421), glued with a loose tenon' : 'end rails between the long rails, loose tenons') + ' (confirm)']);
+      if (k.np > 1) out.push(['Dividers', 'housed ' + k.hs + ' into the long rails, top 2 below the seat top (confirm)']);
+      out.push(['Cane', 'panels 2 below the top, fixed to the caner\'s detail (pressed into a spline groove or on a loose frame)']);
+    }
+    return out;
+  }
+  function famDetail(s, m, rx, ry, rw0, rh0) {
+    var f = m.fam, c = f.compass, kc = f.cane, D = f.D, H = f.H, lh = f.lh, li = f.li, out = '';
+    var den = [5, 7, 8, 10, 15, 20].filter(function (d) { return D / d + 22 <= rw0 && H / d + 24 <= rh0; })[0];
+    if (!den) return '';
+    var k = 1 / den, ox = rx + 8, oy = ry + 8 + H * k;
+    function X(z) { return ox + z * k; } function Y(y) { return oy - y * k; }
+    // seat (end rail, the long rails at front and back)
+    if (kc) {
+      out += rect(X(kc.rw), Y(H), (D - 2 * kc.rw) * k, kc.fh * k, 0.3, '#ead9bd');
+      out += rect(X(0), Y(H), kc.rw * k, kc.fh * k, 0.3, '#d9c4a0') + rect(X(D - kc.rw), Y(H), kc.rw * k, kc.fh * k, 0.3, '#d9c4a0');
+      out += line(X(kc.rw), Y(H - 2), X(D - kc.rw), Y(H - 2), 0.15, ' stroke-dasharray="0.8 0.6"') + text(X(D / 2), Y(H) + 2.6, 'cane 2 below the top', 1.4, { anchor: 'middle', fill: '#555' });
+    } else out += rect(X(0), Y(H), D * k, f.tt * k, 0.3, '#ead9bd');
+    if (c) {
+      var front = [[li, 0], [li + c.lf, 0], [c.zc, lh - c.la], [c.zc, lh], [c.zc - c.lt, lh]];
+      [front, front.map(function (v) { return [D - v[0], v[1]]; })].forEach(function (pf) { out += poly2(pf.map(function (v) { return [X(v[0]), Y(v[1])]; }), '#e2cba4', 0.3); });
+      // stub tenons into the end rail, dashed
+      [[c.zc - c.lt + 10, c.zc - 10], [c.zc + 10, c.zc + c.lt - 10]].forEach(function (t) { out += rect(X(t[0]), Y(lh + c.tn), (t[1] - t[0]) * k, c.tn * k, 0.2, 'none', DASH); });
+      // dowels across the apex joint
+      [lh - c.la * 0.3, lh - c.la * 0.75].forEach(function (y) { out += line(X(c.zc - 12), Y(y), X(c.zc + 12), Y(y), 0.15, ' stroke-dasharray="0.6 0.5"'); });
+      // long rails: their section, through the legs
+      if (c.rails) [c.sec, c.sec.map(function (v) { return [D - v[0], v[1]]; })].forEach(function (sc) { out += poly2(sc.map(function (v) { return [X(v[0]), Y(v[1])]; }), '#b89466', 0.25); });
+      // edges: length and angle to the floor (outer, inner)
+      var eo = [[li, 0], [c.zc - c.lt, lh]], ei = [[li + c.lf, 0], [c.zc, lh - c.la]];
+      [[eo, 'outer', -1], [ei, 'inner', 1]].forEach(function (e) {
+        var a = e[0][0], b = e[0][1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+        var mx = X((a[0] + b[0]) / 2), my = Y((a[1] + b[1]) / 2), off = e[2] * 2.2;
+        out += text(mx + off * Math.sin(ang * Math.PI / 180), my + off * Math.cos(ang * Math.PI / 180) * 0.4, Math.round(L) + ' ' + e[1] + ', ' + (Math.round(ang * 10) / 10) + '°', 1.5, { anchor: 'middle', rotate: -ang, fill: '#333' });
+      });
+      // setting out: across the top, the feet, the rails; up the right
+      out += hChain([0, kc ? kc.rw : null, c.zc - c.lt, c.zc, c.zc + c.lt, kc ? D - kc.rw : null, D].filter(function (v) { return v !== null; }).map(X),
+        chainV([0, kc ? kc.rw : null, c.zc - c.lt, c.zc, c.zc + c.lt, kc ? D - kc.rw : null, D].filter(function (v) { return v !== null; })), Y(H) - 4, Y(H));
+      var fz = [0, li, li + c.lf, D - li - c.lf, D - li, D].filter(function (v, i, a) { return i === 0 || v > a[i - 1] + 0.5; });
+      out += hChain(fz.map(X), chainV(fz), oy + 4, oy);
+      if (c.rails) { var rz = [0, c.rails[0], c.rails[1], D]; out += hChain(rz.map(X), chainV(rz), oy + 9, oy) + text(X(D) + 1.5, oy + 9.6, 'rail centres', 1.5, { fill: '#555' }); }
+      var vy = c.rails ? [0, c.yc, lh - c.la, lh, H] : [0, lh - c.la, lh, H];
+      if (c.rails) out += text(X(c.rails[0]) - 1, Y(c.yc) - 4.5, c.rwd + 'x' + c.sth + ' at ' + c.ang + '°', 1.4, { anchor: 'end', fill: '#333' }) + text(X(c.rails[0]) - 1, Y(c.yc) - 2.6, c.along + ' down the leg', 1.4, { anchor: 'end', fill: '#333' });
+      out += vChain(vy.slice().reverse().map(Y), chainV(vy).reverse(), X(D) + 5, X(D));
+      out += vChain([Y(H), Y(0)], [H], X(D) + 11, X(D));
+    }
+    out += viewTitle(rx, oy + 17, 5, 'END FRAME DETAIL', '1:' + den);
+    return out;
+  }
+  function chainV(e) { var v = []; for (var i = 1; i < e.length; i++) v.push(Math.round((e[i] - e[i - 1]) * 10) / 10); return v; }
+  function famWorkshop(s, m) {
+    var out = TEMPLATES.parts.workshopViews(s, m), f = m.fam;
+    if (!f || !(f.compass || f.cane)) return out;
+    // free space: A = under the top view (left of the 3D), B = under the part positions table
+    var k = m.k, w = m.W * k, d = m.D * k, oy = 26 + m.H * k, ty = oy + 30, ix = 30 + w + 34;
+    var nRows = Math.min(m.list.length, Math.floor((204 - 26) / 3.2)), tb = 26 + 3.2 * (nRows + 1) + 6;
+    var A = { x: 24, y: ty + d + 18, w: ix - 30, h: 196 - (ty + d + 18) }, B = { x: 232, y: tb, w: 86, h: 196 - tb };
+    function fit(R) { return [5, 7, 8, 10, 15, 20].filter(function (dd) { return f.D / dd + 22 <= R.w && f.H / dd + 24 <= R.h; })[0] || 99; }
+    if (f.cane) {
+      var kc = f.cane, xs = [0, kc.rw], px = kc.rw; kc.pw.forEach(function (w0, i) { px += w0; xs.push(px); if (i < kc.np - 1) { px += kc.rw; xs.push(px); } }); xs.push(f.W);
+      out += hChain(xs.map(function (x) { return 30 + x * k; }), chainV(xs), ty + d + 6, ty + d);
+      out += vChain([0, kc.rw, f.D - kc.rw, f.D].map(function (z) { return ty + z * k; }), chainV([0, kc.rw, f.D - kc.rw, f.D]), 24, 30);
+    }
+    var det = fit(A) <= fit(B) ? A : B, jt = det === A ? B : A, J = famJoints(f);
+    out += famDetail(s, m, det.x, det.y, det.w, det.h);
+    var jy = jt.y + 2;
+    out += text(jt.x, jy, 'JOINTS', 2.4, { weight: 'bold' }); jy += 4;
+    J.forEach(function (j) { out += text(jt.x, jy, j[0], 1.8, { weight: 'bold' }); out += wrap(j[1], jt.x + 22, jy, jt.w - 24, 1.8); jy += 2.4 * Math.max(1, Math.ceil(j[1].length / ((jt.w - 24) / 0.9))) + 1.6; });
     return out;
   }
   Object.keys(FAMILIES).forEach(function (k) {
-    TEMPLATES[k] = { build: function (s) { return buildParts(expandFamily(s)); }, clientViews: function (s, m) { return TEMPLATES.parts.clientViews(s, m); }, workshopViews: function (s, m) { return TEMPLATES.parts.workshopViews(s, m); } };
+    TEMPLATES[k] = { build: function (s) { return buildParts(expandFamily(s)); }, clientViews: function (s, m) { return TEMPLATES.parts.clientViews(s, m); }, workshopViews: k === 'shelves' ? function (s, m) { return TEMPLATES.parts.workshopViews(s, m); } : famWorkshop };
   });
   // the client's 3D page (Shane, 28 Nov 2026): rendered views from batten-render.js, the finishes shown
   // and how the colours were taken. r = { views: [{ title, img }], missing: [colour names without a swatch] }
