@@ -106,7 +106,7 @@
       shelfRows[k].qty += count;
     });
     var fixedShelves = s.shelvesFixed === true || s.shelvesFixed === 'yes', shelfAt = typeof s.shelfAt === 'string' ? s.shelfAt.split(/[,\s]+/).filter(Boolean).map(Number) : (s.shelfAt || []);
-    Object.keys(shelfRows).forEach(function (k) { part('Shelf', shelfRows[k].qty, shelfRows[k].l, shelfRows[k].w, T, s.board, 'front', shelfRows[k].l, (fixedShelves ? 'fixed' : 'on pins') + (shelfAt.length ? ', ' + shelfAt.join(' / ') + ' clear from the bottom' : '')); });
+    Object.keys(shelfRows).forEach(function (k) { part('Shelf', shelfRows[k].qty, shelfRows[k].l, shelfRows[k].w, T, s.board, 'front', shelfRows[k].l, (fixedShelves ? 'fixed' : pinHoleCount(s) === 1 ? 'on pins, removable (set height)' : pinHoleCount(s) ? 'on pins, ' + pinHoleCount(s) + ' holes per pin' : 'on pins') + (shelfAt.length ? ', ' + shelfAt.join(' / ') + ' clear from the bottom' : '')); });
     var doorRows = {}, slatRows = {};
     doors.forEach(function (w, i) {
       var slatted = slatDoors.indexOf(i + 1) !== -1;
@@ -315,6 +315,16 @@
     else { var lxs = [ox, ox + lx, ox + lx + tb, ox + W - lx - tb, ox + W - lx, ox + W]; out += hChain(lxs, [s.base.insetX, s.base.tube, m.frameL - 2 * s.base.tube, s.base.tube, s.base.insetX], oy + 5, oy); }
     return out;
   }
+  // shelf pin holes (Shane, 29 Nov): 'run' = a full run, height adjustable; 1 = one hole per pin (shelf removable
+  // at a set height); 3 / 5 = that many holes per pin, centred on the set height
+  function pinHoleCount(s) { var v = String(s.pinHoles == null || s.pinHoles === '' ? 'run' : s.pinHoles); return v === 'run' ? 0 : Math.max(1, Number(v) || 1); }
+  function pinWords(s, pitch) { var c = pinHoleCount(s); return c ? (c === 1 ? 'one hole per pin, at the shelf height (removable, not adjustable)' : c + ' holes per pin, ' + pitch + ' apart, centred on the shelf height') : 'a full run ' + pitch + ' apart (height adjustable)'; }
+  var PIN_BELOW = 3;   // hole centre below the shelf underside (Ø5 pin, the shelf sits on it)
+  function shelfUndersides(m, n, ih) {   // from the top of the bottom panel, lowest first; as drawn in the front view
+    var out = [];
+    for (var j = 1; j <= n; j++) { var at = (m.shelfAt || [])[j - 1]; out.push(at ? at : ih * (n + 1 - j) / (n + 1) - m.T / 2); }
+    return out.sort(function (a, b) { return a - b; });
+  }
   function sideView(s, m, ox, oy, section) {
     var k = m.k, D = m.D * k, H = m.H * k, b = s.base.height * k, T = m.T * k, B = m.B * k, R = m.R * k, Dc = m.Dc * k, out = '';
     var top = oy - b - H;
@@ -328,10 +338,22 @@
       // shelf pin holes on the inside face of the sides / dividers (Shane, 28 Nov), when the shelves are adjustable
       var so = s.setout || {}, rowsIn = so.pinRowsFromEdge || 37, pitch = so.pinPitch || 32, shelfN = (s.shelves || []).reduce(function (a, b) { return a + b; }, 0);
       if (shelfN && !(s.shelvesFixed === true || s.shelvesFixed === 'yes')) {
-        var ihm = m.H - 2 * m.T, first = 100, ys = [], xr = [ox + (m.B + rowsIn) * k, ox + Dc - rowsIn * k], rr = Math.max(0.3, 2.5 * k);
-        for (var py = first; py <= ihm - 100 + 0.01; py += pitch) ys.push(py);
+        var ihm = m.H - 2 * m.T, first = 100, ys = [], xr = [ox + (m.B + rowsIn) * k, ox + Dc - rowsIn * k], rr = Math.max(0.3, 2.5 * k), pc = pinHoleCount(s);
+        if (!pc) for (var py = first; py <= ihm - 100 + 0.01; py += pitch) ys.push(py);
+        else {
+          var comp = 0; while (comp < (s.shelves || []).length - 1 && !(s.shelves[comp] > 0)) comp++;
+          var cs = shelfUndersides(m, s.shelves[comp] || 0, ihm).map(function (u) { return Math.round((u - PIN_BELOW) * 10) / 10; });
+          cs.forEach(function (c0) { for (var q = 0; q < pc; q++) ys.push(c0 + (q - (pc - 1) / 2) * pitch); });
+        }
         ys.forEach(function (py) { xr.forEach(function (px) { out += circle(px, top + H - T - py * k, rr, '#fff', 0.12); }); });
-        if (ys.length) {
+        if (ys.length && pc) {
+          var y1 = top + H - T, pts = [top + T], vals = [], prev = ihm;
+          cs.slice().reverse().forEach(function (c0) { pts.push(y1 - c0 * k); vals.push(Math.round((prev - c0) * 10) / 10); prev = c0; });
+          pts.push(y1); vals.push(prev);
+          out += vChain(pts, vals, ox + Dc - rowsIn * k - 4, ox + Dc - rowsIn * k);
+          out += hChain([ox + B, xr[0]], [rowsIn], y1 - 2.5, y1) + hChain([xr[1], ox + Dc], [rowsIn], y1 - 2.5, y1);
+          out += text(ox + B + 1.2, top + T + 6, 'Ø5 pin holes, ' + pc + ' per pin' + ((s.shelves || []).length > 1 ? ' (comp. ' + (comp + 1) + ')' : ''), 1.4, { fill: '#555' });
+        } else if (ys.length) {
           var yTop = ys[ys.length - 1], y0 = top + H - T;
           out += vChain([top + T, y0 - yTop * k, y0 - first * k, y0], [Math.round(ihm - yTop), Math.round(yTop - first), first], ox + Dc - rowsIn * k - 4, ox + Dc - rowsIn * k);
           out += hChain([ox + B, xr[0]], [rowsIn], y0 - 2.5, y0) + hChain([xr[1], ox + Dc], [rowsIn], y0 - 2.5, y0);
@@ -390,7 +412,9 @@
     if (op.type === 'knob') notes.push('Knob ' + (op.fromEdge || 50) + ' from the edge away from the hinge, ' + (op.fromTop || 110) + ' from the top.');
     if (op.type === 'pushToOpen') notes.push('Push to open: one per door at the top, on the edge away from the hinge.');
     var shelfN = (s.shelves || []).reduce(function (a, b) { return a + b; }, 0), fixed = s.shelvesFixed === true || s.shelvesFixed === 'yes';
-    if (shelfN && !fixed) notes.push('Shelf pins: Ø5 holes in the sides / dividers (both faces of a divider), 2 rows: ' + rows + ' from the front edge and ' + rows + ' from the back panel, ' + pitch + ' apart, from 100 above the bottom to 100 below the top (see the side section).');
+    if (shelfN && !fixed) notes.push(pinHoleCount(s)
+      ? 'Shelf pins: Ø5 holes in the sides / dividers (both faces of a divider, each face at its own compartment\'s shelf heights), 2 rows: ' + rows + ' from the front edge and ' + rows + ' from the back panel; ' + pinWords(s, pitch) + '; hole centre ' + PIN_BELOW + ' below the shelf underside (see the side section).'
+      : 'Shelf pins: Ø5 holes in the sides / dividers (both faces of a divider), 2 rows: ' + rows + ' from the front edge and ' + rows + ' from the back panel, ' + pitch + ' apart, from 100 above the bottom to 100 below the top (see the side section).');
     if (m.holeD) notes.push('Back: Ø' + m.holeD + ' hole in each compartment, ' + holeWords(m.holeV, m.holeH, m.H - 2 * m.T, m.holeD) + '.');
     var nx = x0 + dw + 14, nw = 318 - nx, ny = y0 + 2;
     if (nw < 40) { nx = x0; nw = pw; ny = y0 + dh + 8; }
@@ -522,12 +546,29 @@
     cols.forEach(function (c) { out += text(cx + (c.align === 'end' ? c.w - 1 : 0.5), y, c.title, 2, { weight: 'bold', fill: '#444', anchor: c.align === 'end' ? 'end' : null }); cx += c.w; });
     var total = cols.reduce(function (a, c) { return a + c.w; }, 0);
     out += line(x, y + 1.3, x + total, y + 1.3, 0.25);
+    var fs = opts.size || 2.3, step = fs * 1.15, yy = y + 1.3 - 1;
     rows.forEach(function (r, i) {
-      var yy = y + 1.3 + rh * (i + 1) - 1, cx2 = x;
-      if (opts.zebra && i % 2) out += '<rect x="' + x + '" y="' + n2(yy - rh + 1.2) + '" width="' + total + '" height="' + rh + '" fill="#f3f0ea"/>';
-      cols.forEach(function (c, j) { out += text(cx2 + (c.align === 'end' ? c.w - 1 : 0.5), yy, r[j], opts.size || 2.3, { anchor: c.align === 'end' ? 'end' : null, weight: j === 0 && opts.boldFirst ? 'bold' : null }); cx2 += c.w; });
+      var cells = cols.map(function (c, j) { return opts.wrap && c.align !== 'end' ? cellLines(r[j], c.w - 1, fs) : [r[j]]; });
+      var n = Math.max.apply(null, cells.map(function (l) { return l.length; })), h = rh + (n - 1) * step, cx2 = x;
+      yy += rh;
+      if (opts.zebra && i % 2) out += '<rect x="' + x + '" y="' + n2(yy - rh + 1.2) + '" width="' + total + '" height="' + n2(h) + '" fill="#f3f0ea"/>';
+      cols.forEach(function (c, j) { cells[j].forEach(function (l, k) { out += text(cx2 + (c.align === 'end' ? c.w - 1 : 0.5), yy + k * step, l, fs, { anchor: c.align === 'end' ? 'end' : null, weight: j === 0 && opts.boldFirst ? 'bold' : null }); }); cx2 += c.w; });
+      yy += h - rh;
     });
     return out;
+  }
+  // a cell's text split into lines that fit its column (same glyph estimate as wrap(); a word longer than
+  // the column is cut, never left to run into the next column)
+  function cellLines(t, width, size) {
+    t = t == null ? '' : String(t);
+    var max = Math.max(3, Math.floor(width / (size * 0.52))), lines = [''];
+    if (t.length <= max) return [t];
+    t.split(' ').forEach(function (wd) {
+      while (wd.length > max) { if (lines[lines.length - 1]) lines.push(''); lines[lines.length - 1] = wd.slice(0, max); lines.push(''); wd = wd.slice(max); }
+      var cur = lines[lines.length - 1], nx = (cur + ' ' + wd).trim();
+      if (nx.length > max && cur) lines.push(wd); else lines[lines.length - 1] = nx;
+    });
+    return lines.filter(function (l, i) { return l !== '' || i === 0; });
   }
 
   function sheetClient(s, m, tpl) {
@@ -545,10 +586,10 @@
     out += line(M, BAND_Y, TB_X, BAND_Y, 0.5);
     var mats = m.materials.map(function (x) { return [x.code, x.material, x.colour || '', x.finish || 'to confirm']; });
     out += text(14, BAND_Y + 5.5, 'MATERIALS & FINISHES', 2.6, { weight: 'bold' });
-    out += table(14, BAND_Y + 10, [{ title: 'REF', w: 8 }, { title: 'MATERIAL', w: 36 }, { title: 'COLOUR', w: 27 }, { title: 'FINISH', w: 25 }], mats, { boldFirst: true, size: 2.1 });
+    out += table(14, BAND_Y + 10, [{ title: 'REF', w: 8 }, { title: 'MATERIAL', w: 34 }, { title: 'COLOUR', w: 27 }, { title: 'FINISH', w: 26 }], mats, { boldFirst: true, size: 2.1, rowH: 3.5, wrap: true });
     out += line(110, BAND_Y, 110, PAGE_H - M, 0.3);
     out += text(114, BAND_Y + 5.5, 'HARDWARE', 2.6, { weight: 'bold' });
-    out += table(114, BAND_Y + 10, [{ title: 'REF', w: 9 }, { title: 'QTY', w: 8, align: 'end' }, { title: 'ITEM', w: 72 }], m.hardware.map(function (h) { return [h.code, h.qty, h.name]; }), { boldFirst: true });
+    out += table(114, BAND_Y + 10, [{ title: 'REF', w: 9 }, { title: 'QTY', w: 8, align: 'end' }, { title: 'ITEM', w: 72 }], m.hardware.map(function (h) { return [h.code, h.qty, h.name]; }), { boldFirst: true, wrap: true });
     out += line(206, BAND_Y, 206, PAGE_H - M, 0.3);
     out += text(210, BAND_Y + 5.5, 'INFORMATION FROM CLIENT', 2.6, { weight: 'bold' });
     out += wrap(s.informationFromClient || '-', 210, BAND_Y + 10, 112, 2.3);
@@ -570,7 +611,7 @@
     var fy = hy + 7 + 3.6 * (m.totals.length + 1) + 4;
     out += text(x, fy, 'FINISHING', 2.4, { weight: 'bold' });
     out += table(x, fy + 5, [{ title: 'REF', w: 8 }, { title: 'COLOUR', w: (w - 8) / 2 }, { title: 'FINISH', w: (w - 8) / 2 }],
-      m.materials.map(function (x2) { return [x2.code, x2.colour || '', x2.finish || 'to confirm']; }), { size: 2.1, rowH: 3.6, boldFirst: true });
+      m.materials.map(function (x2) { return [x2.code, x2.colour || '', x2.finish || 'to confirm']; }), { size: 2.1, rowH: 3.6, boldFirst: true, wrap: true });
     out += tpl.workshopViews(s, m);
     // cutting list
     out += line(M, BAND_Y - 22, TB_X, BAND_Y - 22, 0.5);
@@ -2630,7 +2671,7 @@
       m.faces.forEach(function (f) { out += '<path d="' + chestFacePath(m, f, ox, oy, k) + '" fill="#e8d8bb" stroke="#111" stroke-width="0.3"/>'; });
       for (var r2 = 1; r2 < m.rows; r2++) { var cy = oy - (m.H - m.T - m.tg - r2 * m.fh - (r2 - 1) * m.ch) * k; out += rect(ox + T, cy, (m.W - 2 * m.T) * k, m.ch * k, 0.15, '#6e5537'); }   // finger-pull channel
     }
-    if (m.support) out += rect(ox + (m.W / 2 - m.T / 2) * k, yB, T, m.yB * k, 0.3, withFaces ? '#8a6a48' : FACE);
+    if (m.support) { var sTop = withFaces ? Math.min(m.yB, m.faces.reduce(function (a, f) { return Math.min(a, f.bot); }, m.H)) : m.yB; if (sTop > 0) out += rect(ox + (m.W / 2 - m.T / 2) * k, oy - sTop * k, T, sTop * k, 0.3, withFaces ? '#8a6a48' : FACE); }   // behind the faces: only the part under them shows
     // dimensions
     out += hChain([ox, ox + W], [m.W], oy - H - 9, oy - H);
     if (withFaces) {
@@ -2699,6 +2740,8 @@
     }
     var ring = chestShell(m, 0, 0, 1).map(function (p) { return P(p[0], -p[1], D); });
     out += poly(ring, '#d8c19c', 0.3);
+    var sTop = Math.min(m.yB, m.faces.reduce(function (a, f) { return Math.min(a, f.bot); }, m.H));
+    if (m.support && sTop > 0) out += poly([P(W / 2 - m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, sTop, D - m.fT - m.T), P(W / 2 - m.T / 2, sTop, D - m.fT - m.T)], '#8a6a48', 0.2);
     m.faces.forEach(function (f) {
       var rr = m.R - m.T - m.g, tl = f.c === 0 && f.r === 0, tr = f.c === m.cols - 1 && f.r === 0, pts = [];
       pts.push([f.x, f.bot]); pts.push([f.x + f.w, f.bot]);
@@ -2707,7 +2750,6 @@
       out += poly(pts.map(function (p) { return P(p[0], p[1], D); }), '#e8d8bb', 0.25);
     });
     for (var r = 1; r < m.rows; r++) { var yc = m.H - m.T - m.tg - r * m.fh - (r - 1) * m.ch; out += poly([P(m.T, yc, D), P(m.W - m.T, yc, D), P(m.W - m.T, yc - m.ch, D), P(m.T, yc - m.ch, D)], '#6e5537', 0.15); }
-    if (m.support) out += poly([P(W / 2 - m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, m.yB, D - m.fT - m.T), P(W / 2 - m.T / 2, m.yB, D - m.fT - m.T)], '#8a6a48', 0.2);
     var tS = P(W * 0.55, H, D * 0.5), tF = P(m.faces[0].x + m.faces[0].w / 2, (m.faces[0].top + m.faces[0].bot) / 2, D);
     out += tag(tS[0], tS[1], (s.shell || {}).code) + tag(tF[0], tF[1], (s.faces || s.shell || {}).code);
     return out;
@@ -2762,7 +2804,7 @@
     if (bt > 0) { mats.push(famMat(bk, 'M2')); P('Back', iw, ih, bt, T, bh + T, 0, mats[1].code, { note: 'between the sides, top and bottom' }); }
     for (var c = 1; c < cols; c++) P('Divider', T, ih, sd, T + c * colW + (c - 1) * T, bh + T, bt, bc);
     for (var c2 = 0; c2 < cols; c2++) for (var i = 1; i <= n; i++)
-      P('Shelf', fixed ? colW : colW - 2, T, fixed ? sd : sd - 10, T + c2 * (colW + T) + (fixed ? 0 : 1), bh + T + i * clear + (i - 1) * T, bt, bc, { note: fixed ? 'fixed' : 'adjustable, on pins' });
+      P('Shelf', fixed ? colW : colW - 2, T, fixed ? sd : sd - 10, T + c2 * (colW + T) + (fixed ? 0 : 1), bh + T + i * clear + (i - 1) * T, bt, bc, { note: fixed ? 'fixed' : pinHoleCount(s) === 1 ? 'removable, on pins at a set height (one hole per pin)' : pinHoleCount(s) ? 'on pins, ' + pinHoleCount(s) + ' holes per pin' : 'adjustable, on pins' });
     if (!fixed && n) hw.push({ code: 'H1', qty: 4 * n * cols, item: 'Shelf pin 5 mm' });
     if (type === 'plinth' && bh > 0) {
       var sb = famNum(base.setBack, 50);
