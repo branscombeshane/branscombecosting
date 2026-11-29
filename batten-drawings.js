@@ -2521,6 +2521,221 @@
       return out;
     }
   };
+  // ================================================================ template: chest =========
+  // Chest of drawers with a curved shell (from AZRAA KAZI's Curved Unit, Shane 29 Nov 2026):
+  //  - the shell is ONE 23 board kerf-bent at the two top corners (R outside): top and both sides,
+  //    the sides running down to the floor as the legs;
+  //  - inside: dividers between the columns (centred on the face gaps), a rail between the rows behind
+  //    the finger-pull channel, a bottom panel; an open base below, with an optional centre support
+  //    panel from the floor to the bottom panel; a back panel;
+  //  - drawer faces in line with the shell front (Shane), gaps all round, the outer corners of the
+  //    corner faces rounded to follow the shell; no handles: a channel between the rows is the pull;
+  //  - drawer boxes on Blum undermount runners (Shane: always, unless specified otherwise): runner length
+  //    = the longest standard one that fits (250-600 in 50s), or the one given.
+  function buildChest(s) {
+    var W = Number(s.width), D = Number(s.depth), H = Number(s.height), sh = s.shell || {}, T = Number(sh.thickness) || 23, R = Number(sh.radius) || 60;
+    var cols = Math.max(1, Math.round(Number(s.columns) || 1)), rows = Math.max(1, Math.round(Number(s.rows) || 1));
+    var bd = s.board && s.board.material ? s.board : sh, fc = s.faces || sh, fT = Number(fc.thickness) || 23, g = s.faceGap == null ? 2 : Number(s.faceGap), tg = s.topGap == null ? 2 : Number(s.topGap);
+    var base = Number(s.baseOpen) || 0, ch = rows > 1 ? (Number(s.channel) || 35) : 0, bk = s.back || {}, B = Number(bk.thickness) || 6, bx = s.drawerBox || {}, bt = Number(bx.thickness) || 17;
+    if (!(W > 0 && D > 0 && H > 0)) throw new Error('Width, depth and height must all be more than 0');
+    if (R < T + 10) throw new Error('The corner radius must be at least ' + (T + 10) + ' (the shell is ' + T + ' thick)');
+    var iw = W - 2 * T, fh = (H - T - tg - base - (rows - 1) * ch) / rows;
+    if (fh < 80) throw new Error('The drawer faces are only ' + Math.round(fh) + ' high: fewer rows, less open base or a taller unit');
+    var fws = split(iw - (cols + 1) * g, cols);
+    if (fws[0] < 150) throw new Error('The drawer faces are only ' + fws[0] + ' wide: fewer columns or a wider unit');
+    var faces = [], fx = T + g;
+    for (var c = 0; c < cols; c++) { for (var r = 0; r < rows; r++) { var top = H - T - tg - r * (fh + ch); faces.push({ c: c, r: r, x: fx, w: fws[c], top: top, bot: top - fh }); } fx += fws[c] + g; }
+    // dividers centred on the gaps between the columns; the column openings between them
+    var divX = [], openX = [], left = T;
+    for (var c2 = 0; c2 < cols; c2++) {
+      var right = c2 < cols - 1 ? faces[(c2 + 1) * rows].x - g / 2 - T / 2 : W - T;
+      openX.push([left, right]);
+      if (c2 < cols - 1) { divX.push(right); left = right + T; }
+    }
+    var lowBot = H - T - tg - rows * fh - (rows - 1) * ch, yB = lowBot + (s.bottomAbove == null ? 47.5 : Number(s.bottomAbove));   // bottom panel underside
+    var inD = D - fT - B, rl = s.runners || {}, sc = rl.sideClearance == null ? 5 : Number(rl.sideClearance), boxH = Number(bx.height) || 150;
+    var runner = Number(rl.length) || 0;
+    if (!runner) { for (var L = 600; L >= 250; L -= 50) if (L <= inD - 20) { runner = L; break; } }
+    if (!runner || runner > inD - 10) throw new Error('No standard runner fits a drawer ' + Math.round(inD) + ' deep inside');
+    if (boxH > fh - 20) throw new Error('The drawer boxes (' + boxH + ' high) are too tall for ' + Math.round(fh) + ' high faces');
+    var parts = [];
+    function part(name, qty, l, w, t, mat, edge, edgeLen, note) { parts.push({ name: name, qty: qty, length: Math.round(l * 10) / 10, width: Math.round(w * 10) / 10, thickness: t, code: mat.code, material: mat.material, edge: mat.edging ? edge : '', edgeLen: mat.edging ? edgeLen : 0, note: note || '' }); }
+    var shellLen = 2 * (H - R) + (W - 2 * R) + Math.PI * (R - T / 2), bend = Math.PI / 2 * R;
+    part('Shell (kerf-bent)', 1, shellLen, D, T, sh, 'both long edges', 2 * shellLen, 'one board: sides ' + Math.round(H - R) + ' + top ' + Math.round(W - 2 * R) + ' flat, kerfed over ' + Math.round(bend) + ' at each top corner (R' + R + ' outside)');
+    var dH = H - T - (yB + T);
+    if (divX.length) part('Divider', divX.length, dH, D - fT - B, T, bd, 'front', dH * divX.length, 'between the bottom panel and the shell top, centred on the face gaps');
+    part('Bottom panel', 1, iw, D - fT - B, T, bd, 'front', iw, yB + ' above the floor (underside)');
+    if (rows > 1) { var rl0 = {}; openX.forEach(function (o) { var w0 = Math.round((o[1] - o[0]) * 10) / 10; rl0[w0] = (rl0[w0] || 0) + rows - 1; });
+      Object.keys(rl0).sort(function (a, b) { return b - a; }).forEach(function (w0) { part('Rail between rows', rl0[w0], Number(w0), D - fT - B, T, bd, 'front', Number(w0) * rl0[w0], 'behind the finger-pull channel'); }); }
+    var support = s.centreSupport === true || s.centreSupport === 'yes';
+    if (support) part('Centre support', 1, yB, D - fT - B - 2 * T, T, bd, 'front', yB, 'floor to the bottom panel, set ' + T + ' in front and back');
+    part('Back', 1, iw, H - T - yB, B, bk, '', 0, 'between the sides, bottom panel to the top');
+    // faces: same size ones on one line
+    var fRows = {};
+    faces.forEach(function (f) { var k = f.w + 'x' + Math.round(fh * 10) / 10; fRows[k] = fRows[k] || { w: f.w, n: 0 }; fRows[k].n++; });
+    Object.keys(fRows).forEach(function (k) { part('Drawer face', fRows[k].n, fRows[k].w, fh, fT, fc, 'all round', fRows[k].n * 2 * (fRows[k].w + fh), 'the outer corner faces: corner rounded R' + (R - T - g) + ' to follow the shell'); });
+    var boxes = openX.map(function (o) { return o[1] - o[0] - 2 * sc; }), n = cols * rows;
+    var bRows = {}; boxes.forEach(function (w) { bRows[w] = (bRows[w] || 0) + rows; });
+    part('Drawer box side', 2 * n, runner, boxH, bt, bx, 'top', 2 * n * runner, 'Blum undermount ' + runner + ' (all drawers)');
+    Object.keys(bRows).forEach(function (w) {
+      w = Number(w); var q = bRows[w];
+      part('Drawer box front / back', 2 * q, w - 2 * bt, boxH - 13, bt, bx, 'top', 2 * q * (w - 2 * bt), 'sits on the bottom');
+      part('Drawer bottom', q, w - 2 * bt, runner - bt, B, bk, '', 0, 'under the front / back, between the sides');
+    });
+    var hw = [{ code: 'H1', qty: n, name: (rl.item || 'Blum undermount soft-close runner') + ', ' + runner + ' mm (pair)' }];
+    var totals = totalsOf(parts), edging = {};
+    parts.forEach(function (p) { if (!p.edgeLen) return; var m0 = [sh, bd, fc, bx].filter(function (x) { return x.code === p.code && x.edging; })[0]; if (m0) { var ec = m0.edgingCode || 'E1'; edging[ec] = edging[ec] || { code: ec, material: m0.edging, unit: 'm', amount: 0 }; edging[ec].amount += p.edgeLen / 1000; } });
+    Object.keys(edging).forEach(function (k) { totals.push(edging[k]); });
+    totals.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
+    var den = pickScale(function (k) { return (W + D) * k <= 255 && H * k <= 84 && D * k <= 62; });
+    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([sh, bd, fc, bx, bk]), W: W, D: D, H: H, T: T, R: R, cols: cols, rows: rows, g: g, tg: tg, base: base, ch: ch, fh: fh, fT: fT,
+      faces: faces, divX: divX, openX: openX, yB: yB, B: B, bt: bt, boxH: boxH, runner: runner, sc: sc, support: support, inD: inD, parts: parts, hardware: hw, totals: totals,
+      overall: { width: W, depth: D, height: H } };
+  }
+  // the shell outline seen from the front (outer then inner), bottom open; (ox, oy) = left at floor
+  function chestShell(m, ox, oy, k) {
+    var W = m.W * k, H = m.H * k, T = m.T * k, R = m.R * k, ri = R - T, o = [], N = 10;
+    o.push([ox, oy]); o.push([ox, oy - H + R]);
+    for (var i = 1; i <= N; i++) { var a = Math.PI - Math.PI / 2 * i / N; o.push([ox + R + R * Math.cos(a), oy - H + R - R * Math.sin(a)]); }
+    o.push([ox + W - R, oy - H]);
+    for (var j = 1; j <= N; j++) { var b2 = Math.PI / 2 - Math.PI / 2 * j / N; o.push([ox + W - R + R * Math.cos(b2), oy - H + R - R * Math.sin(b2)]); }
+    o.push([ox + W, oy]); o.push([ox + W - T, oy]); o.push([ox + W - T, oy - H + R]);
+    for (var q = 1; q <= N; q++) { var c3 = Math.PI / 2 * q / N; o.push([ox + W - R + ri * Math.cos(c3), oy - H + R - ri * Math.sin(c3)]); }
+    o.push([ox + R, oy - H + T]);
+    for (var r = 1; r <= N; r++) { var e = Math.PI / 2 + Math.PI / 2 * r / N; o.push([ox + R + ri * Math.cos(e), oy - H + R - ri * Math.sin(e)]); }
+    o.push([ox + T, oy]);
+    return o;
+  }
+  function chestFacePath(m, f, ox, oy, k) {            // a face; the outer corner of a corner face rounded to follow the shell
+    var x0 = ox + f.x * k, x1 = ox + (f.x + f.w) * k, y0 = oy - f.top * k, y1 = oy - f.bot * k, rr = Math.max(0, (m.R - m.T - m.g)) * k;
+    var tl = f.c === 0 && f.r === 0, tr = f.c === m.cols - 1 && f.r === 0;
+    var d = 'M' + n2(x0 + (tl ? rr : 0)) + ',' + n2(y0) + ' L' + n2(x1 - (tr ? rr : 0)) + ',' + n2(y0);
+    if (tr) d += ' A' + n2(rr) + ' ' + n2(rr) + ' 0 0 1 ' + n2(x1) + ',' + n2(y0 + rr);
+    d += ' L' + n2(x1) + ',' + n2(y1) + ' L' + n2(x0) + ',' + n2(y1) + ' L' + n2(x0) + ',' + n2(y0 + (tl ? rr : 0));
+    if (tl) d += ' A' + n2(rr) + ' ' + n2(rr) + ' 0 0 1 ' + n2(x0 + rr) + ',' + n2(y0);
+    return d + ' Z';
+  }
+  function chestFront(s, m, ox, oy, withFaces) {
+    var k = m.k, W = m.W * k, H = m.H * k, T = m.T * k, out = '', yB = oy - m.yB * k;
+    out += poly2(chestShell(m, ox, oy, k), OAK, 0.35);
+    if (!withFaces) {
+      out += rect(ox + T, yB - T, (m.W - 2 * m.T) * k, T, 0.3, FACE);                                                         // bottom panel
+      m.divX.forEach(function (x) { out += rect(ox + x * k, oy - (m.H - m.T) * k, T, (m.H - m.T - m.yB - m.T) * k, 0.3, FACE); });
+      for (var r = 1; r < m.rows; r++) { var ry = oy - (m.H - m.T - m.tg - r * m.fh - (r - 0.5) * m.ch) * k; out += rect(ox + T, ry - T / 2, (m.W - 2 * m.T) * k, T, 0.25, FACE); }
+      m.faces.forEach(function (f) {                                                                                       // drawer boxes, dashed, in their openings
+        var o = m.openX[f.c], bx0 = ox + (o[0] + m.sc) * k, bw = (o[1] - o[0] - 2 * m.sc) * k, by = oy - (f.bot + (m.fh - m.boxH) / 2 + m.boxH) * k;
+        out += rect(bx0, by, bw, m.boxH * k, 0.2, 'none', DASH);
+      });
+    } else {
+      m.faces.forEach(function (f) { out += '<path d="' + chestFacePath(m, f, ox, oy, k) + '" fill="#e8d8bb" stroke="#111" stroke-width="0.3"/>'; });
+      for (var r2 = 1; r2 < m.rows; r2++) { var cy = oy - (m.H - m.T - m.tg - r2 * m.fh - (r2 - 1) * m.ch) * k; out += rect(ox + T, cy, (m.W - 2 * m.T) * k, m.ch * k, 0.15, '#6e5537'); }   // finger-pull channel
+    }
+    if (m.support) out += rect(ox + (m.W / 2 - m.T / 2) * k, yB, T, m.yB * k, 0.3, withFaces ? '#8a6a48' : FACE);
+    // dimensions
+    out += hChain([ox, ox + W], [m.W], oy - H - 9, oy - H);
+    if (withFaces) {
+      var xs = [ox, ox + T], vs = [m.T]; m.faces.filter(function (f) { return f.r === 0; }).forEach(function (f) { xs.push(ox + f.x * k); vs.push(m.g); xs.push(ox + (f.x + f.w) * k); vs.push(f.w); });
+      xs.push(ox + W - T); vs.push(Math.round((m.W - m.T - (m.faces[m.faces.length - 1].x + m.faces[m.faces.length - 1].w)) * 10) / 10); xs.push(ox + W); vs.push(m.T);
+      out += hChain(xs, vs, oy - H - 4, oy - H);
+      var ys = [oy - H, oy - H + T, oy - (m.H - m.T - m.tg) * k], yv = [m.T, m.tg];
+      for (var r3 = 0; r3 < m.rows; r3++) { var tp = m.H - m.T - m.tg - r3 * (m.fh + m.ch); ys.push(oy - (tp - m.fh) * k); yv.push(Math.round(m.fh * 10) / 10); if (r3 < m.rows - 1) { ys.push(oy - (tp - m.fh - m.ch) * k); yv.push(m.ch); } }
+      ys.push(oy); yv.push(Math.round((m.H - m.T - m.tg - m.rows * m.fh - (m.rows - 1) * m.ch) * 10) / 10);
+      out += vChain(ys, yv, ox + W + 5, ox + W);
+    } else {
+      var xs2 = [ox, ox + T], vs2 = [m.T];
+      m.openX.forEach(function (o, i) { xs2.push(ox + o[1] * k); vs2.push(Math.round((o[1] - o[0]) * 10) / 10); if (i < m.openX.length - 1) { xs2.push(ox + (o[1] + m.T) * k); vs2.push(m.T); } });
+      xs2.push(ox + W); vs2.push(m.T);
+      out += hChain(xs2, vs2, oy - H - 4, oy - H);
+      out += vChain([oy - H, oy - H + T, yB - T, yB, oy], [m.T, Math.round((m.H - 2 * m.T - m.yB) * 10) / 10, m.T, m.yB], ox + W + 5, ox + W);
+    }
+    out += vChain([oy - H, oy], [m.H], ox + W + 12, ox + W);
+    out += text(ox - 1.5, oy - H + m.R * k * 0.3, 'R' + m.R, 1.6, { anchor: 'end', fill: '#555' }) + text(ox - 1.5, oy - H + m.R * k * 0.3 + 2.2, 'kerfed', 1.6, { anchor: 'end', fill: '#555' });
+    return out;
+  }
+  // side: client = the shell side; workshop = section with drawer boxes, runners, back
+  function chestSide(s, m, ox, oy, section) {
+    var k = m.k, D = m.D * k, H = m.H * k, out = '', fT = m.fT * k, B = m.B * k;
+    if (!section) { out += rect(ox, oy - H, D, H, 0.35, OAK); }
+    else {
+      out += rect(ox, oy - H, D, m.T * k, 0.3, FACE) + rect(ox, oy - H, B, (m.H - m.yB) * k, 0.3, '#c9b48e');                       // top, back
+      out += rect(ox + B, oy - (m.yB + m.T) * k, D - B - fT, m.T * k, 0.3, FACE);                                                    // bottom panel
+      m.faces.filter(function (f) { return f.c === 0; }).forEach(function (f) {
+        out += rect(ox + D - fT, oy - f.top * k, fT, m.fh * k, 0.3, '#e8d8bb');
+        var by = oy - (f.bot + (m.fh - m.boxH) / 2 + m.boxH) * k, bx0 = ox + D - fT - m.runner * k - 2 * k;
+        out += rect(bx0, by, m.runner * k, m.boxH * k, 0.2, 'none', DASH) + line(bx0, by + m.boxH * k + 0.6, bx0 + m.runner * k, by + m.boxH * k + 0.6, 0.4);
+      });
+      for (var r = 1; r < m.rows; r++) { var ry = oy - (m.H - m.T - m.tg - r * m.fh - (r - 0.5) * m.ch) * k; out += rect(ox + B, ry - m.T * k / 2, D - B - fT, m.T * k, 0.25, FACE); }
+      if (m.support) out += rect(ox + B + m.T * k, oy - m.yB * k, D - B - fT - 2 * m.T * k, m.yB * k, 0.2, FACE);
+      out += hChain([ox, ox + B, ox + D - fT - m.runner * k - 2 * k, ox + D - fT - 2 * k, ox + D - fT, ox + D], [m.B, Math.round(m.D - m.fT - m.B - m.runner - 2), m.runner, 2, m.fT], oy + 5, oy);
+    }
+    out += hChain([ox, ox + D], [m.D], oy - H - 5, oy - H) + vChain([oy - H, oy], [m.H], ox + D + 5, ox + D);
+    return out;
+  }
+  function chestTop(s, m, ox, oy) {
+    var k = m.k, W = m.W * k, D = m.D * k, out = '';
+    out += '<rect x="' + n2(ox) + '" y="' + n2(oy) + '" width="' + n2(W) + '" height="' + n2(D) + '" fill="' + LIGHT + '" stroke="#111" stroke-width="0.35"/>';
+    out += line(ox, oy + D - m.fT * k, ox + W, oy + D - m.fT * k, 0.15, DASH);
+    out += hChain([ox, ox + W], [m.W], oy - 4, oy) + vChain([oy, oy + D], [m.D], ox + W + 5, ox + W);
+    out += text(ox + W / 2, oy + D / 2 + 0.7, 'shell top, corners R' + m.R + ' (kerfed)', 1.7, { anchor: 'middle', fill: '#555' });
+    return out;
+  }
+  function chestIso(s, m, bx, by, bw, bh) {
+    var c = Math.cos(Math.PI / 6), sn = 0.34, W = m.W, D = m.D, H = m.H, out = '';
+    var sc = Math.min(bw / ((W + D) * c), bh / ((W + D) * sn + H));
+    var cx = bx + (bw - (W + D) * c * sc) / 2 + D * c * sc, cy = by + (bh - ((W + D) * sn + H) * sc) / 2 + H * sc;
+    function P(x, y, z) { return [cx + (x * c - z * c) * sc, cy - y * sc + (x * sn + z * sn) * sc]; }
+    function poly(pts, fill, sw) { return '<polygon points="' + pts.map(function (p) { return n2(p[0]) + ',' + n2(p[1]); }).join(' ') + '" fill="' + fill + '" stroke="#111" stroke-width="' + (sw || 0.25) + '" stroke-linejoin="round"/>'; }
+    // outer surface of the shell: the profile strips that face the viewer, then the front ring and the faces
+    var prof = [], N = 10, R = m.R;
+    prof.push([0, 0]); prof.push([0, H - R]);
+    for (var i = 1; i <= N; i++) { var a = Math.PI - Math.PI / 2 * i / N; prof.push([R + R * Math.cos(a), H - R + R * Math.sin(a)]); }
+    prof.push([W - R, H]);
+    for (var j = 1; j <= N; j++) { var b2 = Math.PI / 2 - Math.PI / 2 * j / N; prof.push([W - R + R * Math.cos(b2), H - R + R * Math.sin(b2)]); }
+    prof.push([W, 0]);
+    for (var q = 0; q < prof.length - 1; q++) {
+      var p0 = prof[q], p1 = prof[q + 1], nx = -(p1[1] - p0[1]), ny = p1[0] - p0[0];   // outward (the profile runs up the left, over the top, down the right)
+      if (nx + ny <= 0.001) continue;
+      out += poly([P(p0[0], p0[1], 0), P(p1[0], p1[1], 0), P(p1[0], p1[1], D), P(p0[0], p0[1], D)], ny > nx ? '#e6d6b8' : '#cdb690', 0.12);
+    }
+    var ring = chestShell(m, 0, 0, 1).map(function (p) { return P(p[0], -p[1], D); });
+    out += poly(ring, '#d8c19c', 0.3);
+    m.faces.forEach(function (f) {
+      var rr = m.R - m.T - m.g, tl = f.c === 0 && f.r === 0, tr = f.c === m.cols - 1 && f.r === 0, pts = [];
+      pts.push([f.x, f.bot]); pts.push([f.x + f.w, f.bot]);
+      if (tr) { for (var t = 0; t <= 6; t++) { var a2 = Math.PI / 2 * t / 6; pts.push([f.x + f.w - rr + rr * Math.cos(a2), f.top - rr + rr * Math.sin(a2)]); } } else pts.push([f.x + f.w, f.top]);
+      if (tl) { for (var t2 = 0; t2 <= 6; t2++) { var a3 = Math.PI / 2 + Math.PI / 2 * t2 / 6; pts.push([f.x + rr + rr * Math.cos(a3), f.top - rr + rr * Math.sin(a3)]); } } else pts.push([f.x, f.top]);
+      out += poly(pts.map(function (p) { return P(p[0], p[1], D); }), '#e8d8bb', 0.25);
+    });
+    for (var r = 1; r < m.rows; r++) { var yc = m.H - m.T - m.tg - r * m.fh - (r - 1) * m.ch; out += poly([P(m.T, yc, D), P(m.W - m.T, yc, D), P(m.W - m.T, yc - m.ch, D), P(m.T, yc - m.ch, D)], '#6e5537', 0.15); }
+    if (m.support) out += poly([P(W / 2 - m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, m.yB, D - m.fT - m.T), P(W / 2 - m.T / 2, m.yB, D - m.fT - m.T)], '#8a6a48', 0.2);
+    var tS = P(W * 0.55, H, D * 0.5), tF = P(m.faces[0].x + m.faces[0].w / 2, (m.faces[0].top + m.faces[0].bot) / 2, D);
+    out += tag(tS[0], tS[1], (s.shell || {}).code) + tag(tF[0], tF[1], (s.faces || s.shell || {}).code);
+    return out;
+  }
+  TEMPLATES.chest = {
+    build: buildChest,
+    clientViews: function (s, m) {
+      var k = m.k, sx = 24 + m.W * k + 34, ix = 24 + m.W * k + 14;
+      return chestFront(s, m, 24, 104, true) + viewTitle(24, 118, 1, 'FRONT VIEW', m.scale) +
+        chestSide(s, m, sx, 104, false) + viewTitle(sx, 118, 2, 'SIDE VIEW', m.scale) +
+        chestTop(s, m, 24, 142) + viewTitle(24, 212, 3, 'TOP VIEW', m.scale) +
+        chestIso(s, m, ix, 126, 318 - ix, 80) + viewTitle(ix, 212, 4, '3D VIEW', 'not to scale');
+    },
+    workshopViews: function (s, m) {
+      var k = m.k, sx = 24 + m.W * k + 34;
+      var notes = [
+        'Shell: one ' + m.T + ' board, kerf-bent at the two top corners (R' + m.R + ' outside, about ' + Math.round(Math.PI / 2 * m.R) + ' of bend each): kerf the inside face, glue up on a former.',
+        'Sides run to the floor (the legs). Dividers centred on the face gaps; a rail between the rows behind the ' + m.ch + ' finger-pull channel.',
+        'Drawer faces in line with the shell front, ' + m.g + ' gaps; the outer corners of the corner faces rounded to follow the shell.',
+        'Drawers: Blum undermount ' + m.runner + ', boxes ' + m.boxH + ' high, ' + m.sc + ' clearance each side.' + (m.support ? ' Centre support from the floor to the bottom panel.' : ''),
+        'In the frame view the drawer boxes are dashed (faces off); in the side section the heavy line under each box is the runner.'
+      ];
+      var out = chestFront(s, m, 24, 104, false) + viewTitle(24, 118, 1, 'FRAME (faces off)', m.scale) +
+        chestSide(s, m, sx, 104, true) + viewTitle(sx, 118, 2, 'SIDE SECTION', m.scale);
+      notes.forEach(function (t, i) { out += wrap(t, 24, 140 + i * 9, 290, 2); });
+      return out;
+    }
+  };
   // ================================================================ families on the parts engine ==
   // Shane, 28 Nov 2026: every design starts from a basic family with plain questions; extra parts
   // and adjustments are made from there. These families turn their answers into parts (drawn by
@@ -2646,6 +2861,6 @@
     return { model: m, svgs: svgs };
   }
 
-  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
+  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BattenDrawings = api;
 })(this);
