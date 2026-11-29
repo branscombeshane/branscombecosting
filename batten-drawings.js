@@ -2646,6 +2646,6 @@
     return { model: m, svgs: svgs };
   }
 
-  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
+  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BattenDrawings = api;
 })(this);
