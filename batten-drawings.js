@@ -2457,8 +2457,13 @@
     function P(p) { var x = p[0] - lo[0], y = p[1] - lo[1], z = p[2] - lo[2]; return [cx + (x * c - z * c) * sc, cy - y * sc + (x * sn + z * sn) * sc]; }
     function fill(pts, col, stroke) { return '<polygon points="' + pts.map(function (p) { return n2(p[0]) + ',' + n2(p[1]); }).join(' ') + '" fill="' + col + '" stroke="' + (stroke || col) + '" stroke-width="' + (stroke ? 0.25 : 0.1) + '" stroke-linejoin="round"/>'; }
     // draw order: a part behind (or under) another along any axis goes first
+    // only parts that overlap on the page need an order (Shane, 29 Nov, Grace Bench: two far-apart parts could
+    // each count as "behind" the other along different axes, a loop that put a back rail over a cane panel)
     var L = m.list, n = L.length, after = L.map(function () { return []; }), indeg = L.map(function () { return 0; });
+    var box2 = L.map(function (q) { var b0 = [1e9, 1e9, -1e9, -1e9]; partPoints(q).forEach(function (p3) { var p2 = P(p3); b0[0] = Math.min(b0[0], p2[0]); b0[1] = Math.min(b0[1], p2[1]); b0[2] = Math.max(b0[2], p2[0]); b0[3] = Math.max(b0[3], p2[1]); }); return b0; });
     for (var i = 0; i < n; i++) for (var j = i + 1; j < n; j++) {
+      var bi = box2[i], bj = box2[j];
+      if (bi[2] <= bj[0] + 0.01 || bj[2] <= bi[0] + 0.01 || bi[3] <= bj[1] + 0.01 || bj[3] <= bi[1] + 0.01) continue;
       var A = L[i], B = L[j], first = null;
       for (var a = 0; a < 3 && first === null; a++) { if (A.hi[a] <= B.lo[a] + 0.01) first = i; else if (B.hi[a] <= A.lo[a] + 0.01) first = j; }
       if (first === null) first = (A.lo[0] + A.hi[0] + A.lo[1] + A.hi[1] + A.lo[2] + A.hi[2]) <= (B.lo[0] + B.hi[0] + B.lo[1] + B.hi[1] + B.lo[2] + B.hi[2]) ? i : j;
