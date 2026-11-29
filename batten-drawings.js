@@ -2574,7 +2574,7 @@
   //  - drawer boxes on Blum undermount runners (Shane: always, unless specified otherwise): runner length
   //    = the longest standard one that fits (250-600 in 50s), or the one given.
   function buildChest(s) {
-    var W = Number(s.width), D = Number(s.depth), H = Number(s.height), sh = s.shell || {}, T = Number(sh.thickness) || 23, R = Number(sh.radius) || 60;
+    var W = Number(s.width), D = Number(s.depth), H = Number(s.height), sh = s.shell || {}, T = Number(sh.thickness) || 23, R = Number(sh.radius) || 70;
     var cols = Math.max(1, Math.round(Number(s.columns) || 1)), rows = Math.max(1, Math.round(Number(s.rows) || 1));
     var bd = s.board && s.board.material ? s.board : sh, fc = s.faces || sh, fT = Number(fc.thickness) || 23, g = s.faceGap == null ? 2 : Number(s.faceGap), tg = s.topGap == null ? 2 : Number(s.topGap);
     var base = Number(s.baseOpen) || 0, ch = rows > 1 ? (Number(s.channel) || 35) : 0, bk = s.back || {}, B = Number(bk.thickness) || 6, bx = s.drawerBox || {}, bt = Number(bx.thickness) || 17;
