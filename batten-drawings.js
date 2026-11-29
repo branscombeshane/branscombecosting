@@ -2634,8 +2634,8 @@
       overall: { width: W, depth: D, height: H } };
   }
   // the shell outline seen from the front (outer then inner), bottom open; (ox, oy) = left at floor
-  function chestShell(m, ox, oy, k) {
-    var W = m.W * k, H = m.H * k, T = m.T * k, R = m.R * k, ri = R - T, o = [], N = 10;
+  function chestShell(m, ox, oy, k, N) {
+    var W = m.W * k, H = m.H * k, T = m.T * k, R = m.R * k, ri = R - T, o = []; N = N || 10;
     o.push([ox, oy]); o.push([ox, oy - H + R]);
     for (var i = 1; i <= N; i++) { var a = Math.PI - Math.PI / 2 * i / N; o.push([ox + R + R * Math.cos(a), oy - H + R - R * Math.sin(a)]); }
     o.push([ox + W - R, oy - H]);
@@ -2727,18 +2727,29 @@
     function P(x, y, z) { return [cx + (x * c - z * c) * sc, cy - y * sc + (x * sn + z * sn) * sc]; }
     function poly(pts, fill, sw) { return '<polygon points="' + pts.map(function (p) { return n2(p[0]) + ',' + n2(p[1]); }).join(' ') + '" fill="' + fill + '" stroke="#111" stroke-width="' + (sw || 0.25) + '" stroke-linejoin="round"/>'; }
     // outer surface of the shell: the profile strips that face the viewer, then the front ring and the faces
-    var prof = [], N = 10, R = m.R;
+    var prof = [], N = 24, R = m.R;
     prof.push([0, 0]); prof.push([0, H - R]);
     for (var i = 1; i <= N; i++) { var a = Math.PI - Math.PI / 2 * i / N; prof.push([R + R * Math.cos(a), H - R + R * Math.sin(a)]); }
     prof.push([W - R, H]);
     for (var j = 1; j <= N; j++) { var b2 = Math.PI / 2 - Math.PI / 2 * j / N; prof.push([W - R + R * Math.cos(b2), H - R + R * Math.sin(b2)]); }
     prof.push([W, 0]);
+    // one smooth board (the kerfs are cut on the inside face, so none show): strips shaded from the top's
+    // colour to the side's by their angle, no lines between them; outlines only on the silhouette
+    function mix(a, b, t) { var o = '#'; for (var i2 = 1; i2 < 7; i2 += 2) { var v = Math.round(parseInt(a.substr(i2, 2), 16) * (1 - t) + parseInt(b.substr(i2, 2), 16) * t); o += (v < 16 ? '0' : '') + v.toString(16); } return o; }
+    var vis = [];
     for (var q = 0; q < prof.length - 1; q++) {
       var p0 = prof[q], p1 = prof[q + 1], nx = -(p1[1] - p0[1]), ny = p1[0] - p0[0];   // outward (the profile runs up the left, over the top, down the right)
       if (nx + ny <= 0.001) continue;
-      out += poly([P(p0[0], p0[1], 0), P(p1[0], p1[1], 0), P(p1[0], p1[1], D), P(p0[0], p0[1], D)], ny > nx ? '#e6d6b8' : '#cdb690', 0.12);
+      var tt = Math.max(0, Math.min(1, Math.atan2(nx, ny) / (Math.PI / 2))), col = mix('#e6d6b8', '#cdb690', tt);
+      out += '<polygon points="' + [P(p0[0], p0[1], 0), P(p1[0], p1[1], 0), P(p1[0], p1[1], D), P(p0[0], p0[1], D)].map(function (pt) { return n2(pt[0]) + ',' + n2(pt[1]); }).join(' ') + '" fill="' + col + '" stroke="' + col + '" stroke-width="0.15" stroke-linejoin="round"/>';
+      if (!vis.length) vis.push(p0); vis.push(p1);
     }
-    var ring = chestShell(m, 0, 0, 1).map(function (p) { return P(p[0], -p[1], D); });
+    if (vis.length) {
+      out += '<polyline points="' + vis.map(function (v) { var pt = P(v[0], v[1], 0); return n2(pt[0]) + ',' + n2(pt[1]); }).join(' ') + '" fill="none" stroke="#111" stroke-width="0.25" stroke-linejoin="round"/>';
+      var a0 = P(vis[0][0], vis[0][1], 0), a1 = P(vis[0][0], vis[0][1], D), e0 = P(W, 0, 0), e1 = P(W, 0, D);
+      out += line(a0[0], a0[1], a1[0], a1[1], 0.2) + line(e0[0], e0[1], e1[0], e1[1], 0.25);
+    }
+    var ring = chestShell(m, 0, 0, 1, 24).map(function (p) { return P(p[0], -p[1], D); });
     out += poly(ring, '#d8c19c', 0.3);
     var sTop = Math.min(m.yB, m.faces.reduce(function (a, f) { return Math.min(a, f.bot); }, m.H));
     if (m.support && sTop > 0) out += poly([P(W / 2 - m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, 0, D - m.fT - m.T), P(W / 2 + m.T / 2, sTop, D - m.fT - m.T), P(W / 2 - m.T / 2, sTop, D - m.fT - m.T)], '#8a6a48', 0.2);
