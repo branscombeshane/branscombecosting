@@ -459,6 +459,7 @@
   .subtab:hover{ color:var(--ink); }
   .subtab.active{ color:var(--accent); border-bottom-color:var(--accent); }
   .subtabs + [data-tabgroup]{ margin-top:0 !important; }
+  #bonus-table td.num, #bonus-table td:nth-child(2){ white-space:nowrap; }
   .c2p-step{ display:grid; grid-template-columns:minmax(0,1fr) 270px; align-items:center; gap:10px; padding:3px 0; }
   .c2p-step + .c2p-step{ border-top:1px dotted var(--line); }
   .c2p-step-btns{ display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
@@ -655,6 +656,7 @@
         <button class="navbtn" data-tab="adjustments">Pay Adjustments</button>
         <button class="navbtn" data-tab="run">Run Payroll</button>
         <button class="navbtn" data-tab="reports">Reports</button>
+        <button class="navbtn" data-tab="bonus" data-owner-only="1">Bonus</button>
         <button class="navbtn" data-view="payroll-settings">Settings</button>
       </div>
     </div>
@@ -1240,7 +1242,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-01.1';
+  var BATTEN_VERSION = '2026-12-08.1';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1495,6 +1497,10 @@
     // when someone doesn't have Payroll, so it never shows as an empty bordered gap.
     var payrollBox = document.getElementById('mode-switch-payroll');
     if(payrollBox) payrollBox.hidden = allowed.indexOf('payroll') === -1;
+    // Owner-only menu items (Payroll > Bonus); the server refuses everyone else as well
+    var isOwner = !!currentUser && currentUser.role==='owner';
+    Array.prototype.forEach.call(document.querySelectorAll('.navbtn[data-owner-only]'), function(b){ b.hidden = !isOwner; });
+    if(!isOwner && payrollTab==='bonus'){ payrollTab='status'; lastPayrollTab_='status'; }
     var costingViews = allowedCostingViews_(currentUser);
     Array.prototype.forEach.call(document.querySelectorAll('.nav-section-body[data-mode-group="costing"] .navbtn'), function(b){
       b.hidden = costingViews.indexOf(b.dataset.view) === -1;
@@ -5901,7 +5907,9 @@
     var body = document.getElementById('payroll-body');
     body.innerHTML = '<div class="empty">Loading…</div>';
     var h1 = document.querySelector('#view-payroll .sheet-head h1'), sub = document.getElementById('payroll-sub');
-    if(h1) h1.textContent = payrollTab==='roster' ? 'Roster' : 'Payroll';
+    if(h1) h1.textContent = payrollTab==='roster' ? 'Roster' : payrollTab==='bonus' ? 'December bonus' : 'Payroll';
+    var pmRow = document.getElementById('payroll-month').closest('.field-row');
+    if(pmRow) pmRow.hidden = payrollTab==='bonus';   // the bonus works per year, not per payroll month
     if(sub) sub.textContent = payrollTab==='roster'
       ? 'Employee details: add, edit or discharge. Who is finalized for the month is under Payroll > Pay status.'
       : 'Salaries, PAYE/UIF/SDL and payslips for Natalie Branscombe (Pty) Ltd\'s staff';
@@ -5910,6 +5918,189 @@
     else if(payrollTab==='adjustments') loadPayrollAdjustments();
     else if(payrollTab==='run') loadPayrollRun();
     else if(payrollTab==='reports') loadReports();
+    else if(payrollTab==='bonus') loadBonusTab_();
+  }
+
+  // -------- December bonus (Owner only; Shane, 8 Dec 2026: the same as Daily Fruit's) --------
+  // Code.gs getBonusCalc works it out (6+ completed months by 31 Dec, % of the standing Basic x months / 12, each
+  // unpaid Absent day this year takes off a day's bonus, an optional % per department) with the PAYE on each bonus
+  // (SARS's bonus method). Save progress keeps a draft per year; Add to December pay writes one Bonus line per person in
+  // Pay Adjustments for <year>-12 (source bonus:<year>, replaced each time, R0 removes it) and drops the draft.
+  var bonus_ = null;   // { res, tile, typed:{id:amount}, notes:{id:text}, recalc, dept, q, deptPct:{dept:%}, year, pct, absent, deptOpen }
+  var BONUS_MON_ = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function bonusClean_(o){ var out={}; Object.keys(o||{}).sort().forEach(function(k){ var v=o[k]; if(v!=='' && v!==null && v!==undefined && isFinite(Number(v))) out[k]=Number(v); }); return out; }
+  function bonusParams_(){ return { year:String(bonus_.year), pct:String(bonus_.pct), absentFactor:String(bonus_.absent), deptPct:JSON.stringify(bonusClean_(bonus_.deptPct)) }; }
+  function bonusChanged_(){ var r=bonus_.res, p=bonusParams_(); return !r || Number(p.pct)!==Number(r.pct) || Number(p.absentFactor)!==Number(r.absentFactor) || p.deptPct!==JSON.stringify(bonusClean_(r.deptPct)); }
+  function bonusMsg_(text, good){ var el=document.getElementById('bonus-msg'); if(!el) return; el.className='status-msg'+(good?'':' err'); el.style.color=good?'var(--good)':'var(--warn)'; el.textContent=text; }
+  function loadBonusTab_(){
+    document.getElementById('payroll-stats').innerHTML='';
+    if(!bonus_) bonus_ = { res:null, tile:'eligible', typed:{}, notes:{}, recalc:false, dept:'', q:'', deptPct:{}, year:new Date().getFullYear(), pct:100, absent:1, deptOpen:false };
+    if(bonus_.res){ renderBonus_(); return; }
+    bonusLoad_('open');
+  }
+  // mode: 'open' = first look (Pay = what is already in December pay, or the saved progress), 'calc' = Work it out
+  // (Pay = worked out), 'retax' = keep the typed amounts, only redo the tax figures.
+  function bonusLoad_(mode, btn){
+    var p = bonusParams_();
+    if(mode==='calc') bonus_.recalc = true;
+    if(mode==='open'){ bonus_.recalc = false; p.useDraft='1'; }
+    if(bonus_.recalc) p.recalc='1';
+    if(mode==='retax' && Object.keys(bonus_.typed).length) p.amounts = JSON.stringify(bonus_.typed);
+    else bonus_.typed = {};
+    var body=document.getElementById('payroll-body');
+    if(!bonus_.res) body.innerHTML='<div class="empty">Working it out…</div>';
+    return withBusy_(btn||null, apiRead('getBonusCalc', p), 'Working it out…').then(function(res){
+      if(!res || res.ok===false || res.error){ if(!bonus_.res) body.innerHTML='<div class="empty" style="color:var(--warn);">'+esc((res&&res.error)||'Could not work it out.')+'</div>'; else bonusMsg_((res&&res.error)||'Could not work it out.', false); return; }
+      if(mode==='open' && res.draft){ bonus_.typed = Object.assign({}, res.draft.amounts||{}); bonus_.notes = Object.assign({}, res.draft.notes||{}); bonus_.recalc = !!res.recalc; }
+      bonus_.res = res; bonus_.pct = res.pct; bonus_.absent = res.absentFactor; bonus_.year = res.year;
+      bonus_.deptPct = {}; Object.keys(res.deptPct||{}).forEach(function(d){ bonus_.deptPct[d] = String(res.deptPct[d]); });
+      renderBonus_();
+    }).catch(function(e){ if(!bonus_.res) body.innerHTML='<div class="empty" style="color:var(--warn);">No answer from the backend ('+esc((e&&e.message)||'timeout')+'). Try again.</div>'; else bonusMsg_('No answer from the backend. Try again.', false); });
+  }
+  function bonusSave_(btn, clear){
+    var p = bonusParams_();
+    if(clear) p.clear='1'; else { p.amounts = JSON.stringify(bonus_.typed); p.notes = JSON.stringify(bonus_.notes); }
+    return withBusy_(btn, apiRead('saveBonusDraft', p), clear?'Discarding…':'Saving…').then(function(r){
+      if(!r || r.ok===false || r.error){ bonusMsg_((r&&r.error)||'Could not save.', false); return; }
+      bonus_.res.draft = r.draft||null; renderBonus_();
+      bonusMsg_(clear ? 'Saved progress discarded.' : 'Progress saved. Nothing is in December pay until you press Add to December pay.', true);
+    }).catch(function(){ bonusMsg_('No answer from the backend: not saved. Try again.', false); });
+  }
+  function bonusApply_(btn){
+    var res=bonus_.res, all=res.rows;
+    if(bonusChanged_()){ bonusMsg_('The % changed since the table was worked out: press Work it out first, then check the amounts.', false); return; }
+    // everyone with an amount, plus anyone already in December pay (so R0 removes them); always everyone, whatever the filter
+    var list = all.filter(function(r){ return r.pay>0 || r.applied!==null; }).map(function(r){ return { employeeId:r.employeeId, amount:r.pay, note:bonus_.notes[r.employeeId]||'' }; });
+    if(!list.length){ bonusMsg_('Nobody has a bonus to add.', false); return; }
+    var total = list.reduce(function(t,x){ return t+x.amount; }, 0), filtered = !!(bonus_.dept || bonus_.q);
+    if(!confirm('Add the bonus for '+list.filter(function(x){ return x.amount>0; }).length+' people ('+money(total)+') to December '+res.year+' pay?'+(filtered?'\n\nThis is everyone, not only the department / name you filtered on.':'')+'\n\nEarlier bonus lines from this calculator for '+res.year+' are replaced.')) return;
+    var p = bonusParams_(); p.rows = JSON.stringify(list);
+    var go = function(){
+      return withBusy_(btn, apiRead('applyBonus', p), 'Adding…').then(function(r){
+        if(r && r.needsUnlock){ c2pUnlock_(r.error, go, res.month); return; }
+        if(!r || r.ok===false || r.error){ bonusMsg_((r&&r.error)||'Could not add the bonus.', false); return; }
+        bonus_.res = r; bonus_.typed = {}; bonus_.tile = 'eligible'; bonus_.recalc = false;
+        renderBonus_();
+        bonusMsg_('Saved: bonus in December '+r.year+' pay for '+r.totals.appliedPeople+' people'+(r.rerunNeeded && r.rerunNeeded.length ? '. Re-run payroll for December ('+r.rerunNeeded.join(', ')+').' : '. Run payroll for December as usual.'), true);
+      }).catch(function(){ bonusMsg_('No answer from the backend. Nothing may have been saved: open Bonus again to check, then try again.', false); });
+    };
+    go();
+  }
+  function renderBonus_(){
+    var res=bonus_.res, body=document.getElementById('payroll-body');
+    if(!res) return;
+    var allRows=res.rows, fDept=bonus_.dept||'', fQ=(bonus_.q||'').trim().toLowerCase();
+    var depts=[]; allRows.forEach(function(r){ if(r.department && depts.indexOf(r.department)===-1) depts.push(r.department); }); depts.sort();
+    Object.keys(bonus_.deptPct).forEach(function(d){ if(depts.indexOf(d)===-1) depts.push(d); });
+    if(fDept && depts.indexOf(fDept)===-1){ fDept=''; bonus_.dept=''; }
+    var filtered=!!(fDept||fQ);
+    var rows=allRows.filter(function(r){ return (!fDept || r.department===fDept) && (!fQ || String(r.name).toLowerCase().indexOf(fQ)!==-1); });
+    var sumOf=function(k){ return Math.round(rows.reduce(function(t,r){ return t+(Number(r[k])||0); },0)*100)/100; };
+    var T = filtered ? { people:rows.length, eligible:rows.filter(function(r){ return r.eligible; }).length, pay:sumOf('pay'), paye:sumOf('paye'), afterTax:sumOf('afterTax'),
+      applied:Math.round(rows.reduce(function(t,r){ return t+(r.applied||0); },0)*100)/100, appliedPeople:rows.filter(function(r){ return r.applied!==null; }).length } : res.totals;
+    var notElig=rows.filter(function(r){ return !r.eligible; }), absentRows=rows.filter(function(r){ return r.absentLess>0; });
+    var differs=rows.filter(function(r){ return r.applied!==null ? Math.abs(r.applied-r.pay)>0.004 : r.pay>0; });
+    var tiles=[
+      ['eligible','Eligible', T.eligible+' of '+T.people, '6+ months by 31 Dec '+res.year],
+      ['not','Not eligible', String(notElig.length), 'under 6 months or no start date'],
+      ['absent','Absent days taken off', String(absentRows.length), absentRows.length ? money(absentRows.reduce(function(t,r){ return t+r.absentLess; },0))+' less' : 'nobody'],
+      ['pay','Bonus to pay', money(T.pay), 'PAYE '+money(T.paye)+' · they get '+money(T.afterTax)],
+      ['changes','Not in December pay yet', String(differs.length), T.appliedPeople ? T.appliedPeople+' already added ('+money(T.applied)+')' : 'nothing added yet']
+    ];
+    var tile=bonus_.tile;
+    var shown=rows.filter(function(r){
+      if(tile==='eligible') return r.eligible || r.pay>0;
+      if(tile==='not') return !r.eligible;
+      if(tile==='absent') return r.absentLess>0;
+      if(tile==='changes') return differs.indexOf(r)!==-1;
+      return tile==='all' || r.pay>0;
+    });
+    var nSet=Object.keys(bonusClean_(bonus_.deptPct)).length, dpk=Object.keys(res.deptPct||{}).sort();
+    var h='<div class="panel">'+
+      '<div class="sub" style="margin-bottom:12px;">Owner only. Eligible after <b>6 completed months</b> by 31 December (Date employed, or the last rehire). The bonus is a percentage of a month\'s <b>basic on the Roster</b>; under 12 months it is &times; months worked &divide; 12. Each unpaid <b>Absent</b> day in Pay Adjustments this year takes off a day\'s worth of the bonus. You can change any amount before adding it to December\'s pay. It is taxed with SARS\'s bonus method, not as a normal month.</div>'+
+      '<div class="field-row" style="align-items:flex-end;gap:12px;flex-wrap:wrap;">'+
+        '<div class="field" style="max-width:110px;"><span class="label">Year</span><input type="number" id="bonus-year" min="2020" max="2100" value="'+esc(String(bonus_.year))+'"></div>'+
+        '<div class="field" style="max-width:200px;"><span class="label">Bonus (% of a month\'s basic)</span><input type="number" id="bonus-pct" min="0" max="300" step="1" value="'+esc(String(bonus_.pct))+'"></div>'+
+        '<div class="field" style="max-width:220px;"><span class="label">Days of bonus off per absent day</span><input type="number" id="bonus-absent" min="0" max="10" step="0.5" value="'+esc(String(bonus_.absent))+'"></div>'+
+        '<div class="field" style="flex:0 0 auto;"><button type="button" class="btn primary" id="bonus-calc">Work it out</button></div>'+
+      '</div>'+
+      '<div style="margin:10px 0 4px;"><button type="button" class="btn small c2p-btn" id="bonus-dept-toggle" aria-expanded="'+(bonus_.deptOpen?'true':'false')+'">Different % per department'+(nSet?' ('+nSet+' set)':'')+'</button></div>'+
+      '<div id="bonus-dept-box"'+(bonus_.deptOpen?'':' hidden')+' style="margin:6px 0 10px;">'+
+        '<div class="sub" style="margin-bottom:6px;">Leave a box empty to use the main '+esc(String(bonus_.pct))+'%. Press <b>Work it out</b> to use them; Save progress keeps them.</div>'+
+        '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 14px;">'+depts.map(function(d){
+          var v=bonus_.deptPct.hasOwnProperty(d)?bonus_.deptPct[d]:'';
+          return '<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;"><span>'+esc(d)+'</span><span style="white-space:nowrap;"><input type="number" min="0" max="300" step="1" data-bonus-dept="'+esc(d)+'" value="'+esc(String(v))+'" placeholder="'+esc(String(bonus_.pct))+'" style="width:80px;text-align:right;"> %</span></label>';
+        }).join('')+'</div></div>'+
+      '<div id="bonus-msg" class="status-msg" style="min-height:18px;margin:6px 0;"></div>'+
+      '<div class="stats" id="bonus-tiles" style="margin-top:8px;">'+tiles.map(function(t){ return '<div class="stat'+(tile===t[0]?' total':'')+'" data-bonus-tile="'+t[0]+'" style="cursor:pointer;"><span class="label">'+esc(t[1])+'</span><span class="value num">'+esc(t[2])+'</span><div style="font-size:11px;color:var(--ink-soft);">'+esc(t[3])+'</div></div>'; }).join('')+'</div>'+
+      '<div class="field-row" style="align-items:flex-end;margin-top:12px;gap:12px;flex-wrap:wrap;">'+
+        '<div class="field" style="min-width:180px;max-width:240px;"><span class="label">Department</span><select id="bonus-dept"><option value="">All departments</option>'+depts.map(function(d){ return '<option'+(d===fDept?' selected':'')+'>'+esc(d)+'</option>'; }).join('')+'</select></div>'+
+        '<div class="field" style="min-width:180px;max-width:240px;"><span class="label">Search</span><input type="text" id="bonus-q" placeholder="Name" value="'+esc(bonus_.q||'')+'"></div>'+
+      '</div>'+
+      '<div class="sub" style="margin:8px 0;">'+esc(String(res.pct))+'% of a month\'s basic'+(dpk.length?' ('+dpk.map(function(d){ return esc(d)+' '+esc(String(res.deptPct[d]))+'%'; }).join(', ')+')':'')+(Number(res.absentFactor)?', '+esc(String(res.absentFactor))+' day'+(Number(res.absentFactor)===1?'':'s')+' of bonus off per absent day':', absent days not taken off')+'. Showing '+shown.length+' of '+rows.length+(filtered?' (filtered: tiles count only these; Save progress and Add to December pay still cover everyone)':'')+' · <a href="#" id="bonus-show-all">show everyone</a></div>';
+    if(res.draft){
+      var dm=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/.exec(res.draft.savedAt||''), when=dm ? Number(dm[3])+' '+BONUS_MON_[Number(dm[2])-1]+' '+dm[4] : esc(res.draft.savedAt||'');
+      var nTyped=Object.keys(res.draft.amounts||{}).length;
+      h+='<div id="bonus-draft-line" style="margin:0 0 8px;font-size:12.5px;padding:6px 10px;background:var(--accent-soft);">Progress saved '+when+' by '+esc(res.draft.savedBy)+' ('+nTyped+' amount'+(nTyped===1?'':'s')+' typed). Not in December pay yet. · <a href="#" id="bonus-draft-discard">Discard</a></div>';
+    }
+    h+='<div class="table-wrap"><table id="bonus-table"><thead><tr><th>Employee</th><th>Started</th><th class="num">Months</th><th class="num">Basic</th><th class="num">Bonus for the year</th><th class="num">Absent</th><th class="num">Worked out</th><th class="num">Pay</th><th class="num">PAYE</th><th class="num">They get</th><th>Note</th></tr></thead><tbody>'+
+      (shown.length ? shown.map(function(r){
+        var typed=bonus_.typed.hasOwnProperty(r.employeeId), hint=function(t, col){ return '<div style="font-size:11px;'+(col?'color:'+col+';':'color:var(--ink-soft);')+'white-space:normal;max-width:190px;">'+t+'</div>'; };
+        var tag = r.applied!==null ? (Math.abs(r.applied-r.pay)>0.004 ? hint('in December pay: '+money(r.applied), 'var(--warn)') : hint('✓ in December pay', 'var(--good)')) : '';
+        var other = r.otherBonus ? hint('+ '+money(r.otherBonus)+' other Bonus already in December', 'var(--warn)') : '';
+        return '<tr data-bonus-row="'+esc(r.employeeId)+'"><td>'+esc(r.name)+hint(esc(r.department||'—'))+'</td>'+
+          '<td>'+esc(r.started||'—')+'</td>'+
+          '<td class="num">'+(r.months===null?'—':r.months)+(r.eligible?'':hint(esc(r.reason)))+'</td>'+
+          '<td class="num">'+money(r.salary)+'</td>'+
+          '<td class="num">'+(r.eligible ? money(r.proRata)+(r.months<12?hint(r.months+'/12 of '+money(r.full)):'')+(Number(r.pct)!==Number(res.pct)?hint(esc(String(r.pct))+'% for '+esc(r.department)):'') : '—')+'</td>'+
+          '<td class="num">'+(r.absentDays ? r.absentDays+' day'+(r.absentDays===1?'':'s')+(r.absentLess?hint('− '+money(r.absentLess)):'') : '—')+(r.eligible && r.reason ? hint(esc(r.reason), 'var(--warn)') : '')+'</td>'+
+          '<td class="num">'+money(r.calculated)+'</td>'+
+          '<td class="num"><input type="number" min="0" step="0.01" data-bonus-amt="'+esc(r.employeeId)+'" value="'+r.pay.toFixed(2)+'" style="width:100px;text-align:right;'+(typed?'outline:2px solid var(--warn);':'')+'">'+tag+other+'</td>'+
+          '<td class="num">'+money(r.paye)+'</td><td class="num"><b>'+money(r.afterTax)+'</b></td>'+
+          '<td><input type="text" maxlength="120" data-bonus-note="'+esc(r.employeeId)+'" value="'+esc(bonus_.notes[r.employeeId]||'')+'" placeholder="optional" style="width:120px;"></td></tr>';
+      }).join('') : '<tr><td colspan="11" class="empty">Nobody here.</td></tr>')+'</tbody></table></div>'+
+      '<div class="field-row" style="margin-top:12px;gap:8px;flex-wrap:wrap;align-items:center;">'+
+        '<button type="button" class="btn ghost" id="bonus-retax">Update tax for typed amounts</button>'+
+        '<button type="button" class="btn ghost" id="bonus-save">Save progress</button>'+
+        '<button type="button" class="btn primary" id="bonus-apply">Add to December '+esc(String(res.year))+' pay</button>'+
+        '<span class="sub" style="margin:0;">Adds or replaces one Bonus line per person in Pay Adjustments for December '+esc(String(res.year))+'. R0 removes it. Run payroll for December afterwards.</span>'+
+      '</div></div>';
+    body.innerHTML=h;
+    var $=function(id){ return document.getElementById(id); };
+    $('bonus-year').addEventListener('change', function(){ var y=Number(this.value); if(y>=2020 && y<=2100 && y!==Number(bonus_.year)){ bonus_.year=y; bonus_.res=null; bonus_.typed={}; bonus_.notes={}; bonusLoad_('open'); } });
+    $('bonus-pct').addEventListener('input', function(){ bonus_.pct=this.value; });
+    $('bonus-absent').addEventListener('input', function(){ bonus_.absent=this.value; });
+    $('bonus-calc').addEventListener('click', function(){
+      if(!(Number(bonus_.pct)>=0) || String(bonus_.pct)===''){ bonusMsg_('Type the bonus percentage first.', false); return; }
+      bonusLoad_('calc', this);
+    });
+    $('bonus-dept-toggle').addEventListener('click', function(){ bonus_.deptOpen=!bonus_.deptOpen; $('bonus-dept-box').hidden=!bonus_.deptOpen; this.setAttribute('aria-expanded', bonus_.deptOpen?'true':'false'); });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-bonus-dept]'), function(inp){
+      inp.addEventListener('input', function(){
+        var d=inp.getAttribute('data-bonus-dept');
+        if(inp.value==='') delete bonus_.deptPct[d]; else bonus_.deptPct[d]=inp.value;
+        var k=Object.keys(bonusClean_(bonus_.deptPct)).length;
+        $('bonus-dept-toggle').textContent='Different % per department'+(k?' ('+k+' set)':'');
+      });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-bonus-tile]'), function(t){ t.addEventListener('click', function(){ bonus_.tile=t.getAttribute('data-bonus-tile'); renderBonus_(); }); });
+    $('bonus-show-all').addEventListener('click', function(ev){ ev.preventDefault(); bonus_.tile='all'; renderBonus_(); });
+    $('bonus-dept').addEventListener('change', function(){ bonus_.dept=this.value; renderBonus_(); });
+    $('bonus-q').addEventListener('input', function(){ bonus_.q=this.value; var pos=this.selectionStart; renderBonus_(); var q=$('bonus-q'); q.focus(); try{ q.setSelectionRange(pos,pos); }catch(e){} });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-bonus-amt]'), function(inp){
+      inp.addEventListener('change', function(){
+        var id=inp.getAttribute('data-bonus-amt'), v=Number(inp.value), r=allRows.filter(function(x){ return x.employeeId===id; })[0];
+        if(!(v>=0) || inp.value===''){ inp.value=r.pay.toFixed(2); return; }
+        bonus_.typed[id]=Math.round(v*100)/100; r.pay=bonus_.typed[id]; inp.style.outline='2px solid var(--warn)';
+        bonusMsg_('Amount changed: press Update tax for typed amounts to see the PAYE on it.', true);
+      });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-bonus-note]'), function(inp){ inp.addEventListener('input', function(){ bonus_.notes[inp.getAttribute('data-bonus-note')]=inp.value; }); });
+    $('bonus-retax').addEventListener('click', function(){ bonusLoad_('retax', this); });
+    $('bonus-save').addEventListener('click', function(){ bonusSave_(this, false); });
+    var dd=$('bonus-draft-discard');
+    if(dd) dd.addEventListener('click', function(ev){ ev.preventDefault(); if(confirm('Discard the saved progress? What is already in December pay stays.')) bonusSave_(null, true); });
+    $('bonus-apply').addEventListener('click', function(){ bonusApply_(this); });
   }
 
   // -------- From clock-ins (BioTime step 6, reworked 24 Nov 2026) --------
@@ -6065,7 +6256,7 @@
   }
   // Owner's password for a month payroll has already been run for. Sent by form POST (never in
   // a URL), then the result is collected with getUnlockPayrollMonthResult.
-  function c2pUnlock_(why, then){
+  function c2pUnlock_(why, then, month){
     var ov=document.createElement('div'); ov.className='modal-overlay';
     ov.innerHTML='<div class="modal-panel modal-panel-plain" style="max-width:420px;"><h2 style="margin-top:0;">Owner\'s password needed</h2><div class="sub" style="margin-bottom:10px;">'+esc(why)+' After this, payroll for the month has to be re-run.</div>'+
       '<div class="field"><span class="label">Owner\'s password</span><input type="password" id="c2p-unlock-pw" autocomplete="off"></div><div id="c2p-unlock-err" style="color:var(--warn);margin-top:6px;"></div>'+
@@ -6075,7 +6266,7 @@
     ov.querySelector('#c2p-unlock-cancel').addEventListener('click', function(){ ov.remove(); });
     ov.querySelector('#c2p-unlock-ok').addEventListener('click', function(){
       var okBtn=this, token=secureToken_(); okBtn.disabled=true; okBtn.textContent='Checking…';
-      apiWrite('unlockPayrollMonth', { month:payrollMonth, password:pw.value, token:token }).then(function(){
+      apiWrite('unlockPayrollMonth', { month:month||payrollMonth, password:pw.value, token:token }).then(function(){
         var n=0;
         (function tick(){
           n++;
