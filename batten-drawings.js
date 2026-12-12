@@ -320,7 +320,8 @@
   // All views at 1:10 (k = 0.1 drawing-mm per real mm). (ox, oy) = left end at floor level.
   // withDoors: true = doors on (client), false = doors off with the joiners' marks (workshop),
   // 'inside' = doors off for the client (Shane, 28 Nov): shelves and dividers, no workshop marks
-  function frontView(s, m, ox, oy, withDoors) {
+  function frontView(s, m, ox, oy, withDoors, opt) {
+    opt = opt || {};                                  // opt.dimsBelow: the widths under the unit (another unit stands on it)
     var inside = withDoors === 'inside'; if (inside) withDoors = false;
     var k = m.k, W = m.W * k, H = m.H * k, b = m.baseH * k, T = m.T * k, out = '';
     var top = oy - b - H;
@@ -389,12 +390,13 @@
       m.bays.forEach(function (bay) { xi.push(qi += bay * k); vi.push(bay); xi.push(qi += T); vi.push(m.T); });
       return out + hChain(xi, vi, top - 4, top) + (m.ins ? insideChain(m, ox, top) : vChain([top, top + T, top + H - T, top + H], [m.T, m.H - 2 * m.T, m.T], ox - 5, ox));
     }
-    out += hChain([ox, ox + W], [m.W], top - 9, top);
+    var yW = opt.dimsBelow ? oy + 15 : top - 9, yD = opt.dimsBelow ? oy + 10 : top - 4, objY = opt.dimsBelow ? oy : top;
+    out += hChain([ox, ox + W], [m.W], yW, objY);
     if (withDoors) {
       var xs = [ox], vals = [];
       var p = ox;
       m.doors.forEach(function (d, i) { p += d * k; xs.push(p); vals.push(d); if (i < m.doors.length - 1) { p += s.doorGap * k; xs.push(p); vals.push(s.doorGap); } });
-      out += hChain(xs, vals, top - 4, top);
+      out += hChain(xs, vals, yD, objY);
     } else {
       var xs2 = [ox], vals2 = [], q = ox;
       xs2.push(q += T); vals2.push(m.T);
@@ -457,7 +459,8 @@
     for (var j = 1; j <= n; j++) { var at = (m.shelfAt || [])[j - 1]; out.push(at ? at : ih * (n + 1 - j) / (n + 1) - m.T / 2); }
     return out.sort(function (a, b) { return a - b; });
   }
-  function sideView(s, m, ox, oy, section) {
+  function sideView(s, m, ox, oy, section, opt) {
+    opt = opt || {};                                  // opt.noTopDims: another unit stands on this one
     var k = m.k, D = m.D * k, H = m.H * k, b = m.baseH * k, T = m.T * k, B = m.B * k, R = m.R * k, Dc = m.Dc * k, out = '';
     var top = oy - b - H;
     out += rect(ox, top, Dc, H, 0.35, section ? '#f7f1e6' : '#efe4d2');          // side panel / carcass
@@ -512,8 +515,10 @@
     }
     if (m.plinth) out += rect(ox + pb, oy - b, D - pb - pf, b, 0.3, '#c9ab7f');
     else { out += rect(ox + by, oy - b, tb, b, 0.3, '#222') + rect(ox + D - by - tb, oy - b, tb, b, 0.3, '#222'); out += rect(ox + by, oy - b, D - 2 * by, tb, 0.3, '#222'); }
+    if (!opt.noTopDims) {
     out += hChain([ox, ox + D], [m.D], top - 9, top);
     out += section ? hChain([ox, ox + B, ox + Dc, ox + D], [m.B, m.Din, m.Td], top - 4, top) : hChain([ox, ox + Dc, ox + D], [m.Dc, m.Td], top - 4, top);
+    }
     out += vChain([top, oy - b, oy], [m.H, m.baseH], ox + D + 5, ox + D);
     if (m.plinth) { var px = [ox + pb], pv = [m.frameW]; if (pb > 0) { px.unshift(ox); pv.unshift(s.base.insetBack); } px.push(ox + D - pf); if (pf > 0) { px.push(ox + D); pv.push(s.base.insetFront); } out += hChain(px, pv, oy + 5, oy); }
     else out += hChain([ox, ox + by, ox + by + tb, ox + D - by - tb, ox + D - by, ox + D], [s.base.insetY, s.base.tube, m.frameW - 2 * s.base.tube, s.base.tube, s.base.insetY], oy + 5, oy);
@@ -613,10 +618,18 @@
   // the gaps between them, the top as its own slab when it runs over the doors, the handles / knobs,
   // and the base (plinth set back in shadow, or steel legs). Fitted to the box (bx, by, bw, bh).
   function iso(s, m, bx, by, bw, bh) {
-    var c = Math.cos(Math.PI / 6), sn = 0.34, W = m.W, D = m.D, H = m.H, b = m.baseH, out = '';   // sn: a lower eye than true isometric, so a set-back plinth shows
-    var sc = Math.min(bw / ((W + D) * c), bh / ((W + D) * sn + H + b));
-    var cx = bx + (bw - (W + D) * c * sc) / 2 + D * c * sc, cy = by + (bh - ((W + D) * sn + H + b) * sc) / 2 + (H + b) * sc;
-    function P(x, y, z) { return [cx + (x * c - z * c) * sc, cy - y * sc + (x * sn + z * sn) * sc]; }
+    var c = Math.cos(Math.PI / 6), sn = 0.34, up = m.units ? m.units[1] : null;   // sn: a lower eye than true isometric, so a set-back plinth shows
+    var lm = m.units ? m.units[0].m : m;
+    var W = lm.W, D = Math.max(lm.D, up ? up.m.D : 0), Ht = lm.H + lm.baseH + (up ? up.m.H : 0);
+    var sc = Math.min(bw / ((W + D) * c), bh / ((W + D) * sn + Ht));
+    var cx = bx + (bw - (W + D) * c * sc) / 2 + D * c * sc, cy = by + (bh - ((W + D) * sn + Ht) * sc) / 2 + Ht * sc;
+    function P0(x, y, z) { return [cx + (x * c - z * c) * sc, cy - y * sc + (x * sn + z * sn) * sc]; }
+    var out = isoUnit_(m.units ? m.units[0].s : s, lm, P0, sc);
+    if (up) out += isoUnit_(up.s, up.m, function (x, y, z) { return P0(x + up.dx, y + lm.H + lm.baseH, z); }, sc);   // on the lower unit's top, back edges in line
+    return out;
+  }
+  function isoUnit_(s, m, P, sc) {
+    var W = m.W, D = m.D, H = m.H, b = m.baseH, out = '';
     function poly(pts, fill, sw, stroke) { return '<polygon points="' + pts.map(function (p) { return n2(p[0]) + ',' + n2(p[1]); }).join(' ') + '" fill="' + fill + '" stroke="' + (stroke || '#111') + '" stroke-width="' + (sw || 0.3) + '" stroke-linejoin="round"/>'; }
     function front(x0, x1, y0, y1, z, fill, sw) { return poly([P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], fill, sw); }
     function side(x, y0, y1, z0, z1, fill, sw) { return poly([P(x, y0, z1), P(x, y0, z0), P(x, y1, z0), P(x, y1, z1)], fill, sw); }
@@ -757,8 +770,8 @@
     return svgDoc(out);
   }
 
-  function sheetWorkshop(s, m, tpl) {
-    var f = frame(s, 2, m.sheetCount || 2, 'WORKSHOP · FOR PRODUCTION', '#7a4b1f');
+  function sheetWorkshop(s, m, tpl, sheetNo, sheetCount, stamp) {
+    var f = frame(s, sheetNo || 2, sheetCount || m.sheetCount || 2, stamp || 'WORKSHOP · FOR PRODUCTION', '#7a4b1f');
     var out = f.svg, x = f.x, w = f.w, y = f.y + 2;
     out += text(x, y + 2, 'HARDWARE', 2.6, { weight: 'bold' });
     out += table(x, y + 7, [{ title: 'REF', w: 8 }, { title: 'QTY', w: 7, align: 'end' }, { title: 'ITEM', w: w - 15 }], m.hardware.map(function (h) { return [h.code, h.qty, h.name]; }), { size: 2.1, rowH: 3.6, boldFirst: true });
@@ -806,10 +819,73 @@
 
   var LOGO = '';   // data URI of the Branscombe logo (assets/branscombe-logo.png), set by the caller
   var SCALE = '1:10';
+  // A second cabinet standing on this one (Lambro). spec.upper = { width (0 / blank = none), depth (blank = the same),
+  // carcassHeight, align left | right | centre, columns, doorsPer, compWidths, doorWidths, hingeSides, shelves, inside,
+  // openers {fromTop, fromEdge} }; boards, doors, back, finishes, knobs and setting out are the lower unit's. Its back is in
+  // line with the lower unit's back; it has no base and a plain board top.
+  function upperSpec(s) {
+    var u = s.upper || {}, w = Number(u.width) || 0;
+    if (!(w > 0)) return null;
+    var out = {}; for (var k in s) if (s.hasOwnProperty(k) && k !== 'upper') out[k] = s[k];
+    ['columns', 'doorsPer', 'compWidths', 'doorWidths', 'hingeSides', 'shelves', 'shelfAt', 'inside'].forEach(function (k2) { out[k2] = u[k2] == null ? (k2 === 'columns' ? 1 : k2 === 'shelves' ? [] : null) : u[k2]; });
+    out.width = w; out.depth = Number(u.depth) || s.depth; out.carcassHeight = Number(u.carcassHeight) || 0;
+    out.base = { type: 'none', height: 0, insetX: 0 }; out.topWrap = {}; out.topOverDoors = 'no'; out.slats = { doors: [] }; out.backHoles = { diameter: 0 };
+    out.openers = {}; var op = s.openers || {}; for (var k3 in op) out.openers[k3] = op[k3];
+    if (u.openers) for (var k4 in u.openers) if (u.openers[k4] !== '' && u.openers[k4] != null) out.openers[k4] = u.openers[k4];
+    out.product = (s.product || 'Cabinet') + ' - upper unit';
+    if (!(out.carcassHeight > 100)) throw new Error('Unit on top: give it a carcass height');
+    if (w > s.width) throw new Error('Unit on top: it is ' + w + ' wide, wider than the unit under it (' + s.width + ')');
+    return out;
+  }
+  function buildCarcassJob(s) {
+    var lower = buildCarcass(s), su = upperSpec(s);
+    if (!su) return lower;
+    var upper = buildCarcass(su), al = (s.upper || {}).align || 'right';
+    var dx = al === 'left' ? 0 : al === 'centre' ? (s.width - su.width) / 2 : s.width - su.width;
+    var job = {}; for (var k in lower) job[k] = lower[k];
+    var tag = function (p) { var q = {}; for (var k2 in p) q[k2] = p[k2]; q.name = 'Upper unit: ' + p.name; return q; };
+    job.parts = lower.parts.concat(upper.parts.map(tag));
+    var hw = [], byName = {};
+    lower.hardware.concat(upper.hardware).forEach(function (h) { if (byName[h.name]) byName[h.name].qty += h.qty; else { byName[h.name] = { code: 'H' + (hw.length + 1), qty: h.qty, name: h.name }; hw.push(byName[h.name]); } });
+    job.hardware = hw;
+    var tot = {}, order = [];
+    lower.totals.concat(upper.totals).forEach(function (t) { var key = t.code + '|' + t.unit; if (!tot[key]) { tot[key] = { code: t.code, material: t.material, unit: t.unit, amount: 0 }; order.push(key); } tot[key].amount += t.amount; });
+    job.totals = order.map(function (key) { return tot[key]; });
+    job.materials = materialsOf(lower.materials.concat(upper.materials));
+    job.overall = { width: s.width, depth: Math.max(lower.D, upper.D), height: lower.H + lower.baseH + upper.H };
+    job.units = [{ label: 'LOWER UNIT', s: s, m: lower, dx: 0 }, { label: 'UPPER UNIT', s: su, m: upper, dx: dx }];
+    // the client sheet shows both at one scale
+    var den = pickScale(function (k3) { return (s.width + job.overall.depth) * k3 + 40 <= 205 && job.overall.height * k3 <= 108 && su.width * k3 <= 82; });
+    job.scale = '1:' + den; job.k = 1 / den;
+    return job;
+  }
+  function withScale(m, k) { var o = {}; for (var key in m) o[key] = m[key]; o.k = k; return o; }
+  // client sheet of a unit with another on top: both in one front and side view, each one's inside, one 3D
+  function jobClientViews(s, m) {
+    var k = m.k, L = withScale(m.units[0].m, k), U = withScale(m.units[1].m, k), su = m.units[1].s, dx = m.units[1].dx;
+    var ox = 24, oy = 24 + m.overall.height * k, lowTop = oy - (L.H + L.baseH) * k, W = L.W * k, Dmax = m.overall.depth * k;
+    var out = frontView(s, L, ox, oy, true, { dimsBelow: true }) + frontView(su, U, ox + dx * k, lowTop, true);
+    out += vChain([oy - m.overall.height * k, oy], [m.overall.height], ox + W + 17, ox + W);                    // the whole height
+    out += viewTitle(24, oy + 25, 1, 'FRONT VIEW', m.scale);
+    var sx = ox + W + 30;
+    out += sideView(s, L, sx, oy, false, { noTopDims: true }) + sideView(su, U, sx, lowTop, false);
+    out += vChain([oy - m.overall.height * k, oy], [m.overall.height], sx + Dmax + 11, sx + Dmax);
+    out += viewTitle(sx, oy + 25, 2, 'SIDE VIEW', m.scale);
+    // insides: the upper beside the side view, the lower under the front view
+    var ux = sx + Dmax + 26, uy = 24 + U.H * k + 6;
+    if (ux + U.W * k > 318) { ux = 318 - U.W * k; }
+    out += frontView(su, U, ux, uy, 'inside') + viewTitle(ux, uy + 12, 3, 'INSIDE, UPPER UNIT', m.scale);
+    var ly = oy + 40 + L.H * k;
+    if (ly + 12 <= 226) out += frontView(s, L, ox, ly, 'inside') + viewTitle(24, ly + 12, 4, 'INSIDE, LOWER UNIT', m.scale);
+    var ix = Math.max(ux - 4, ox + W + 30), iy = uy + 18;
+    out += iso(s, m, ix, iy, 318 - ix, 222 - iy - 12) + viewTitle(ix, 222, 5, '3D VIEW', 'not to scale');
+    return out;
+  }
   var TEMPLATES = {
     carcass: {
-      build: buildCarcass,
+      build: buildCarcassJob,
       clientViews: function (s, m) {
+        if (m.units) return jobClientViews(s, m);
         var k = m.k, sx = 24 + m.W * k + 34, ix = 24 + m.W * k + 14, size = Math.min(80, 318 - ix);
         return frontView(s, m, 24, 104, true) + viewTitle(24, 118, 1, 'FRONT VIEW', m.scale) +
           sideView(s, m, sx, 104, false) + viewTitle(sx, 118, 2, 'SIDE VIEW', m.scale) +
@@ -3244,6 +3320,13 @@
     var m = tpl.build(spec);
     checkThickness(spec);
     SCALE = m.scale;
+    if (m.units) {   // a unit with another on top: the client sheet shows both, then one workshop sheet per unit
+      m.sheetCount = 1 + m.units.length;
+      var out = [sheetClient(spec, m, tpl)];
+      m.units.forEach(function (u, i) { u.m.sheetCount = m.sheetCount; SCALE = u.m.scale; out.push(sheetWorkshop(u.s, u.m, tpl, i + 2, m.sheetCount, 'WORKSHOP · ' + u.label)); });
+      SCALE = m.scale;
+      return { model: m, svgs: out };
+    }
     m.sheetCount = cutRows(m).length > CUT_FIT ? 3 : 2;
     var svgs = [sheetClient(spec, m, tpl), sheetWorkshop(spec, m, tpl)];
     if (m.sheetCount === 3) svgs.push(sheetCutMore(spec, m));
