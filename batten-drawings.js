@@ -315,6 +315,7 @@
     out += line(xs[0], y, xs[xs.length - 1], y, 0.18);
     xs.forEach(function (x) { out += line(x, Math.min(objY, y) - (objY < y ? -1 : 1.2) , x, y + (objY < y ? 1.2 : 1.2), 0.15) + tick(x, y); });
     for (var i = 0; i < values.length; i++) {
+      if (values[i] === 0 || values[i] === '0') continue;                       // e.g. a plinth set in 0: no "0" label
       var mid = (xs[i] + xs[i + 1]) / 2, wide = (xs[i + 1] - xs[i]) > 4.5;
       out += text(mid, wide ? y - 0.8 : y - 2.6, values[i], 2.1, { anchor: 'middle' });
     }
@@ -325,6 +326,7 @@
     out += line(x, ys[0], x, ys[ys.length - 1], 0.18);
     ys.forEach(function (y) { out += line(Math.min(objX, x) + 1, y, x + 1.2, y, 0.15) + tick(x, y); });
     for (var i = 0; i < values.length; i++) {
+      if (values[i] === 0 || values[i] === '0') continue;
       var mid = (ys[i] + ys[i + 1]) / 2, tall = Math.abs(ys[i + 1] - ys[i]) > 4.5;
       out += text(tall ? x - 0.8 : x - 2.6, mid, values[i], 2.1, { anchor: 'middle', rotate: -90 });
     }
@@ -434,10 +436,11 @@
     if (!withDoors) out += m.ins ? insideChain(m, ox, top) : carcChain(m, ox, top);
     else if (m.topOver) out += vChain([top, top + T, top + T + m.dGap * k, top + H], [m.T, m.dGap, m.doorH], ox - 5, ox);
     var vx = opt.vLeft ? ox : ox + W, vs = opt.vLeft ? -1 : 1;                   // opt.vLeft: another unit stands on the right
-    if (m.noBase) { out += vChain([top, oy], [m.H], vx + 5 * vs, vx); return out; }
-    if (withDoors && m.tier) out += vChain([top, top + m.tier.upH * k, oy - b - m.tier.h * k, oy - b, oy], [m.tier.upH, s.doorGap, m.tier.h, m.baseH], vx + 5 * vs, vx);   // upper doors, gap, lower doors
-    else out += vChain([top, oy - b, oy], [m.H, m.baseH], vx + 5 * vs, vx);
-    out += vChain([top, oy], [m.H + m.baseH], vx + 11 * vs, vx);
+    var vo = opt.vLeft && withDoors && m.topOver ? 6 : 0;                         // clear of the door chain at ox - 5
+    if (m.noBase) { out += vChain([top, oy], [m.H], vx + (5 + vo) * vs, vx); return out; }
+    if (withDoors && m.tier) out += vChain([top, top + m.tier.upH * k, oy - b - m.tier.h * k, oy - b, oy], [m.tier.upH, s.doorGap, m.tier.h, m.baseH], vx + (5 + vo) * vs, vx);   // upper doors, gap, lower doors
+    else out += vChain([top, oy - b, oy], [m.H, m.baseH], vx + (5 + vo) * vs, vx);
+    out += vChain([top, oy], [m.H + m.baseH], vx + (11 + vo) * vs, vx);
     if (m.plinth) out += hChain([ox, ox + lx, ox + W - lx, ox + W], [s.base.insetX, m.frameL, s.base.insetX], oy + 5, oy);
     else { var lxs = [ox, ox + lx, ox + lx + tb, ox + W - lx - tb, ox + W - lx, ox + W]; out += hChain(lxs, [s.base.insetX, s.base.tube, m.frameL - 2 * s.base.tube, s.base.tube, s.base.insetX], oy + 5, oy); }
     return out;
@@ -956,7 +959,8 @@
   // client sheet of two units side by side: one front view (the left unit's heights on its left), the taller unit's side,
   // the taller unit's inside beside the side view, the other's under the front view, one 3D
   function besideClientViews(s, m) {
-    var k = m.k, us = m.units.slice().sort(function (a, b) { return a.dx - b.dx; }), ox = 24, oy = 24 + m.overall.height * k, out = '';
+    var k = m.k, us = m.units.slice().sort(function (a, b) { return a.dx - b.dx; }), oy = 24 + m.overall.height * k, out = '';
+    var ox = 24 + (us[0].m.topOver ? 6 : 0);                                     // room for the left unit's door chain too
     us.forEach(function (u, i) { out += frontView(u.s, withScale(u.m, k), ox + u.dx * k, oy, true, { vLeft: i === 0 && us.length > 1 }); });
     out += hChain([ox, ox + m.overall.width * k], [m.overall.width], oy + 12, oy);                       // the whole width, under the plinths
     out += viewTitle(24, oy + 25, 1, 'FRONT VIEW', m.scale);
