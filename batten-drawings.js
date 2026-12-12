@@ -57,11 +57,13 @@
     return o;
   }
   // hinge heights on a door, from the door top (Blum: 2 up to 900, 3 up to 1600, then 4)
-  function hingeYs(s, m) {
-    var fromEnd = (s.setout || {}).hingeFromEnd || 100, H = m.doorH, ys = [];
-    for (var i = 0; i < m.hingesPerDoor; i++) ys.push(i === 0 ? fromEnd : i === m.hingesPerDoor - 1 ? H - fromEnd : Math.round(fromEnd + (H - 2 * fromEnd) * i / (m.hingesPerDoor - 1)));
+  function hingeYs(s, m) { return hingeYsFor(s, m.doorH, m.hingesPerDoor); }
+  function hingeYsFor(s, H, n) {
+    var fromEnd = (s.setout || {}).hingeFromEnd || 100, ys = [];
+    for (var i = 0; i < n; i++) ys.push(i === 0 ? fromEnd : i === n - 1 ? H - fromEnd : Math.round(fromEnd + (H - 2 * fromEnd) * i / (n - 1)));
     return ys;
   }
+  function hingesFor(h) { return h > 1600 ? 4 : h > 900 ? 3 : 2; }
   function buildCarcass(s) {
     var T = s.board.thickness, db = (s.doorBoard && s.doorBoard.material) ? s.doorBoard : s.board, Td = db.thickness, B = s.back.thickness, R = s.back.rebate || 8, W = s.width, D = s.depth, H = s.carcassHeight;
     // Compartments (Shane, 12 Dec 2026, Lambro): `columns` = compartments, `doorsPer` = doors in each (1 or 2; blank = 1),
@@ -110,7 +112,20 @@
       doors = dws;
     }
     // (AOC1561 Plinth media unit) the top can run over the doors, the doors sitting a gap below it
-    var topOver = s.topOverDoors === true || s.topOverDoors === 'yes', dGap = s.doorTopGap == null ? 2 : s.doorTopGap, doorH = topOver ? H - T - dGap : H;
+    var topOver = s.topOverDoors === true || s.topOverDoors === 'yes', dGap = s.doorTopGap == null ? 2 : s.doorTopGap;
+    // Lower doors (Shane, 12 Dec 2026, Lambro's tall unit as one carcass): s.tier = { height (the lower doors' height from the
+    // carcass bottom; 0 / blank = none), shelves (in the lower part), fromTop (knob / handle from the lower door's top; blank =
+    // as the upper doors) }. The upper doors run from a door gap above them to the top; a fixed shelf sits behind the gap.
+    var tv = s.tier || {}, tierH = Number(tv.height) || 0, tier = null;
+    if (tierH > 0) {
+      if (nc > 1) throw new Error('Lower doors are for a cabinet of one compartment (1 or 2 doors across): set Compartments to 1');
+      if (topOver) throw new Error('Lower doors: not with a top running over the doors');
+      if (tierH < 150 || H - tierH - g < 150) throw new Error('Lower doors ' + tierH + ' high leave no room for the doors above them in a ' + H + ' carcass');
+      var tsb = n2(tierH + g / 2 - T / 2);
+      tier = { h: tierH, shelfBot: tsb, shelfTop: n2(tsb + T), lowClear: n2(tsb - T), upH: n2(H - tierH - g), shelves: Math.max(0, Math.round(Number(tv.shelves) || 0)),
+        fromTop: tv.fromTop === '' || tv.fromTop == null || isNaN(Number(tv.fromTop)) ? null : Number(tv.fromTop) };
+    }
+    var doorH = topOver ? H - T - dGap : tier ? tier.upH : H;
     var cuts = [], acc = 0;                // divider centres: behind the gaps between compartments
     for (var c = 0; c < n - 1; c++) { acc += doors[c]; if (doorComp[c + 1] !== doorComp[c]) cuts.push(acc + g / 2); acc += g; }
     var bays = [], left = T;
@@ -131,8 +146,9 @@
       if (ins.hang) { ins.panels.push({ y: yy + ins.hang, full: true }); yy += ins.hang + T; }
       ins.divTop = yy;
       if (ins.drw) { ins.drawerTop = yy; ins.panels.push({ y: yy + ins.drw, full: false }); yy += ins.drw + T; }
-      ins.lowTop = yy; ins.lowH = H - T - yy;
-      if (ins.lowH < 100) throw new Error('The inside does not fit: the hanging space and drawers leave only ' + Math.round(ins.lowH) + ' below');
+      ins.bot = tier ? n2(H - tier.shelfTop) : H - T;      // the bottom of the layout: the carcass bottom, or the shelf over the lower doors
+      ins.lowTop = yy; ins.lowH = n2(ins.bot - yy);
+      if (ins.lowH < 100) throw new Error('The inside does not fit: the hanging space and drawers leave only ' + Math.round(ins.lowH) + ' below' + (tier ? ' (above the lower doors)' : ''));
       if (ins.hang && ins.railFromTop >= ins.hang) throw new Error('The hanging space is the clear height of the whole hanging section (e.g. 1000), and the rail (' + ins.railFromTop + ' below the top) has to be inside it: make the hanging space bigger than ' + ins.railFromTop);
       var innerW = W - 2 * T, cuts2 = [];
       if (ins.split > 1 && n === ins.split) { var a2 = 0; for (var q2 = 0; q2 < n - 1; q2++) { a2 += doors[q2]; cuts2.push(a2 + g / 2); a2 += g; } }   // behind the door gaps
@@ -152,7 +168,7 @@
     var shelfRows = {}, hwIns = [];
     if (ins) {
       if (ins.hang) part('Fixed shelf', 1, W - 2 * T, Din, T, s.board, 'front', W - 2 * T, 'under the hanging space, ' + ins.hang + ' clear below the top');
-      if (ins.cuts.length) part('Divider (lower part)', ins.cuts.length, H - T - ins.divTop, Din, T, s.board, 'front', H - T - ins.divTop, 'from ' + (ins.hang ? 'the fixed shelf' : 'the top') + ' down to the bottom, centred behind the door gap');
+      if (ins.cuts.length) part('Divider (lower part)', ins.cuts.length, n2(ins.bot - ins.divTop), Din, T, s.board, 'front', n2(ins.bot - ins.divTop), 'from ' + (ins.hang ? 'the fixed shelf' : 'the top') + ' down to ' + (tier ? 'the shelf over the lower doors' : 'the bottom') + ', centred behind the door gap');
       if (ins.drw) {
         var drRows = {}; ins.bays.forEach(function (b) { drRows[b] = (drRows[b] || 0) + 1; });
         Object.keys(drRows).forEach(function (b) { part('Fixed shelf', drRows[b], Number(b), Din, T, s.board, 'front', Number(b) * drRows[b], 'under the drawers'); });
@@ -178,6 +194,10 @@
       if (ins.shelves) ins.bays.forEach(function (b) { var k2 = (b - 1) + 'x' + (Din - 1); shelfRows[k2] = shelfRows[k2] || { qty: 0, l: n2(b - 1), w: Din - 1 }; shelfRows[k2].qty += ins.shelves; });
       if (ins.hang) { hwIns.push(['Hanging rail, cut to ' + (W - 2 * T) + ' mm', 1]); hwIns.push(['Hanging rail end bracket', 2]); }
     }
+    if (tier) {
+      part('Fixed shelf', 1, W - 2 * T, Din, T, s.board, 'front', W - 2 * T, 'behind the gap between the lower and upper doors, underside ' + tier.shelfBot + ' above the carcass bottom');
+      if (tier.shelves) { var tk = (W - 2 * T - 1) + 'x' + (Din - 1); shelfRows[tk] = shelfRows[tk] || { qty: 0, l: n2(W - 2 * T - 1), w: Din - 1 }; shelfRows[tk].qty += tier.shelves; }
+    }
     (ins ? [] : (s.shelves || [])).forEach(function (count, i) {
       if (!count || !bays[i]) return;
       var k = (bays[i] - 1) + 'x' + (Din - 1);
@@ -194,9 +214,11 @@
       doorRows[key].qty++;
     });
     var slatInfo = null;
+    if (tier) { if (slatDoors.length) throw new Error('Lower doors: not with slatted doors'); var lowRows = {}; doors.forEach(function (w) { lowRows[w] = (lowRows[w] || 0) + 1; });
+      Object.keys(lowRows).sort().reverse().forEach(function (w) { part('Door (lower)', lowRows[w], tier.h, Number(w), Td, db, 'all round', 2 * (tier.h + Number(w)), 'under the fixed shelf'); }); }
     Object.keys(doorRows).sort().reverse().forEach(function (k) {
       var r = doorRows[k];
-      if (!r.slatted) { part('Door', r.qty, doorH, r.w, Td, db, 'all round', 2 * (doorH + r.w), topOver ? dGap + ' below the top' : ''); return; }
+      if (!r.slatted) { part(tier ? 'Door (upper)' : 'Door', r.qty, doorH, r.w, Td, db, 'all round', 2 * (doorH + r.w), topOver ? dGap + ' below the top' : ''); return; }
       var sb = sl.doorBoard || db, sw = sl.width || 45, sg = sl.gap || 31, m0 = sl.margin == null ? 20 : sl.margin;
       var cnt = Math.max(1, Math.floor((r.w - 2 * m0 + sg) / (sw + sg))), marg = n2((r.w - cnt * sw - (cnt - 1) * sg) / 2);
       slatInfo = { count: cnt, width: sw, gap: sg, margin: marg, thickness: sl.thickness };
@@ -225,8 +247,8 @@
     }
     // hardware: 2 hinges per door; a door hinged on an end side is full overlay; on a divider, half overlay
     var full = 0, half = 0;
-    var perDoor = doorH > 1600 ? 4 : doorH > 900 ? 3 : 2;
-    hinge.forEach(function (side, i) { var outer = side === 'L' ? i === 0 : i === n - 1; if (outer) full += perDoor; else half += perDoor; });   // a pair's inner doors are hinged on the side / divider of their compartment
+    var perDoor = hingesFor(doorH), perLow = tier ? hingesFor(tier.h) : 0, rowsN = tier ? 2 : 1;
+    hinge.forEach(function (side, i) { var outer = side === 'L' ? i === 0 : i === n - 1; if (outer) full += perDoor + perLow; else half += perDoor + perLow; });   // a pair's inner doors are hinged on the side / divider of their compartment
     var hw = [];
     function item(code, qty, name) { hw.push({ code: code, qty: qty, name: name }); }
     var hc = 1, op = s.openers || {};
@@ -237,12 +259,13 @@
     var knobDoors = doors.map(function (d, i) { return i; }).filter(function (i) { return slatDoors.indexOf(i + 1) === -1 || op.slatted; });
     var handleDoors = (typeof op.doors === 'string' ? op.doors.split(/[,\s]+/).filter(Boolean).map(Number) : (op.doors || [])).filter(function (x) { return x >= 1 && x <= n; });
     if (op.type === 'handle' && !handleDoors.length) handleDoors = knobDoors.map(function (i) { return i + 1; });
-    if (op.type === 'pushToOpen') { item('H' + hc++, n, op.item); if (op.housing) item('H' + hc++, n, op.housing); }
-    else if (op.type === 'handle') { item('H' + hc++, handleDoors.length, op.item || 'Bar handle'); if (op.otherItem && handleDoors.length < n) item('H' + hc++, n - handleDoors.length, op.otherItem); }
-    else if (op.type === 'knob' && knobDoors.length) item('H' + hc++, knobDoors.length * (op.perDoor || 1), op.item || 'Knob');
+    if (op.type === 'pushToOpen') { item('H' + hc++, n * rowsN, op.item); if (op.housing) item('H' + hc++, n * rowsN, op.housing); }
+    else if (op.type === 'handle') { item('H' + hc++, handleDoors.length * rowsN, op.item || 'Bar handle'); if (op.otherItem && handleDoors.length < n) item('H' + hc++, (n - handleDoors.length) * rowsN, op.otherItem); }
+    else if (op.type === 'knob' && knobDoors.length) item('H' + hc++, knobDoors.length * (op.perDoor || 1) * rowsN, op.item || 'Knob');
     if (op.type === 'knob' && slatDoors.length && !op.slatted && op.slattedItem) item('H' + hc++, slatDoors.length, op.slattedItem);
     var shelfCount = (s.shelves || []).reduce(function (a, b) { return a + b; }, 0);
     if (ins) shelfCount = ins.shelves * ins.bays.length;
+    if (tier) shelfCount += tier.shelves;
     if (shelfCount && !fixedShelves) item('H' + hc++, 4 * shelfCount, 'Shelf support pin (if not fixed)');
     hwIns.forEach(function (h) { item('H' + hc++, h[1], h[0]); });
     // material totals (what costing needs), plus edging in metres per edging material
@@ -264,7 +287,7 @@
     var list = Object.keys(totals).sort().map(function (k) { return totals[k]; }).concat(Object.keys(edging).sort().map(function (k) { return edging[k]; }));
     var den = pickScale(function (k) { return (W + D) * k <= 255 && (H + baseH) * k <= 80 && D * k <= 62; });
     return { scale: '1:' + den, k: 1 / den, materials: materialsOf([s.board, db, s.slats && slatDoors.length ? sl.doorBoard : null, slatDoors.length ? sl : null, s.back, plinth || noBase ? null : s.base, wrapTop]),
-      nc: nc, doorsPer: doorsPer, doorComp: doorComp, ins: ins, wrapTop: wrapTop, noBase: noBase, baseH: baseH,
+      nc: nc, doorsPer: doorsPer, doorComp: doorComp, ins: ins, tier: tier, hingesLow: perLow, wrapTop: wrapTop, noBase: noBase, baseH: baseH,
       topOver: topOver, dGap: dGap, doorH: doorH, hingesPerDoor: perDoor, plinth: plinth, handleDoors: handleDoors, holeD: holeD, holeV: holeV, holeH: holeH,
       T: T, Td: Td, B: B, R: R, W: W, D: D, H: H, n: n, Dc: Dc, Din: Din, sideH: sideH, divH: divH, bays: bays, doors: doors, cuts: cuts, hinge: hinge, slatDoors: slatDoors, slatInfo: slatInfo,
       crossN: plinth ? (base.crossMembers == null ? nc - 1 : Number(base.crossMembers) || 0) : 0,
@@ -335,7 +358,7 @@
       var x = ox, op = s.openers || {}, dTop = m.topOver ? top + (m.T + m.dGap) * k : top, dH = m.doorH * k;
       out += rect(ox, top, W, H, 0.4, '#efe4d2');
       if (m.topOver) out += rect(ox, top, W, T, 0.3, '#d9c4a0');
-      m.doors.forEach(function (d, i) {
+      var doorRow = function (dTop, dH, op) { x = ox; m.doors.forEach(function (d, i) {
         out += rect(x, dTop, d * k, dH, 0.3, '#e8d9c0');
         if (op.type === 'handle' && m.handleDoors.indexOf(i + 1) !== -1) {
           var hy = dTop + (op.fromTop || 150) * k, hl = (op.length || 160) * k;
@@ -346,18 +369,22 @@
         if (slatted && m.slatInfo) { for (var q = 0; q < m.slatInfo.count; q++) { var sx = x + (m.slatInfo.margin + q * (m.slatInfo.width + m.slatInfo.gap)) * k; out += rect(sx, dTop, m.slatInfo.width * k, dH, 0.2, '#d6be98'); } }
         if (op.type === 'knob' && (!slatted || op.slatted)) { var kx = m.hinge[i] === 'L' ? x + d * k - (op.fromEdge || 50) * k : x + (op.fromEdge || 50) * k; out += circle(kx, dTop + (op.fromTop || 110) * k, Math.max(0.8, 15 * k), '#333', 0.2); }
         x += d * k + s.doorGap * k;
-      });
+      }); };
+      doorRow(dTop, dH, op);
+      if (m.tier) doorRow(top + (m.H - m.tier.h) * k, m.tier.h * k, tierOp(op, m));     // the lower doors
     } else {
       out += rect(ox, top, W, H, 0.35, '#f7f1e6');
       out += rect(ox, top, W, T, 0.3, '#d9c4a0');                                   // top, full width
       out += rect(ox, top + T, T, H - T, 0.3, '#d9c4a0') + rect(ox + W - T, top + T, T, H - T, 0.3, '#d9c4a0'); // sides to the floor
       out += rect(ox + T, top + H - T, W - 2 * T, T, 0.3, '#d9c4a0');               // bottom, between the sides
       if (m.ins) out += insideFront(s, m, ox, top, inside);
+      out += tierFront(s, m, ox, top, inside);
+      var secH = m.tier ? (m.H - m.T - m.tier.shelfTop) * k : H - 2 * T;           // the part the shelves are spread over
       var cx = ox + T;
       m.bays.forEach(function (bay, i) {
         var shelves = m.ins ? 0 : (s.shelves || [])[i] || 0;        // bays come from the model (dividers centred on the door gaps)
         for (var j = 1; j <= shelves; j++) {
-          var at = m.shelfAt[j - 1], sy = at ? top + H - T - (at + T) * k : top + T + (H - 2 * T) * j / (shelves + 1) - T / 2;   // shelf: given clear height from the bottom, else evenly
+          var at = m.shelfAt[j - 1], sy = at && !m.tier ? top + H - T - (at + T) * k : top + T + secH * j / (shelves + 1) - T / 2;   // shelf: given clear height from the bottom, else evenly
           out += rect(cx + 0.1, sy, bay * k - 0.2, T, 0.25, 'none', DASH);
           out += text(cx + bay * k / 2, sy - 1, inside ? ((s.shelvesFixed === true || s.shelvesFixed === 'yes') ? 'fixed shelf' : 'adjustable shelf') : 'shelf', 1.8, { anchor: 'middle' });
         }
@@ -368,27 +395,28 @@
       // hinge plates (Shane, 28 Nov: the joiners need to see where they go on the carcass)
       if (!inside) {
       var dt = m.topOver ? m.T + m.dGap : 0, hys = hingeYs(s, m), memX = [ox], acc = ox, pw = Math.max(0.9, 12 * k), ph = Math.max(1.6, 48 * k), opw = openerItemFix(s.openers || {});
+      if (m.tier) hys = hys.concat(hingeYsFor(s, m.tier.h, m.hingesLow).map(function (y) { return n2(m.H - m.tier.h + y); }));   // the lower doors' hinges, from the carcass top too
       m.bays.forEach(function (bay) { acc += T + bay * k; memX.push(acc); });
       var dx0 = ox;
       m.doors.forEach(function (dw, i) {
         var c = m.doorComp[i], left = m.hinge[i] === 'L', px = left ? memX[c] + T : memX[c + 1] - pw;
         hys.forEach(function (y) { out += rect(px, top + (dt + y) * k - ph / 2, pw, ph, 0.15, '#333'); });
         var hasHandle = opw.type === 'handle' ? m.handleDoors.indexOf(i + 1) !== -1 : opw.type === 'knob';
-        var lbl = 'D' + (i + 1) + ': hinged ' + (left ? 'left' : 'right') + (hasHandle ? ', ' + (opw.type === 'knob' ? 'knob' : 'handle') + ' ' + (left ? 'right' : 'left') : opw.type === 'pushToOpen' ? ', push to open' : '');
+        var lbl = dw * k < 30 ? 'D' + (i + 1) + ': hinge ' + (left ? 'L' : 'R') : 'D' + (i + 1) + (m.tier ? ' (both rows)' : '') + ': hinged ' + (left ? 'left' : 'right') + (hasHandle ? ', ' + (opw.type === 'knob' ? 'knob' : 'handle') + ' ' + (left ? 'right' : 'left') : opw.type === 'pushToOpen' ? ', push to open' : '');
         out += text(dx0 + dw * k / 2, top + H - T - 1.6 - (m.n > m.nc && i % 2 ? 2.2 : 0), lbl, 1.6, { anchor: 'middle', fill: '#444' });
         dx0 += (dw + s.doorGap) * k;
       });
       var c0 = [top].concat(hys.map(function (y) { return top + (dt + y) * k; })), v0 = [dt + hys[0]].concat(hys.slice(1).map(function (y, i) { return y - hys[i]; }));
-      if (!m.ins) out += vChain(c0, v0, ox + T + 7, ox + T);                         // hinge heights, inside the first compartment
+      if (!m.ins && !m.tier) out += vChain(c0, v0, ox + T + 7, ox + T);              // hinge heights, inside the first compartment
 
-      out += text(ox, oy + 9.5, '■ hinge plates on the sides / dividers, centred ' + ((s.setout || {}).pinRowsFromEdge || 37) + ' in from the front edge; heights from the top of the carcass ' + (m.ins ? '(' + hys.join(' / ') + ')' : '(in the first compartment)') + ', the same on every hinged side', 1.7, { fill: '#444' });
+      out += text(ox, oy + 9.5, '■ hinge plates on the sides / dividers, centred ' + ((s.setout || {}).pinRowsFromEdge || 37) + ' in from the front edge; heights from the top of the carcass ' + (m.ins || m.tier ? '(' + hys.join(' / ') + ')' : '(in the first compartment)') + ', the same on every hinged side', 1.7, { fill: '#444' });
       }
     }
     // dimensions
     if (inside) {                                                   // the client's inside view: compartments and heights only
       var xi = [ox], vi = [], qi = ox; xi.push(qi += T); vi.push(m.T);
       m.bays.forEach(function (bay) { xi.push(qi += bay * k); vi.push(bay); xi.push(qi += T); vi.push(m.T); });
-      return out + hChain(xi, vi, top - 4, top) + (m.ins ? insideChain(m, ox, top) : vChain([top, top + T, top + H - T, top + H], [m.T, m.H - 2 * m.T, m.T], ox - 5, ox));
+      return out + hChain(xi, vi, top - 4, top) + (m.ins ? insideChain(m, ox, top) : carcChain(m, ox, top));
     }
     var yW = opt.dimsBelow ? oy + 15 : top - 9, yD = opt.dimsBelow ? oy + 10 : top - 4, objY = opt.dimsBelow ? oy : top;
     out += hChain([ox, ox + W], [m.W], yW, objY);
@@ -403,11 +431,13 @@
       m.bays.forEach(function (bay) { xs2.push(q += bay * k); vals2.push(bay); xs2.push(q += T); vals2.push(m.T); });
       out += hChain(xs2, vals2, top - 4, top);
     }
-    if (!withDoors) out += m.ins ? insideChain(m, ox, top) : vChain([top, top + T, top + H - T, top + H], [m.T, m.H - 2 * m.T, m.T], ox - 5, ox);
+    if (!withDoors) out += m.ins ? insideChain(m, ox, top) : carcChain(m, ox, top);
     else if (m.topOver) out += vChain([top, top + T, top + T + m.dGap * k, top + H], [m.T, m.dGap, m.doorH], ox - 5, ox);
-    if (m.noBase) { out += vChain([top, oy], [m.H], ox + W + 5, ox + W); return out; }
-    out += vChain([top, oy - b, oy], [m.H, m.baseH], ox + W + 5, ox + W);
-    out += vChain([top, oy], [m.H + m.baseH], ox + W + 11, ox + W);
+    var vx = opt.vLeft ? ox : ox + W, vs = opt.vLeft ? -1 : 1;                   // opt.vLeft: another unit stands on the right
+    if (m.noBase) { out += vChain([top, oy], [m.H], vx + 5 * vs, vx); return out; }
+    if (withDoors && m.tier) out += vChain([top, top + m.tier.upH * k, oy - b - m.tier.h * k, oy - b, oy], [m.tier.upH, s.doorGap, m.tier.h, m.baseH], vx + 5 * vs, vx);   // upper doors, gap, lower doors
+    else out += vChain([top, oy - b, oy], [m.H, m.baseH], vx + 5 * vs, vx);
+    out += vChain([top, oy], [m.H + m.baseH], vx + 11 * vs, vx);
     if (m.plinth) out += hChain([ox, ox + lx, ox + W - lx, ox + W], [s.base.insetX, m.frameL, s.base.insetX], oy + 5, oy);
     else { var lxs = [ox, ox + lx, ox + lx + tb, ox + W - lx - tb, ox + W - lx, ox + W]; out += hChain(lxs, [s.base.insetX, s.base.tube, m.frameL - 2 * s.base.tube, s.base.tube, s.base.insetX], oy + 5, oy); }
     return out;
@@ -417,7 +447,7 @@
   function insideFront(s, m, ox, top, client) {
     var k = m.k, T = m.T * k, I = m.ins, out = '', W = m.W * k, H = m.H * k;
     I.panels.forEach(function (pn) { out += rect(ox + T, top + pn.y * k, W - 2 * T, T, 0.3, '#d9c4a0'); });
-    I.cuts.forEach(function (cx) { out += rect(ox + (cx - m.T / 2) * k, top + I.divTop * k, T, (m.H - m.T - I.divTop) * k, 0.3, '#d9c4a0'); });
+    I.cuts.forEach(function (cx) { out += rect(ox + (cx - m.T / 2) * k, top + I.divTop * k, T, (I.bot - I.divTop) * k, 0.3, '#d9c4a0'); });
     if (I.hang) {
       var ry = top + (m.T + I.railFromTop) * k;
       out += line(ox + T + 0.6, ry, ox + W - T - 0.6, ry, Math.max(0.5, 25 * k), ' stroke="#6b6b6b" stroke-linecap="round"');
@@ -444,10 +474,31 @@
     var k = m.k, I = m.ins, ys = [0, m.T], vs = [m.T], y = m.T;
     if (I.hang) { ys.push(y += I.hang); vs.push(I.hang); ys.push(y += m.T); vs.push(m.T); }
     if (I.drw) { ys.push(y += I.drw); vs.push(I.drw); ys.push(y += m.T); vs.push(m.T); }
-    ys.push(y += I.lowH); vs.push(Math.round(I.lowH * 10) / 10); ys.push(m.H); vs.push(m.T);
+    ys.push(y += I.lowH); vs.push(Math.round(I.lowH * 10) / 10);
+    if (m.tier) { ys.push(y += m.T); vs.push(m.T); ys.push(y += m.tier.lowClear); vs.push(m.tier.lowClear); }
+    ys.push(m.H); vs.push(m.T);
     var out = vChain(ys.map(function (v) { return top + v * k; }), vs, ox - 5, ox);
     if (I.hang) out += vChain([top + m.T * k, top + (m.T + I.railFromTop) * k], [I.railFromTop], ox + m.T * k + 6, ox + m.T * k);
     return out;
+  }
+  // knob / handle on the lower doors: as the upper ones, but its own distance from the (lower) door top
+  function tierOp(op, m) { var o = {}; for (var q in op) o[q] = op[q]; if (m.tier && m.tier.fromTop != null) o.fromTop = m.tier.fromTop; return o; }
+  // the shelf behind the gap over the lower doors and the shelves under it (front views, carcass and inside)
+  function tierFront(s, m, ox, top, client) {
+    if (!m.tier) return '';
+    var k = m.k, T = m.T * k, W = m.W * k, t = m.tier, out = rect(ox + T, top + (m.H - t.shelfTop) * k, W - 2 * T, T, 0.3, '#d9c4a0');
+    if (!client) out += text(ox + W / 2, top + (m.H - t.shelfBot) * k + 2.2, 'fixed shelf (behind the door gap)', 1.5, { anchor: 'middle', fill: '#444' });
+    for (var j = 1; j <= t.shelves; j++) {
+      var sy = top + (m.H - t.shelfBot + t.lowClear * j / (t.shelves + 1)) * k - T / 2;
+      out += rect(ox + T + 0.1, sy, W - 2 * T - 0.2, T, 0.25, 'none', DASH) + text(ox + W / 2, sy - 1, client ? 'shelf' : (s.shelvesFixed === true || s.shelvesFixed === 'yes' ? 'fixed shelf' : 'adjustable shelf'), 1.7, { anchor: 'middle' });
+    }
+    return out;
+  }
+  function carcChain(m, ox, top) {               // heights down the left of a carcass with no inside layout
+    var k = m.k, T = m.T * k, H = m.H * k;
+    if (!m.tier) return vChain([top, top + T, top + H - T, top + H], [m.T, m.H - 2 * m.T, m.T], ox - 5, ox);
+    var t = m.tier, a = top + (m.H - t.shelfTop) * k, b2 = top + (m.H - t.shelfBot) * k;
+    return vChain([top, top + T, a, b2, top + H - T, top + H], [m.T, n2(m.H - m.T - t.shelfTop), m.T, t.lowClear, m.T], ox - 5, ox);
   }
   // shelf pin holes (Shane, 29 Nov): 'run' = a full run, height adjustable; 1 = one hole per pin (shelf removable
   // at a set height); 3 / 5 = that many holes per pin, centred on the set height
@@ -475,10 +526,16 @@
         if (I.drw) { var by0 = top + (I.drawerTop + (I.drw - I.boxH) / 2) * k, bx0 = ox + Dc - (I.runner + 2) * k; out += rect(bx0, by0, I.runner * k, I.boxH * k, 0.2, 'none', DASH) + line(bx0, by0 + I.boxH * k + 0.6, bx0 + I.runner * k, by0 + I.boxH * k + 0.6, 0.4) + text(bx0 + I.runner * k / 2, by0 + I.boxH * k / 2 + 0.6, 'drawer', 1.5, { anchor: 'middle', fill: '#444' }); }
         for (var j = 1; j <= I.shelves; j++) { var sy = top + (I.lowTop + I.lowH * j / (I.shelves + 1)) * k - T / 2; out += rect(ox + B + 0.1, sy, (m.Din - 1) * k, T, 0.25, 'none', DASH); }
       } else {
-      out += rect(ox + B + 0.1, top + H / 2 - T / 2, (m.Din - 1) * k, T, 0.25, 'none', DASH);
-      out += text(ox + B + 2, top + H / 2 - T / 2 - 1, 'shelf', 1.8);
+      var shy = m.tier ? top + (m.T + (m.H - m.T - m.tier.shelfTop) / 2) * k : top + H / 2;
+      out += rect(ox + B + 0.1, shy - T / 2, (m.Din - 1) * k, T, 0.25, 'none', DASH);
+      out += text(ox + B + 2, shy - T / 2 - 1, 'shelf', 1.8);
       }
-      out += text(ox + B + 1.2, top + T + 3, 'back in rebate', 1.6, { fill: '#555' });
+      if (m.tier) {
+        var tt = m.tier;
+        out += rect(ox + B, top + (m.H - tt.shelfTop) * k, m.Din * k, T, 0.3, '#d9c4a0');
+        for (var tj = 1; tj <= tt.shelves; tj++) { var tsy = top + (m.H - tt.shelfBot + tt.lowClear * tj / (tt.shelves + 1)) * k - T / 2; out += rect(ox + B + 0.1, tsy, (m.Din - 1) * k, T, 0.25, 'none', DASH); }
+      }
+      out += text(ox + B + 1.2, top + T + 3 + (m.ins && m.ins.hang ? (m.ins.railFromTop + 40) * k : 0), 'back in rebate', 1.6, { fill: '#555' });
       // shelf pin holes on the inside face of the sides / dividers (Shane, 28 Nov), when the shelves are adjustable
       var so = s.setout || {}, rowsIn = so.pinRowsFromEdge || 37, pitch = so.pinPitch || 32, shelfN = m.ins ? 0 : (s.shelves || []).reduce(function (a, b) { return a + b; }, 0);
       if (shelfN && !(s.shelvesFixed === true || s.shelvesFixed === 'yes')) {
@@ -506,6 +563,7 @@
       }
     }
     if (m.topOver) out += rect(ox, top, D, T, 0.3, '#d9c4a0') + rect(ox + Dc, top + (m.T + m.dGap) * k, m.Td * k, m.doorH * k, 0.3, '#e8d9c0');   // top over the door
+    else if (m.tier) out += rect(ox + Dc, top, m.Td * k, m.tier.upH * k, 0.3, '#e8d9c0') + rect(ox + Dc, top + (m.H - m.tier.h) * k, m.Td * k, m.tier.h * k, 0.3, '#e8d9c0');   // upper and lower doors
     else out += rect(ox + Dc, top, m.Td * k, H, 0.3, '#e8d9c0');                  // door
     var by = (s.base.insetY || 0) * k, tb = (s.base.tube || 0) * k, pb = (s.base.insetBack || 0) * k, pf = (s.base.insetFront || 0) * k;
     if (m.noBase) {
@@ -519,6 +577,7 @@
     out += hChain([ox, ox + D], [m.D], top - 9, top);
     out += section ? hChain([ox, ox + B, ox + Dc, ox + D], [m.B, m.Din, m.Td], top - 4, top) : hChain([ox, ox + Dc, ox + D], [m.Dc, m.Td], top - 4, top);
     }
+    if (opt.noVDims) return out;                      // a shorter unit drawn behind a taller one beside it
     out += vChain([top, oy - b, oy], [m.H, m.baseH], ox + D + 5, ox + D);
     if (m.plinth) { var px = [ox + pb], pv = [m.frameW]; if (pb > 0) { px.unshift(ox); pv.unshift(s.base.insetBack); } px.push(ox + D - pf); if (pf > 0) { px.push(ox + D); pv.push(s.base.insetFront); } out += hChain(px, pv, oy + 5, oy); }
     else out += hChain([ox, ox + by, ox + by + tb, ox + D - by - tb, ox + D - by, ox + D], [s.base.insetY, s.base.tube, m.frameW - 2 * s.base.tube, s.base.tube, s.base.insetY], oy + 5, oy);
@@ -556,13 +615,14 @@
       else out += circle(hingeLeft ? x0 + (op.fromEdge || 50) * kd : x0 + dw - (op.fromEdge || 50) * kd, y0 + ft * kd, 1, '#333', 0.2);
       out += vChain([y0, y0 + ft * kd].concat(len ? [y0 + (ft + len) * kd] : []), [ft].concat(len ? [len] : []), hingeLeft ? x0 - 5 : x0 + dw + 5, edgeX);
     }
-    out += text(x0 + dw / 2, y0 + dh + 4, 'door 1, inside face', 1.7, { anchor: 'middle', fill: '#555' });
+    out += text(x0 + dw / 2, y0 + dh + 4, m.tier ? 'upper door 1, inside face' : 'door 1, inside face', 1.7, { anchor: 'middle', fill: '#555' });
     var notes = [
-      'Hinges: Ø' + cup + ' cups, centre ' + cupE + ' from the hinge edge, ' + fromEnd + ' from top and bottom; ' + m.hingesPerDoor + ' per door.',
+      'Hinges: Ø' + cup + ' cups, centre ' + cupE + ' from the hinge edge, ' + fromEnd + ' from top and bottom; ' + (m.tier ? m.hingesPerDoor + ' per upper door, ' + m.hingesLow + ' per lower door' : m.hingesPerDoor + ' per door') + '.',
       'Hinge plates: on the side / divider at the same heights, ' + rows + ' in from the front.'
     ];
     if (op.type === 'handle') notes.push((op.mount === 'edge' ? 'Lip handle on the door edge' : 'Bar handle') + ' away from the hinge, ' + (op.fromTop || 150) + ' from the door top, ' + (op.length || 160) + ' long' + (op.mount === 'edge' ? '' : ', ' + (op.fromEdge || 30) + ' from the edge') + '.');
-    if (op.type === 'knob') notes.push('Knob ' + (op.fromEdge || 50) + ' from the edge away from the hinge, ' + (op.fromTop || 110) + ' from the top.');
+    if (op.type === 'knob') notes.push('Knob ' + (op.fromEdge || 50) + ' from the edge away from the hinge, ' + (op.fromTop || 110) + ' from the top' + (m.tier ? ' of the upper doors; on the lower doors ' + (tierOp(op, m).fromTop || 110) + ' from their top' : '') + '.');
+    if (m.tier) notes.push('Lower doors: ' + m.tier.h + ' high from the carcass bottom, the upper doors ' + m.tier.upH + ' above a ' + s.doorGap + ' gap; a fixed shelf behind the gap, underside ' + m.tier.shelfBot + ' above the carcass bottom' + (m.tier.shelves ? '; ' + m.tier.shelves + ' shelf' + (m.tier.shelves > 1 ? 'ves' : '') + ' on pins under it' : '') + '.');
     if (op.type === 'pushToOpen') notes.push('Push to open: one per door at the top, on the edge away from the hinge.');
     var shelfN = (s.shelves || []).reduce(function (a, b) { return a + b; }, 0), fixed = s.shelvesFixed === true || s.shelvesFixed === 'yes';
     if (shelfN && !fixed) notes.push(pinHoleCount(s)
@@ -575,7 +635,7 @@
       var I = m.ins;
       if (I.hang) notes.push('Hanging space ' + I.hang + ' clear under the top, then a fixed shelf; rail ' + I.railFromTop + ' below the top, centred front to back, on 2 end brackets.');
       if (I.drw) notes.push('Inside drawers (row ' + I.drw + ' clear, a fixed shelf under it): boxes ' + I.boxH + ' high on Blum undermount ' + I.runner + ' runners; on each carcass side the runner is screwed to an ' + m.T + ' packer so the drawer clears the hinges.');
-      if (I.cuts.length) notes.push('Lower part: ' + (I.cuts.length + 1) + ' compartments, the divider centred behind the door gap, from ' + (I.hang ? 'the fixed shelf' : 'the top') + ' to the bottom.');
+      if (I.cuts.length) notes.push('Lower part: ' + (I.cuts.length + 1) + ' compartments, the divider centred behind the door gap, from ' + (I.hang ? 'the fixed shelf' : 'the top') + ' to ' + (m.tier ? 'the shelf over the lower doors' : 'the bottom') + '.');
     }
     if (m.noBase) notes.push('No base: the unit stands on another unit (or the floor).');
     var nx = x0 + dw + 14, nw = 318 - nx, ny = y0 + 2;
@@ -618,15 +678,15 @@
   // the gaps between them, the top as its own slab when it runs over the doors, the handles / knobs,
   // and the base (plinth set back in shadow, or steel legs). Fitted to the box (bx, by, bw, bh).
   function iso(s, m, bx, by, bw, bh) {
-    var c = Math.cos(Math.PI / 6), sn = 0.34, up = m.units ? m.units[1] : null;   // sn: a lower eye than true isometric, so a set-back plinth shows
-    var lm = m.units ? m.units[0].m : m;
-    var W = lm.W, D = Math.max(lm.D, up ? up.m.D : 0), Ht = lm.H + lm.baseH + (up ? up.m.H : 0);
+    var c = Math.cos(Math.PI / 6), sn = 0.34;   // sn: a lower eye than true isometric, so a set-back plinth shows
+    var us = m.units || [{ s: s, m: m, dx: 0, dy: 0 }];
+    var W = 0, D = 0, Ht = 0; us.forEach(function (u) { W = Math.max(W, u.dx + u.m.W); D = Math.max(D, u.m.D); Ht = Math.max(Ht, (u.dy || 0) + u.m.H + u.m.baseH); });
     var sc = Math.min(bw / ((W + D) * c), bh / ((W + D) * sn + Ht));
     var cx = bx + (bw - (W + D) * c * sc) / 2 + D * c * sc, cy = by + (bh - ((W + D) * sn + Ht) * sc) / 2 + Ht * sc;
     function P0(x, y, z) { return [cx + (x * c - z * c) * sc, cy - y * sc + (x * sn + z * sn) * sc]; }
-    var out = isoUnit_(m.units ? m.units[0].s : s, lm, P0, sc);
-    if (up) out += isoUnit_(up.s, up.m, function (x, y, z) { return P0(x + up.dx, y + lm.H + lm.baseH, z); }, sc);   // on the lower unit's top, back edges in line
-    return out;
+    // left to right, then bottom up: a unit nearer the eye (to the right, or on top) is drawn over the one before; back edges in line
+    return us.slice().sort(function (a, b) { return a.dx - b.dx || (a.dy || 0) - (b.dy || 0); })
+      .map(function (u) { return isoUnit_(u.s, u.m, function (x, y, z) { return P0(x + u.dx, y + (u.dy || 0), z); }, sc); }).join('');
   }
   function isoUnit_(s, m, P, sc) {
     var W = m.W, D = m.D, H = m.H, b = m.baseH, out = '';
@@ -651,8 +711,8 @@
     out += side(W, y0, y1, 0, Dc, '#d8c4a2');                                                                     // right side of the carcass
     if (m.topOver) out += top(0, W, y1, 0, D, '#eadfc8') + front(0, W, y1 - T, y1, D, '#dcc7a4') + side(W, y1 - T, y1, Dc, D, '#cdb690');   // top over the doors
     else out += top(0, W, y1, 0, Dc, m.wrapTop ? '#c9a27a' : '#eadfc8');
-    var op = openerItemFix(s.openers || {}), x = 0;
-    m.doors.forEach(function (d, i) {
+    var op0 = openerItemFix(s.openers || {}), x = 0;
+    var isoRow = function (dBot, dTop, op) { x = 0; m.doors.forEach(function (d, i) {
       var slat = m.slatDoors.indexOf(i + 1) !== -1;
       if (!m.topOver) out += top(x, x + d, dTop, Dc, D, '#e6d6b8', 0.2);                                         // door top edge
       out += front(x, x + d, dBot, dTop, D, slat ? '#dcc6a3' : '#e8d8bb', 0.3);
@@ -671,7 +731,9 @@
         out += '<ellipse cx="' + n2(kp[0]) + '" cy="' + n2(kp[1]) + '" rx="' + n2(Math.max(0.5, 16 * sc)) + '" ry="' + n2(Math.max(0.5, 16 * sc)) + '" fill="#2b2b2b"/>';
       }
       x += d + s.doorGap;
-    });
+    }); };
+    if (m.tier) isoRow(y0, y0 + m.tier.h, tierOp(op0, m));                                                    // the lower doors first (the upper ones overlap nothing)
+    isoRow(dBot, dTop, op0);
     var dbc = ((s.doorBoard && s.doorBoard.material) ? s.doorBoard : s.board).code, tD = P(m.doors[0] * 0.5, (dBot + dTop) / 2, D), tTop = P(W * 0.55, y1, D * 0.5);
     var tB = m.noBase ? null : m.plinth ? P(s.base.insetX + 80, b * 0.5, D - (s.base.insetFront || 0)) : P(s.base.insetX + 10, b * 0.5, D - s.base.insetY);
     out += tag(tD[0], tD[1], dbc) + tag(tTop[0], tTop[1], m.wrapTop ? m.wrapTop.code : s.board.code) + (tB ? tag(tB[0] - 4, tB[1] + 4, m.plinth ? s.board.code : s.base.code) : '');
@@ -837,31 +899,85 @@
     if (w > s.width) throw new Error('Unit on top: it is ' + w + ' wide, wider than the unit under it (' + s.width + ')');
     return out;
   }
+  // A second cabinet standing beside this one, on the floor (Lambro, Shane 12 Dec 2026: the boards are 2800 long, so the
+  // tall unit and the part under it are one unit and the two compartments on the left another). spec.beside = { width
+  // (0 / blank = none), side right | left, depth (blank = the same), carcassHeight, columns, doorsPer, compWidths, doorWidths,
+  // hingeSides, shelves, shelfAt, inside, tier (lower doors), openers {fromTop, fromEdge}, topWrap (blank = a plain top) };
+  // boards, doors, back, base, knobs and setting out are this unit's. Fronts and backs in line.
+  function besideSpec(s) {
+    var u = s.beside || {}, w = Number(u.width) || 0;
+    if (!(w > 0)) return null;
+    var out = {}; for (var k in s) if (s.hasOwnProperty(k) && k !== 'upper' && k !== 'beside') out[k] = s[k];
+    ['columns', 'doorsPer', 'compWidths', 'doorWidths', 'hingeSides', 'shelves', 'shelfAt', 'inside', 'tier'].forEach(function (k2) { out[k2] = u[k2] == null ? (k2 === 'columns' ? 1 : k2 === 'shelves' ? [] : null) : u[k2]; });
+    out.width = w; out.depth = Number(u.depth) || s.depth; out.carcassHeight = Number(u.carcassHeight) || 0;
+    out.topWrap = u.topWrap && u.topWrap.material ? u.topWrap : {}; out.topOverDoors = 'no'; out.slats = { doors: [] }; out.backHoles = { diameter: 0 };
+    out.openers = {}; var op = s.openers || {}; for (var k3 in op) out.openers[k3] = op[k3];
+    if (u.openers) for (var k4 in u.openers) if (u.openers[k4] !== '' && u.openers[k4] != null) out.openers[k4] = u.openers[k4];
+    if (out.tier && (out.tier.fromTop === '' || out.tier.fromTop == null)) { var t2 = {}; for (var k5 in out.tier) t2[k5] = out.tier[k5]; t2.fromTop = op.fromTop; out.tier = t2; }   // lower doors: knobs as on this unit's doors
+    out.product = (s.product || 'Cabinet') + ' - ' + (u.side === 'left' ? 'left' : 'right') + ' unit';
+    if (!(out.carcassHeight > 100)) throw new Error('Unit beside: give it a carcass height');
+    return out;
+  }
   function buildCarcassJob(s) {
-    var lower = buildCarcass(s), su = upperSpec(s);
-    if (!su) return lower;
-    var upper = buildCarcass(su), al = (s.upper || {}).align || 'right';
-    var dx = al === 'left' ? 0 : al === 'centre' ? (s.width - su.width) / 2 : s.width - su.width;
-    var job = {}; for (var k in lower) job[k] = lower[k];
-    var tag = function (p) { var q = {}; for (var k2 in p) q[k2] = p[k2]; q.name = 'Upper unit: ' + p.name; return q; };
-    job.parts = lower.parts.concat(upper.parts.map(tag));
+    var main = buildCarcass(s), su = upperSpec(s), sb = besideSpec(s);
+    if (!su && !sb) return main;
+    if (su && sb) throw new Error('A unit on top and a unit beside in one design are not drawn yet: use one of them (or make two designs)');
+    var units;
+    if (su) {
+      var upper = buildCarcass(su), al = (s.upper || {}).align || 'right';
+      units = [{ label: 'LOWER UNIT', tag: '', s: s, m: main, dx: 0, dy: 0 },
+        { label: 'UPPER UNIT', tag: 'Upper unit: ', s: su, m: upper, dx: al === 'left' ? 0 : al === 'centre' ? (s.width - su.width) / 2 : s.width - su.width, dy: main.H + main.baseH }];
+    } else {
+      var bes = buildCarcass(sb), left = (s.beside || {}).side === 'left';
+      units = [{ label: left ? 'RIGHT UNIT' : 'LEFT UNIT', tag: left ? 'Right unit: ' : 'Left unit: ', s: s, m: main, dx: left ? sb.width : 0, dy: 0 },
+        { label: left ? 'LEFT UNIT' : 'RIGHT UNIT', tag: left ? 'Left unit: ' : 'Right unit: ', s: sb, m: bes, dx: left ? 0 : s.width, dy: 0, beside: true }];
+    }
+    var job = {}; for (var k in main) job[k] = main[k];
+    job.parts = [];
+    units.forEach(function (u) { u.m.parts.forEach(function (p) { var q = {}; for (var k2 in p) q[k2] = p[k2]; q.name = u.tag + p.name; job.parts.push(q); }); });
     var hw = [], byName = {};
-    lower.hardware.concat(upper.hardware).forEach(function (h) { if (byName[h.name]) byName[h.name].qty += h.qty; else { byName[h.name] = { code: 'H' + (hw.length + 1), qty: h.qty, name: h.name }; hw.push(byName[h.name]); } });
+    units.forEach(function (u) { u.m.hardware.forEach(function (h) { if (byName[h.name]) byName[h.name].qty += h.qty; else { byName[h.name] = { code: 'H' + (hw.length + 1), qty: h.qty, name: h.name }; hw.push(byName[h.name]); } }); });
     job.hardware = hw;
     var tot = {}, order = [];
-    lower.totals.concat(upper.totals).forEach(function (t) { var key = t.code + '|' + t.unit; if (!tot[key]) { tot[key] = { code: t.code, material: t.material, unit: t.unit, amount: 0 }; order.push(key); } tot[key].amount += t.amount; });
+    units.forEach(function (u) { u.m.totals.forEach(function (t) { var key = t.code + '|' + t.unit; if (!tot[key]) { tot[key] = { code: t.code, material: t.material, unit: t.unit, amount: 0 }; order.push(key); } tot[key].amount += t.amount; }); });
     job.totals = order.map(function (key) { return tot[key]; });
-    job.materials = materialsOf(lower.materials.concat(upper.materials));
-    job.overall = { width: s.width, depth: Math.max(lower.D, upper.D), height: lower.H + lower.baseH + upper.H };
-    job.units = [{ label: 'LOWER UNIT', s: s, m: lower, dx: 0 }, { label: 'UPPER UNIT', s: su, m: upper, dx: dx }];
-    // the client sheet shows both at one scale
-    var den = pickScale(function (k3) { return (s.width + job.overall.depth) * k3 + 40 <= 205 && job.overall.height * k3 <= 108 && su.width * k3 <= 82; });
+    job.materials = materialsOf(units.reduce(function (a, u) { return a.concat(u.m.materials); }, []));
+    var ow = 0, oh = 0, od = 0; units.forEach(function (u) { ow = Math.max(ow, u.dx + u.m.W); oh = Math.max(oh, u.dy + u.m.H + u.m.baseH); od = Math.max(od, u.m.D); });
+    job.overall = { width: ow, depth: od, height: oh };
+    job.units = units;
+    // the client sheet shows them at one scale
+    var den = su ? pickScale(function (k3) { return (s.width + od) * k3 + 40 <= 205 && oh * k3 <= 108 && su.width * k3 <= 82; })
+      : pickScale(function (k3) { var tall = units.reduce(function (a, u) { return u.m.H > a.m.H ? u : a; }); return (ow + od + tall.m.W) * k3 <= 238 && oh * k3 <= 108; });
     job.scale = '1:' + den; job.k = 1 / den;
     return job;
   }
   function withScale(m, k) { var o = {}; for (var key in m) o[key] = m[key]; o.k = k; return o; }
   // client sheet of a unit with another on top: both in one front and side view, each one's inside, one 3D
+  // client sheet of two units side by side: one front view (the left unit's heights on its left), the taller unit's side,
+  // the taller unit's inside beside the side view, the other's under the front view, one 3D
+  function besideClientViews(s, m) {
+    var k = m.k, us = m.units.slice().sort(function (a, b) { return a.dx - b.dx; }), ox = 24, oy = 24 + m.overall.height * k, out = '';
+    us.forEach(function (u, i) { out += frontView(u.s, withScale(u.m, k), ox + u.dx * k, oy, true, { vLeft: i === 0 && us.length > 1 }); });
+    out += hChain([ox, ox + m.overall.width * k], [m.overall.width], oy + 12, oy);                       // the whole width, under the plinths
+    out += viewTitle(24, oy + 25, 1, 'FRONT VIEW', m.scale);
+    var tall = us.reduce(function (a, u) { return u.m.H + u.m.baseH > a.m.H + a.m.baseH ? u : a; }), Dmax = m.overall.depth * k, sx = ox + m.overall.width * k + 30;
+    us.filter(function (u) { return u !== tall; }).forEach(function (u) { out += sideView(u.s, withScale(u.m, k), sx, oy, false, { noTopDims: true, noVDims: true }); });
+    out += sideView(tall.s, withScale(tall.m, k), sx, oy, false);
+    out += viewTitle(sx, oy + 25, 2, 'SIDE VIEW', m.scale);
+    var T2 = withScale(tall.m, k), ux = Math.min(sx + Dmax + 26, 318 - T2.W * k), uy = 24 + T2.H * k + 6;
+    out += frontView(tall.s, T2, ux, uy, 'inside') + viewTitle(ux, uy + 12, 3, 'INSIDE, ' + tall.label, m.scale);
+    var lx = ox, ly = oy + 46, num = 4;
+    us.filter(function (u) { return u !== tall; }).forEach(function (u) {
+      var L = withScale(u.m, k);
+      if (ly + L.H * k + 12 <= 226) { out += frontView(u.s, L, lx + 6, ly + L.H * k, 'inside') + viewTitle(lx, ly + L.H * k + 12, num++, 'INSIDE, ' + u.label, m.scale); lx += L.W * k + 20; }
+    });
+    var ix = Math.max(lx, ox + 20), iy = Math.max(uy + 18, oy + 32);
+    if (ix > ux - 40) { ix = ox + m.overall.width * k * 0.55; }
+    out += iso(s, m, ix, iy, 318 - ix, 222 - iy - 12) + viewTitle(ix, 222, num, '3D VIEW', 'not to scale');
+    return out;
+  }
   function jobClientViews(s, m) {
+    if (m.units[1].beside) return besideClientViews(s, m);
     var k = m.k, L = withScale(m.units[0].m, k), U = withScale(m.units[1].m, k), su = m.units[1].s, dx = m.units[1].dx;
     var ox = 24, oy = 24 + m.overall.height * k, lowTop = oy - (L.H + L.baseH) * k, W = L.W * k, Dmax = m.overall.depth * k;
     var out = frontView(s, L, ox, oy, true, { dimsBelow: true }) + frontView(su, U, ox + dx * k, lowTop, true);
