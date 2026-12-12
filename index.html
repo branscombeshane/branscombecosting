@@ -1242,7 +1242,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-12.1';
+  var BATTEN_VERSION = '2026-12-12.2';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -9108,6 +9108,14 @@
   }
   function fillMatList_(){                 // material names from the rate card, to pick from
     var dl=document.getElementById('dsg-mat-list'); if(!dl) return;
+    // The browser only suggests names that match what is already in the box, so "17mm Oak Veneer" showed only veneers
+    // (Shane, 12 Dec 2026). On click the box is emptied with the current material as faded text, so the whole list shows;
+    // nothing picked or typed -> the material stays as it was (no change is made).
+    Array.prototype.forEach.call(document.querySelectorAll('input[list="dsg-mat-list"]'), function(inp){
+      if(inp.dataset.matWired) return; inp.dataset.matWired='1';
+      inp.addEventListener('focus', function(){ if(inp.readOnly || inp.disabled) return; inp.dataset.prev=inp.value; inp.placeholder=inp.value || 'Pick or type a material'; inp.value=''; });
+      inp.addEventListener('blur', function(){ if(inp.value==='' && inp.dataset.prev){ inp.value=inp.dataset.prev; } inp.placeholder=''; delete inp.dataset.prev; });
+    });
     function fill(){ var seen={}; dl.innerHTML=(rates||[]).filter(function(r){ return r.category==='material' && r.name && !seen[r.name] && (seen[r.name]=1); })
       .map(function(r){ return '<option value="'+esc(r.name)+'">'; }).join(''); }
     if(rates && rates.length) fill(); else loadRates().then(fill);
