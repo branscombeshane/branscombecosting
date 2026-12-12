@@ -1180,6 +1180,18 @@
 
   var OVERTIME_RATE_MULTIPLIER = 1.5; // overtime pay = hours x hourly rate x this
   function uid(){ return Math.random().toString(36).slice(2) + Date.now().toString(36); }
+  // Server timestamps are UTC ISO ("...Z"); show them in SA time. Anything else (already local) is shown as is.
+  function saWhen_(v, len){
+    var t=String(v==null?'':v);
+    if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/.test(t)){
+      var d=new Date(t);
+      if(!isNaN(d)){
+        var sa=new Date(d.getTime()+2*3600000);   // South Africa: UTC+2, no daylight saving
+        t=sa.toISOString().replace('T',' ');
+      }
+    }
+    return t.replace('T',' ').slice(0, len||16);
+  }
   function money(n){ return 'R ' + (Number(n)||0).toLocaleString('en-ZA', {minimumFractionDigits:2, maximumFractionDigits:2}); }
   function normalize(s){ return (s||'').toString().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
   // Expands a fused cross-section like "5x20mm" into two separate dimension tokens
@@ -1242,7 +1254,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-12.7';
+  var BATTEN_VERSION = '2026-12-12.8';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -5300,7 +5312,7 @@
     el.innerHTML = res.items.length ? '<div class="table-wrap"><table><thead><tr><th>Person</th><th>Clock-in</th><th>Reason</th><th>Entered by</th><th>Status</th><th></th></tr></thead><tbody>' + res.items.map(function(m){
       var st = m.status==='pending' ? '<span class="chip amber">awaiting sign-off</span>' : (m.status==='approved' ? '<span class="chip good">signed off</span> <span style="font-size:11px;">'+esc(m.decidedBy)+'</span>' : '<span class="chip warn">rejected</span> <span style="font-size:11px;">'+esc(m.decidedBy)+'</span>');
       var act = m.status==='pending' ? (m.canSignOff ? '<button class="btn small primary att-m-ok" data-id="'+esc(m.id)+'">Sign off</button> <button class="btn small att-m-no" data-id="'+esc(m.id)+'">Reject</button>' : '<span style="font-size:11px;color:var(--ink-soft);">'+esc(m.cannotWhy)+'</span>') : '';
-      return '<tr><td>'+esc(m.name)+'</td><td>'+esc(String(m.time).slice(0,16))+'</td><td>'+esc(m.reason)+'</td><td>'+esc(m.enteredBy)+'</td><td>'+st+'</td><td>'+act+'</td></tr>';
+      return '<tr><td>'+esc(m.name)+'</td><td>'+esc(saWhen_(m.time))+'</td><td>'+esc(m.reason)+'</td><td>'+esc(m.enteredBy)+'</td><td>'+st+'</td><td>'+act+'</td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="empty">No manual clock-ins entered yet.</div>';
     el.querySelectorAll('.att-m-ok, .att-m-no').forEach(function(b){ b.addEventListener('click', function(){
       var decision = b.classList.contains('att-m-ok') ? 'approved' : 'rejected';
@@ -5401,7 +5413,7 @@
       if(it.action==='create') det = '#'+esc(p.emp_code)+' · '+esc(p.department)+' · area '+esc(res.area)+(p.hire_date?' · started '+esc(p.hire_date):'')+(it.rehire?' <span class="chip">rehire: reinstate</span>':'');
       else if(it.action==='update') det = esc(it.changes||'');
       else if(it.action==='resign') det = '#'+esc(p.emp_code)+' · resign date '+esc(p.resign_date)+' (day after their last day)';
-      var last = it.last ? (it.last.ok ? '<span class="chip good">done</span> ' : '<span class="chip warn">failed</span> <span style="font-size:11px;">'+esc(it.last.error)+'</span> ')+'<span style="font-size:11px;color:var(--ink-soft);">'+esc(String(it.last.at).slice(0,16).replace('T',' '))+'</span>' : '';
+      var last = it.last ? (it.last.ok ? '<span class="chip good">done</span> ' : '<span class="chip warn">failed</span> <span style="font-size:11px;">'+esc(it.last.error)+'</span> ')+'<span style="font-size:11px;color:var(--ink-soft);">'+esc(saWhen_(it.last.at))+'</span>' : '';
       return '<tr><td>'+esc(label[it.action]||it.action)+'</td><td>'+esc(it.name)+'</td><td>'+det+'</td><td>'+last+'</td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="empty">Nothing to change: BioTime matches Batten\'s payroll.</div>';
     document.getElementById('bp-notes').innerHTML = (res.notes||[]).length ? '<div class="sub"><b>Needs a person:</b><ul style="margin:4px 0 0 18px;padding:0;">'+res.notes.map(function(n){ return '<li>'+esc(n)+'</li>'; }).join('')+'</ul></div>' : '';
@@ -5425,7 +5437,7 @@
       apiRead('setBiotimePushSkip', { employeeId: cb.dataset.id, skip: !cb.checked }).then(function(x){ if(x && x.ok) renderBtPush_(x); else { alert((x && x.error) || 'Couldn\'t save.'); cb.disabled=false; cb.checked=!cb.checked; } });
     }); });
     document.getElementById('bp-log').innerHTML = (res.log||[]).length ? '<div class="table-wrap"><table><thead><tr><th>When</th><th>Change</th><th>Employee</th><th>Result</th></tr></thead><tbody>' + res.log.map(function(l){
-      return '<tr><td>'+esc(String(l.at).slice(0,16).replace('T',' '))+'</td><td>'+esc(l.action)+'</td><td>'+esc(l.name)+' #'+esc(l.emp_code)+'</td><td>'+(l.ok==='TRUE'?'<span class="chip good">done</span>':'<span class="chip warn">failed</span> <span style="font-size:11px;">'+esc(l.error)+'</span>')+'</td></tr>';
+      return '<tr><td>'+esc(saWhen_(l.at))+'</td><td>'+esc(l.action)+'</td><td>'+esc(l.name)+' #'+esc(l.emp_code)+'</td><td>'+(l.ok==='TRUE'?'<span class="chip good">done</span>':'<span class="chip warn">failed</span> <span style="font-size:11px;">'+esc(l.error)+'</span>')+'</td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="empty">Nothing sent yet.</div>';
   }
 
@@ -5592,7 +5604,7 @@
       el.innerHTML = res.rows.length ? '<div class="sub" style="margin-bottom:6px;">Showing '+res.rows.length+' (newest first)'+(res.rows.length>=300?' — narrow it down with the filters to see older entries':'')+'.</div><div class="table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th><th>Result</th></tr></thead><tbody>' +
         res.rows.map(function(r){
           var bad = /^(failed|refused)/.test(r.outcome);
-          return '<tr><td style="white-space:nowrap;">'+esc(r.at.slice(0,16))+'</td><td>'+esc(r.user)+'</td><td>'+esc(auditLabel_(r.action))+'</td><td style="font-size:12px;">'+esc(r.details)+'</td><td>'+(bad?'<span class="chip warn">'+esc(r.outcome)+'</span>':'<span style="font-size:12px;color:var(--ink-soft);">'+esc(r.outcome)+'</span>')+'</td></tr>';
+          return '<tr><td style="white-space:nowrap;">'+esc(saWhen_(r.at))+'</td><td>'+esc(r.user)+'</td><td>'+esc(auditLabel_(r.action))+'</td><td style="font-size:12px;">'+esc(r.details)+'</td><td>'+(bad?'<span class="chip warn">'+esc(r.outcome)+'</span>':'<span style="font-size:12px;color:var(--ink-soft);">'+esc(r.outcome)+'</span>')+'</td></tr>';
         }).join('') + '</tbody></table></div>' : '<div class="empty">Nothing recorded for these filters yet.</div>';
     }).catch(function(e){ el.innerHTML = '<div class="status-msg error">'+esc(backendErrorMsg(e))+'</div>'; });
   }
@@ -8926,7 +8938,7 @@
       rows.map(function(d){
         var t=DESIGN_TEMPLATES_[d.template];
         return '<tr data-id="'+esc(d.id)+'"><td><b>'+esc(d.job||'—')+'</b></td><td>'+esc(d.product)+'</td><td>'+esc(d.client)+'</td><td>'+esc(t?t.label:d.template)+'</td><td>'+esc(d.revision)+'</td>'+
-          '<td><span class="dsg-pill dsg-'+esc(d.status.replace(/\s+/g,'-').toLowerCase())+'">'+esc(d.status)+'</span></td><td>'+esc((d.updatedAt||'').slice(0,10))+(d.updatedBy?' · '+esc(d.updatedBy):'')+'</td>'+
+          '<td><span class="dsg-pill dsg-'+esc(d.status.replace(/\s+/g,'-').toLowerCase())+'">'+esc(d.status)+'</span></td><td>'+esc(saWhen_(d.updatedAt,10))+(d.updatedBy?' · '+esc(d.updatedBy):'')+'</td>'+
           '<td style="white-space:nowrap;"><button type="button" class="btn small dsg-open">Open</button> <button type="button" class="btn small ghost dsg-dup">Duplicate</button></td></tr>';
       }).join('')+'</tbody></table>'+(rows.length?'':'<div class="sub" style="margin-top:8px;">Nothing matches that search.</div>');
     box.querySelectorAll('.dsg-open').forEach(function(b){ b.addEventListener('click', function(){ openDesign_(b.closest('tr').dataset.id, false); }); });
@@ -9048,7 +9060,7 @@
     var s=design_.spec, t=DESIGN_TEMPLATES_[s.template];
     var rev=(s.revisions||[])[s.revisions.length-1]||{};
     var html = '<div class="dsg-bar">'+
-      '<div><div class="dsg-title">'+esc((s.job||'New design')+' · '+(s.product||t.label))+'</div><div class="sub">'+esc(t.label)+' · revision '+esc(rev.rev||'A')+(design_.updatedAt?' · last saved '+esc(design_.updatedAt.slice(0,16).replace('T',' '))+(design_.updatedBy?' by '+esc(design_.updatedBy):''):'')+'</div></div>'+
+      '<div><div class="dsg-title">'+esc((s.job||'New design')+' · '+(s.product||t.label))+'</div><div class="sub">'+esc(t.label)+' · revision '+esc(rev.rev||'A')+(design_.updatedAt?' · last saved '+esc(saWhen_(design_.updatedAt))+(design_.updatedBy?' by '+esc(design_.updatedBy):''):'')+'</div></div>'+
       '<div class="dsg-actions">'+
         '<select id="dsg-state" title="Status">'+DESIGN_STATUSES_.map(function(x){ return '<option'+(x===design_.status?' selected':'')+'>'+esc(x)+'</option>'; }).join('')+'</select>'+
         '<button type="button" class="btn primary" id="dsg-save">Save</button>'+
