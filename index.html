@@ -1242,7 +1242,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-12.2';
+  var BATTEN_VERSION = '2026-12-12.3';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -8698,7 +8698,7 @@
         { title:'Holes in the back', path:'backHoles', fields:[['diameter','Hole diameter, one per compartment (0 = none)','number'],
           ['vertical','Height in the compartment','select',{options:[['top','Top (upper quarter)'],['middle','Middle'],['bottom','Bottom (lower quarter)']]}],
           ['horizontal','Across the compartment','select',{options:[['middle','Middle'],['left','Left'],['right','Right']]}]] },
-        { title:'Inside, top to bottom (one compartment only: hanging space, drawers, a split lower part)', path:'inside', fields:[['hangHeight','Hanging space at the top, clear height (mm; 0 = none)','number'],['railFromTop','Hanging rail, below the top (mm; used when there is a hanging space)','number'],['drawerHeight','Row of drawers under it, clear height (mm; 0 = none)','number'],['split','Below that, compartments side by side','number'],['shelves','Shelves in each of those compartments','number']] },
+        { title:'Inside, top to bottom: hanging space, drawers, a split lower part (for 1 compartment with 2 doors; all 0 = not used)', path:'inside', fields:[['hangHeight','Hanging space at the top: clear height of the whole hanging section (mm, e.g. 1000; 0 = none)','number'],['railFromTop','Hanging rail, below the top (mm; used when there is a hanging space)','number'],['drawerHeight','Row of drawers under it, clear height (mm; 0 = none)','number'],['split','Below that, compartments side by side','number'],['shelves','Shelves in each of those compartments','number']] },
         { title:'Shelves', fields:[['shelves','Shelves per compartment, left to right (e.g. 1,0,0,1)','intlist'],['shelvesFixed','Shelves','select',{options:[['no','On pins'],['yes','Fixed']]}],['pinHoles','Pin holes','select',{options:[['run','Full run (height adjustable)'],['1','1 per pin (removable, set height)'],['3','3 per pin (a little adjustment)'],['5','5 per pin']],show:function(s){ return s.shelvesFixed!=='yes' && s.shelvesFixed!==true; }}],['shelfAt','Shelf heights from the bottom, clear (e.g. 314; blank = evenly)','intlist']] },
         { title:'Doors', fields:[['columns','Compartments, side by side','number'],['doorsPer','Doors per compartment, left to right (1 or 2; e.g. 2,2,2; blank = 1 each)','intlist'],['compWidths','Compartment widths, left to right (to the middle of each divider; blank = equal; e.g. 1100,1100,1200)','intlist'],['doorGap','Gap between doors (mm)','number'],['doorWidths','Door widths, left to right (blank = equal; e.g. 590,582,582,590)','intlist'],['topOverDoors','Top','select',{options:[['no','Doors cover the top edge (full overlay)'],['yes','Top runs over the doors']]}],['doorTopGap','Gap under the top (mm)','number',{show:function(s){ return s.topOverDoors==='yes' || s.topOverDoors===true; }}],['hingeSides','Hinge side per door, left to right (e.g. L,R,R,R; blank = outer doors outwards)','text']] },
         { title:'Door board', path:'doorBoard', fields: MAT_(EDGING_) },

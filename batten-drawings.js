@@ -74,6 +74,14 @@
     var n = doorsPer.reduce(function (a, b) { return a + b; }, 0);           // doors
     var cwIn = listOf(s.compWidths), paired = n > nc;
     var bh0 = s.base || {}, noBase = bh0.type === 'none', baseH = noBase ? 0 : (Number(bh0.height) || 0);
+    // The inside layout is for one compartment (Shane, 12 Dec 2026: "can't see the changes on the drawing" - the cabinet was on
+    // 2 compartments, so the Inside boxes were quietly ignored). 2 compartments of one door each = one compartment with a pair;
+    // anything else says so instead of drawing without it.
+    var ivPre = s.inside || {}, wantIns = Number(ivPre.hangHeight) > 0 || Number(ivPre.drawerHeight) > 0 || Number(ivPre.split) > 1;
+    if (wantIns && nc > 1) {
+      if (nc === 2 && doorsPer[0] === 1 && doorsPer[1] === 1) { nc = 1; doorsPer = [2]; cwIn = []; paired = true; }
+      else throw new Error('The Inside layout (hanging space, drawers, split lower part) is for one compartment: set Compartments to 1 and Doors per compartment to 2, or empty the Inside boxes (0)');
+    }
     var Dc = D - Td;                       // carcass depth (sides, top, bottom), the back sits inside it
     var Din = Dc - B;                      // usable depth in front of the back
     var sideH = H - T;                     // sides: from under the top down to the floor
@@ -125,7 +133,7 @@
       if (ins.drw) { ins.drawerTop = yy; ins.panels.push({ y: yy + ins.drw, full: false }); yy += ins.drw + T; }
       ins.lowTop = yy; ins.lowH = H - T - yy;
       if (ins.lowH < 100) throw new Error('The inside does not fit: the hanging space and drawers leave only ' + Math.round(ins.lowH) + ' below');
-      if (ins.hang && ins.railFromTop >= ins.hang) throw new Error('The rail must be inside the hanging space (less than ' + ins.hang + ' below it)');
+      if (ins.hang && ins.railFromTop >= ins.hang) throw new Error('The hanging space is the clear height of the whole hanging section (e.g. 1000), and the rail (' + ins.railFromTop + ' below the top) has to be inside it: make the hanging space bigger than ' + ins.railFromTop);
       var innerW = W - 2 * T, cuts2 = [];
       if (ins.split > 1 && n === ins.split) { var a2 = 0; for (var q2 = 0; q2 < n - 1; q2++) { a2 += doors[q2]; cuts2.push(a2 + g / 2); a2 += g; } }   // behind the door gaps
       else for (var q3 = 1; q3 < ins.split; q3++) cuts2.push(T + (innerW - (ins.split - 1) * T) * q3 / ins.split + (q3 - 0.5) * T);
