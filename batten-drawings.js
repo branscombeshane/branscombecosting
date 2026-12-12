@@ -310,14 +310,18 @@
   var DASH = ' stroke-dasharray="1.2 0.8"';
   function tick(x, y) { return line(x - 0.9, y + 0.9, x + 0.9, y - 0.9, 0.3); }
   // horizontal dimension chain: xs are drawing x positions (sorted), values the real sizes
+  function chainHit_(a, b, gap) { return gap < (String(a).length + String(b).length) * 0.6 + 0.4; }   // two 2.1 labels this far apart touch
+  function chainLbl_(v) { return v != null && v !== '' && v !== 0 && v !== '0'; }   // a chain value that gets a label
   function hChain(xs, values, y, objY) {
     var out = '';
     out += line(xs[0], y, xs[xs.length - 1], y, 0.18);
     xs.forEach(function (x) { out += line(x, Math.min(objY, y) - (objY < y ? -1 : 1.2) , x, y + (objY < y ? 1.2 : 1.2), 0.15) + tick(x, y); });
+    var flip = false;                                                           // two short ones side by side: the 2nd goes below the line
     for (var i = 0; i < values.length; i++) {
-      if (values[i] === 0 || values[i] === '0') continue;                       // e.g. a plinth set in 0: no "0" label
+      if (!chainLbl_(values[i])) { flip = false; continue; }                   // e.g. a plinth set in 0: no "0" label
       var mid = (xs[i] + xs[i + 1]) / 2, wide = (xs[i + 1] - xs[i]) > 4.5;
-      out += text(mid, wide ? y - 0.8 : y - 2.6, values[i], 2.1, { anchor: 'middle' });
+      flip = !wide && i > 0 && !flip && (xs[i] - xs[i - 1]) <= 4.5 && chainLbl_(values[i - 1]) && chainHit_(values[i - 1], values[i], mid - (xs[i - 1] + xs[i]) / 2);
+      out += text(mid, wide ? y - 0.8 : flip ? y + 2.9 : y - 2.6, values[i], 2.1, { anchor: 'middle' });
     }
     return out;
   }
@@ -325,10 +329,12 @@
     var out = '';
     out += line(x, ys[0], x, ys[ys.length - 1], 0.18);
     ys.forEach(function (y) { out += line(Math.min(objX, x) + 1, y, x + 1.2, y, 0.15) + tick(x, y); });
+    var flip = false;                                                           // two short ones side by side: the 2nd goes on the other side
     for (var i = 0; i < values.length; i++) {
-      if (values[i] === 0 || values[i] === '0') continue;
+      if (!chainLbl_(values[i])) { flip = false; continue; }
       var mid = (ys[i] + ys[i + 1]) / 2, tall = Math.abs(ys[i + 1] - ys[i]) > 4.5;
-      out += text(tall ? x - 0.8 : x - 2.6, mid, values[i], 2.1, { anchor: 'middle', rotate: -90 });
+      flip = !tall && i > 0 && !flip && Math.abs(ys[i] - ys[i - 1]) <= 4.5 && chainLbl_(values[i - 1]) && chainHit_(values[i - 1], values[i], Math.abs(mid - (ys[i - 1] + ys[i]) / 2));
+      out += text(tall ? x - 0.8 : flip ? x + 2.9 : x - 2.6, mid, values[i], 2.1, { anchor: 'middle', rotate: -90 });
     }
     return out;
   }
