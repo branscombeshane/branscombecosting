@@ -3307,7 +3307,9 @@
     out += text(x, y, 'FINISHES SHOWN', 2.6, { weight: 'bold' });
     out += table(x, y + 5, [{ title: 'REF', w: 9 }, { title: 'MATERIAL', w: 52 }, { title: 'COLOUR', w: 76 }], (m.materials || []).map(function (x2) { return [x2.code, x2.material, x2.colour || 'natural / to confirm']; }), { boldFirst: true, size: 2.1, rowH: 3.6 });
     var ny = y + 9 + 3.6 * ((m.materials || []).length + 1) + 3;
-    out += wrap('Wood colours are taken from the makers\' own swatches on oak (Jax Oleum colour chart, Rubio Monocoat Oil Plus 2C on white oak). Real wood varies with the species, the boards and the batch: approve the colour on a sample. Sizes, shapes and hardware are as on the drawing.', x, ny, 138, 2);
+    var cols = (m.materials || []).map(function (x2) { return String(x2.colour || ''); }), nie = cols.some(function (c) { return /^Niemann /.test(c); }), woodC = cols.some(function (c) { return /^(Jax Oleum|Rubio Monocoat) - /.test(c); });
+    var woodNote = 'Wood colours are taken from the makers\' own swatches on oak (Jax Oleum colour chart, Rubio Monocoat Oil Plus 2C on white oak). Real wood varies with the species, the boards and the batch: approve the colour on a sample. ';
+    out += wrap((nie ? 'Board colours are taken from Niemann SA\'s own swatches (niemannsa.co.za); a screen cannot show the real gloss or texture: approve the board on Niemann\'s sample. ' + (woodC ? woodNote : '') : woodNote) + 'Sizes, shapes and hardware are as on the drawing.', x, ny, 138, 2);
     var ly = ny + 14;
     if (r.estimated && r.estimated.length) { out += wrap('Estimated colour (the maker publishes no swatch for it): ' + r.estimated.join(', ') + '. Check against the maker\'s sample.', x, ly, 138, 2); ly += 9; }
     if (r.missing && r.missing.length) out += wrap('No swatch yet for: ' + r.missing.join(', ') + ' (shown as plain oiled oak).', x, ly, 138, 2);
