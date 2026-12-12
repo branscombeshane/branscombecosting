@@ -1242,7 +1242,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-12.5';
+  var BATTEN_VERSION = '2026-12-12.6';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -8975,21 +8975,36 @@
   ];
   // Niemann SA board colours (Shane, 12 Dec: "pull the colours for niemann board from their website"): every range page on
   // niemannsa.co.za read 12 Dec 2026; 2022 discontinued colours (Mist, Vintage oaks) left out, colours run down "while stocks last" noted.
-  var NIEMANN_RANGES_ = [
-    {"range": "Lazer Prime Gloss", "size": "2800 x 2100 x 19mm", "colours": [["U10227 Icy White"], ["U11026 Warm White"], ["U12168 Sahara"], ["U12188 Light Grey"], ["U11191 Graubraun"], ["U12290 Basalt"], ["U12233 Dunkelgrau"], ["U12000 Black"]]},
-    {"range": "Lazer Prime Matt", "size": "2800 x 2100 x 19mm", "colours": [["U10227 Icy White"], ["U12168 Sahara"], ["U12188 Light Grey"], ["U1191 Graubraun"], ["U12290 Basalt"], ["U12233 Dunkelgrau"], ["U12000 Black"]]},
-    {"range": "Kristall Gloss", "size": "2800 x 1250 x 19mm / 3050 x 1300 x 20mm", "colours": [["White", "2800 x 1250 x 19mm"], ["Black", "2800 x 1250 x 19mm"], ["Real Grey", "3050 x 1300 x 20mm"], ["Alaska Grey", "3050 x 1300 x 20mm"], ["Liquid Metal Rose Gold (gloss or matt)", "3050 x 1300 x 20mm"], ["Liquid Metal Brass (gloss or matt)", "3050 x 1300 x 20mm"]]},
-    {"range": "Acrylux", "size": "2800 x 1250 x 19mm single face / 20mm double face", "colours": [["11035X White Metallic"], ["1276Z Silver Metallic"], ["0484Z Oxygen Metallic"], ["0436Z Kubanit Metallic"], ["0880Z Anthracite Metallic"]]},
-    {"range": "Polygloss", "size": "2800 x 1030 x 19mm", "colours": [["U100 Muschel", "while stocks last"], ["U795 Fango", "while stocks last"], ["U741 Lava", "while stocks last"], ["U1688 Brombeer", "while stocks last"], ["U1200 Black Flower", "while stocks last"], ["H336 Castello", "while stocks last"], ["R5339 Buche", "while stocks last"]]},
-    {"range": "Polymatt", "size": "2800 x 1030 x 19mm (some 2655 x 1030)", "colours": [["U1379 Magnolia", "2655 x 1030 x 19mm, while stocks last"], ["U100 Muschel"], ["U795 Fango"], ["U741 Lava"], ["H3030 Light Olive", "while stocks last"], ["H3031 Dark Olive"], ["R5604 Plum", "2655 x 1030 x 19mm"], ["R5673 Markassar", "2655 x 1030 x 19mm"]]},
-    {"range": "Satin Matt", "size": "2750 x 1200 x 19mm", "colours": [["White"], ["Oven Grey"], ["Basalt"], ["Scelo Blue"], ["Black"]]},
-    {"range": "Classic", "size": "2750 x 1200 x 19mm", "colours": [["Silk Grey"], ["Desert Sand"], ["Ash Grey"], ["Monument Grey"]]},
-    {"range": "Textured", "size": "", "colours": [["Natural Halifax Oak"], ["R4262 Pale Oak", "while stocks last"], ["R4264 Grey Oak", "while stocks last"], ["LM68 Tranche Washed Oak"], ["LM08 Tranche Dark Lady"], ["LM09 Tranche Dark Lady"], ["LM12 Tranche Dark Lady"], ["LK09 Matrix Bamboo"], ["LM32 Matrix Pienie Strato"], ["H336 Castello"], ["H3734 Walnut"]]},
-    {"range": "Textile & Embossed", "size": "2800 x 2070 x 19mm", "colours": [["S128 Pembroke", "new"], ["S181 Quercia Grigio Scuro", "new"], ["S185 Quercia Marrone", "new"], ["SO10 Yosemite"], ["SO13 Yosemite", "while stocks last"], ["SO14 Yosemite"], ["SO20 Gentle Sky"], ["SO21 Clay"], ["SO24 Piombo"], ["SO27 French Gray"], ["SO28 Lounge Brown"], ["KS0002 Country Oak"], ["KS028 Royal Oak"], ["KS004 Sentinal Oak"], ["FA41 Delave Penelope"], ["FA42 Comfort Smart"], ["FA47 Urban Grey"], ["FA48 Mystery Penelope"], ["FA60 Canella Grafis"], ["FA82 Nadir Pied de Poule"], ["FA92 Falena Spigato"]]},
-    {"range": "Decor", "size": "2800 x 2070 x 19mm (some differ)", "colours": [["FC18 Talco Fiocco", "new"], ["Metal Matt Titanium 0.5", "2800 x 1250 x 19mm"], ["Metal Matt Kupfer / Copper", "2800 x 1250 x 19mm"], ["FB02 Beton Ares"], ["FB48 Eolo Ares"], ["FA33 Light Brown Leather"], ["FB49 Dark Brown Leather"], ["FB35 Reflex Metallizzato"], ["FA84 Reflex Madreperlato"], ["FA68 Reflex Madreperla"], ["LR17 Bagnola"], ["LR18 Sable Frascherino", "while stocks last"], ["SO95 Sherwood", "while stocks last"], ["FB80 Idea Reno", "2800 x 2070 x 18mm"], ["FB84 Idea Cupro", "2800 x 2070 x 18mm"], ["FB86 Idea Curio", "2800 x 2070 x 18mm"]]}
+  var NIEMANN_RANGES_ = [                                  // colours: [name, note, sheet size "L x W x Tmm" ("" = not on the site)]
+    {"range": "Lazer Prime Gloss", "size": "2800 x 2100 x 19mm", "colours": [["U10227 Icy White", "", "2800 x 2100 x 19mm"], ["U11026 Warm White", "", "2800 x 2100 x 19mm"], ["U12168 Sahara", "", "2800 x 2100 x 19mm"], ["U12188 Light Grey", "", "2800 x 2100 x 19mm"], ["U11191 Graubraun", "", "2800 x 2100 x 19mm"], ["U12290 Basalt", "", "2800 x 2100 x 19mm"], ["U12233 Dunkelgrau", "", "2800 x 2100 x 19mm"], ["U12000 Black", "", "2800 x 2100 x 19mm"]]},
+    {"range": "Lazer Prime Matt", "size": "2800 x 2100 x 19mm", "colours": [["U10227 Icy White", "", "2800 x 2100 x 19mm"], ["U12168 Sahara", "", "2800 x 2100 x 19mm"], ["U12188 Light Grey", "", "2800 x 2100 x 19mm"], ["U1191 Graubraun", "", "2800 x 2100 x 19mm"], ["U12290 Basalt", "", "2800 x 2100 x 19mm"], ["U12233 Dunkelgrau", "", "2800 x 2100 x 19mm"], ["U12000 Black", "", "2800 x 2100 x 19mm"]]},
+    {"range": "Kristall Gloss", "size": "", "colours": [["White", "", "2800 x 1250 x 19mm"], ["Black", "", "2800 x 1250 x 19mm"], ["Real Grey", "", "3050 x 1300 x 20mm"], ["Alaska Grey", "", "3050 x 1300 x 20mm"], ["Liquid Metal Rose Gold (gloss or matt)", "", "3050 x 1300 x 20mm"], ["Liquid Metal Brass (gloss or matt)", "", "3050 x 1300 x 20mm"]]},
+    {"range": "Acrylux", "size": "2800 x 1250 x 19mm", "colours": [["11035X White Metallic", "double face is 20mm", "2800 x 1250 x 19mm"], ["1276Z Silver Metallic", "double face is 20mm", "2800 x 1250 x 19mm"], ["0484Z Oxygen Metallic", "double face is 20mm", "2800 x 1250 x 19mm"], ["0436Z Kubanit Metallic", "double face is 20mm", "2800 x 1250 x 19mm"], ["0880Z Anthracite Metallic", "double face is 20mm", "2800 x 1250 x 19mm"]]},
+    {"range": "Polygloss", "size": "2800 x 1030 x 19mm", "colours": [["U100 Muschel", "while stocks last", "2800 x 1030 x 19mm"], ["U795 Fango", "while stocks last", "2800 x 1030 x 19mm"], ["U741 Lava", "while stocks last", "2800 x 1030 x 19mm"], ["U1688 Brombeer", "while stocks last", "2800 x 1030 x 19mm"], ["U1200 Black Flower", "while stocks last", "2800 x 1030 x 19mm"], ["H336 Castello", "while stocks last", "2800 x 1030 x 19mm"], ["R5339 Buche", "while stocks last", "2800 x 1030 x 19mm"]]},
+    {"range": "Polymatt", "size": "", "colours": [["U1379 Magnolia", "while stocks last", "2655 x 1030 x 19mm"], ["U100 Muschel", "", "2800 x 1030 x 19mm"], ["U795 Fango", "", "2800 x 1030 x 19mm"], ["U741 Lava", "", "2800 x 1030 x 19mm"], ["H3030 Light Olive", "while stocks last", "2800 x 1030 x 19mm"], ["H3031 Dark Olive", "", "2800 x 1030 x 19mm"], ["R5604 Plum", "", "2655 x 1030 x 19mm"], ["R5673 Markassar", "", "2655 x 1030 x 19mm"]]},
+    {"range": "Satin Matt", "size": "2750 x 1200 x 19mm", "colours": [["White", "", "2750 x 1200 x 19mm"], ["Oven Grey", "", "2750 x 1200 x 19mm"], ["Basalt", "", "2750 x 1200 x 19mm"], ["Scelo Blue", "", "2750 x 1200 x 19mm"], ["Black", "", "2750 x 1200 x 19mm"]]},
+    {"range": "Classic", "size": "2750 x 1200 x 19mm", "colours": [["Silk Grey", "", "2750 x 1200 x 19mm"], ["Desert Sand", "", "2750 x 1200 x 19mm"], ["Ash Grey", "", "2750 x 1200 x 19mm"], ["Monument Grey", "", "2750 x 1200 x 19mm"]]},
+    {"range": "Textured", "size": "", "colours": [["Natural Halifax Oak", "", ""], ["R4262 Pale Oak", "while stocks last", ""], ["R4264 Grey Oak", "while stocks last", ""], ["LM68 Tranche Washed Oak", "", ""], ["LM08 Tranche Dark Lady", "", ""], ["LM09 Tranche Dark Lady", "", ""], ["LM12 Tranche Dark Lady", "", ""], ["LK09 Matrix Bamboo", "", ""], ["LM32 Matrix Pienie Strato", "", ""], ["H336 Castello", "", ""], ["H3734 Walnut", "", ""]]},
+    {"range": "Textile & Embossed", "size": "2800 x 2070 x 19mm", "colours": [["S128 Pembroke", "new", "2800 x 2070 x 19mm"], ["S181 Quercia Grigio Scuro", "new", "2800 x 2070 x 19mm"], ["S185 Quercia Marrone", "new", "2800 x 2070 x 19mm"], ["SO10 Yosemite", "", "2800 x 2070 x 19mm"], ["SO13 Yosemite", "while stocks last", "2800 x 2070 x 19mm"], ["SO14 Yosemite", "", "2800 x 2070 x 19mm"], ["SO20 Gentle Sky", "", "2800 x 2070 x 19mm"], ["SO21 Clay", "", "2800 x 2070 x 19mm"], ["SO24 Piombo", "", "2800 x 2070 x 19mm"], ["SO27 French Gray", "", "2800 x 2070 x 19mm"], ["SO28 Lounge Brown", "", "2800 x 2070 x 19mm"], ["KS0002 Country Oak", "", "2800 x 2070 x 19mm"], ["KS028 Royal Oak", "", "2800 x 2070 x 19mm"], ["KS004 Sentinal Oak", "", "2800 x 2070 x 19mm"], ["FA41 Delave Penelope", "", "2800 x 2070 x 19mm"], ["FA42 Comfort Smart", "", "2800 x 2070 x 19mm"], ["FA47 Urban Grey", "", "2800 x 2070 x 19mm"], ["FA48 Mystery Penelope", "", "2800 x 2070 x 19mm"], ["FA60 Canella Grafis", "", "2800 x 2070 x 19mm"], ["FA82 Nadir Pied de Poule", "", "2800 x 2070 x 19mm"], ["FA92 Falena Spigato", "", "2800 x 2070 x 19mm"]]},
+    {"range": "Decor", "size": "", "colours": [["FC18 Talco Fiocco", "new", ""], ["Metal Matt Titanium 0.5", "", "2800 x 1250 x 19mm"], ["Metal Matt Kupfer / Copper", "", "2800 x 1250 x 19mm"], ["FB02 Beton Ares", "", "2800 x 2070 x 19mm"], ["FB48 Eolo Ares", "", "2800 x 2070 x 19mm"], ["FA33 Light Brown Leather", "", "2800 x 2070 x 19mm"], ["FB49 Dark Brown Leather", "", "2800 x 2070 x 19mm"], ["FB35 Reflex Metallizzato", "", "2800 x 2070 x 19mm"], ["FA84 Reflex Madreperlato", "", "2800 x 2070 x 19mm"], ["FA68 Reflex Madreperla", "", "2800 x 2070 x 19mm"], ["LR17 Bagnola", "", "2800 x 2070 x 19mm"], ["LR18 Sable Frascherino", "while stocks last", "2800 x 2070 x 19mm"], ["SO95 Sherwood", "while stocks last", "2800 x 2070 x 19mm"], ["FB80 Idea Reno", "", "2800 x 2070 x 18mm"], ["FB84 Idea Cupro", "", "2800 x 2070 x 18mm"], ["FB86 Idea Curio", "", "2800 x 2070 x 18mm"]]}
   ];
   function isNiemannMat_(m){ return /niemann/i.test(String(m||'')); }
   function colourKind_(m){ return isNiemannMat_(m) ? 'niemann' : (isWoodMat_(m) || !m) ? 'wood' : 'text'; }
+  // Niemann colours come in their own board sizes (Shane, 12 Dec: "change the size if the colour chosen is a different size"):
+  // picking one sets the material's thickness (the Rate Card's Niemann name for it when there is one); the preview
+  // warns about parts longer than that colour's sheet
+  function niemannColour_(v){
+    var m=/^Niemann (.+?) - (.+)$/.exec(String(v||'')); if(!m) return null;
+    var r=NIEMANN_RANGES_.filter(function(x){ return x.range===m[1]; })[0], c=r && r.colours.filter(function(x){ return x[0]===m[2]; })[0]; if(!c) return null;
+    var z=/^(\d+) x (\d+) x (\d+(?:\.\d+)?)mm$/.exec(c[2]||'');
+    return { range:r.range, name:c[0], note:c[1], size:c[2], L:z?Number(z[1]):null, W:z?Number(z[2]):null, T:z?Number(z[3]):null };
+  }
+  function niemannMatFor_(cur, t){                               // the material name for a Niemann board of t mm
+    cur=String(cur||''); var ct=matThick_(cur); if(ct===t) return cur;
+    var want = ct!=null ? cur.replace(/^(\s*)\d+(?:\.\d+)?(\s*)mm\b/i, '$1'+t+'$2mm').replace(/-\s*\d+(?:\.\d+)?\s*mm\s*$/i, '- '+t+'mm') : t+'mm '+(cur||'Niemann Board');
+    var mats=(rates||[]).filter(function(r){ return r.category==='material' && /niemann/i.test(r.name||'') && matThick_(r.name)===t; }).map(function(r){ return r.name; });
+    return mats.filter(function(n){ return n.toLowerCase()===want.toLowerCase(); })[0] || mats[0] || want;
+  }
   function niemannColourValues_(){ var out=[]; NIEMANN_RANGES_.forEach(function(r){ r.colours.forEach(function(c){ out.push('Niemann '+r.range+' - '+c[0]); }); }); return out; }
   function isWoodMat_(m){ return /oak|wood|veneer|walnut|\bash\b|beech|maple|cherry|teak|timber|ply|pine|iroko|meranti|saligna|kiaat|sapele|birch/i.test(String(m||'')) && !/mdf|melamine|laminate/i.test(String(m||'')); }
   function colourSelectHtml_(path, label, value, niemann){
@@ -8999,7 +9014,8 @@
       return '<label class="field dsg-field"><span class="label">'+esc(label)+' (Niemann)</span><select data-path="'+esc(path)+'" data-type="select" data-colour="niemann">'+
         '<option value=""'+(v===''?' selected':'')+'>Choose colour</option>'+(nk?'':'<option value="'+esc(v)+'" selected>'+esc(v)+' (as saved)</option>')+
         NIEMANN_RANGES_.map(function(r){ return '<optgroup label="'+esc(r.range+(r.size?' · '+r.size:''))+'">'+r.colours.map(function(c){ var o='Niemann '+r.range+' - '+c[0];
-          return '<option value="'+esc(o)+'"'+(v===o?' selected':'')+'>'+esc(c[0]+(c[1]?' ('+c[1]+')':''))+'</option>'; }).join('')+'</optgroup>'; }).join('')+'</select></label>';
+          return '<option value="'+esc(o)+'"'+(v===o?' selected':'')+'>'+esc(c[0]+(c[2] && c[2]!==r.size?' · '+c[2]:'')+(c[1]?' ('+c[1]+')':''))+'</option>'; }).join('')+'</optgroup>'; }).join('')+'</select>'+
+        (function(){ var nc=niemannColour_(v); return nc ? '<span class="sub" style="display:block;margin-top:3px;">Board '+esc(nc.size || 'size not given on Niemann\'s site')+'</span>' : ''; })()+'</label>';
     }
     var known=v==='' || v==='Natural, no colour' || FINISH_BRANDS_.some(function(b){ return b.colours.some(function(c){ return v===b.brand+' - '+c; }); });
     var h='<label class="field dsg-field"><span class="label">'+esc(label)+'</span><select data-path="'+esc(path)+'" data-type="select" data-colour="wood">'+
@@ -9106,6 +9122,10 @@
         var kw=Number(s.shape.width)||450; if(!(Number(s.shape.length)>=2.2*kw)) s.shape.length=Math.round(kw*2.4);
         if(!(Number(s.shape.bow)>0)) s.shape.bow=Math.round(kw*0.2);
       }
+      if(el.dataset.colour==='niemann'){                                                   // the board thickness follows the colour
+        var nc=niemannColour_(el.value), mp=el.dataset.path.replace(/colour$/,'material');
+        if(nc && nc.T && matThick_(getPath_(s, mp))!==nc.T){ var was=getPath_(s, mp); setPath_(s, mp, niemannMatFor_(was, nc.T)); var sizeNote=nc.range+' '+nc.name+' comes in '+nc.size+': material changed from "'+was+'" to "'+getPath_(s, mp)+'".'; }
+      }
       if(el.dataset.colour){
         var fp=el.dataset.path.replace(/colour$/,'finish'), br=FINISH_BRANDS_.filter(function(b){ return el.value.indexOf(b.brand+' - ')===0; })[0];
         if(br && !getPath_(s, fp)) setPath_(s, fp, br.product);
@@ -9114,6 +9134,7 @@
       // keep the person's place: the form is rebuilt (fields depend on the choice) but scroll and focus stay put
       var path=el.dataset.path, fs=formEl.scrollTop, ws=window.pageYOffset, top=el.getBoundingClientRect().top;
       renderDesignEditor_();
+      if(sizeNote) designStatus_(sizeNote);                              // shown after the rebuild, or it is lost with the old form
       var f2=document.getElementById('dsg-form'); if(f2) f2.scrollTop=fs;
       window.scrollTo(0, ws);
       var again=document.querySelector('#dsg-form [data-path="'+path+'"]');
@@ -9182,7 +9203,11 @@
     box.querySelectorAll('input[data-ri]').forEach(function(inp){ inp.addEventListener('input', function(){
       var r=list[+inp.dataset.ri], k=inp.dataset.rk, v=inp.dataset.rt==='number'?(inp.value===''?null:Number(inp.value)):inp.value;
       if(boxId==='dsg-mats' && k==='code'){ var old=String(r.code||'').trim(), nu=String(v).trim(); partsSpec_()[partKeys_().parts].forEach(function(pt){ if(old && pt.mat===old) pt.mat=nu; if(old && pt.cover===old) pt.cover=nu; }); }
-      r[k]=v; if(boxId==='dsg-mats') renderPartList_(); markDesignDirty_();
+      r[k]=v;
+      if(boxId==='dsg-mats' && k==='colour'){ var nc=niemannColour_(v); if(nc && nc.T && matThick_(r.material)!==nc.T){ var was=r.material; r.material=niemannMatFor_(was, nc.T);
+        var mi=box.querySelector('input[data-ri="'+inp.dataset.ri+'"][data-rk="material"]'); if(mi) mi.value=r.material;
+        designStatus_(nc.range+' '+nc.name+' comes in '+nc.size+': material changed from "'+(was||'')+'" to "'+r.material+'".'); } }
+      if(boxId==='dsg-mats') renderPartList_(); markDesignDirty_();
     }); });
     box.querySelectorAll('.dsg-row-del').forEach(function(b){ b.addEventListener('click', function(){ list.splice(+b.dataset.ri,1); renderPartsUi_(); markDesignDirty_(); }); });
     box.querySelector('[data-row-add]').addEventListener('click', function(){ list.push(blank(list)); renderPartsUi_(); markDesignDirty_(); });
@@ -9291,11 +9316,22 @@
   function designSheets_(){
     return designLogo__().then(function(logo){ return window.BattenDrawings.sheets(design_.spec, { logo:logo }); });
   }
+  function niemannSizeWarn_(m){                                // parts longer than the chosen Niemann colour's sheet, or the wrong thickness
+    var w=[];
+    ((m&&m.materials)||[]).forEach(function(x){
+      var nc=niemannColour_(x.colour); if(!nc || !nc.L) return;
+      if(x.thickness!=null && nc.T && Number(x.thickness)!==nc.T) w.push(x.code+' ('+x.material+') is '+x.thickness+'mm but '+nc.range+' '+nc.name+' comes in '+nc.T+'mm.');
+      var big={}; ((m.parts)||[]).forEach(function(pt){ if(pt.code!==x.code) return; var a=Number(pt.length)||0, b=Number(pt.width)||0;
+        if(!((a<=nc.L && b<=nc.W) || (a<=nc.W && b<=nc.L))){ var k=pt.name+' '+Math.round(a)+' x '+Math.round(b); big[k]=(big[k]||0)+(Number(pt.qty)||1); } });
+      var ks=Object.keys(big); if(ks.length) w.push(x.code+': bigger than a '+nc.range+' '+nc.name+' sheet ('+nc.L+' x '+nc.W+'): '+ks.map(function(k){ return k+(big[k]>1?' (×'+big[k]+')':''); }).join(', ')+'. These need a joint, or a board that comes bigger.');
+    });
+    return w.length ? '<div class="status-msg" style="color:var(--warn);">'+w.map(function(t){ return '⚠ '+esc(t); }).join('<br>')+'</div>' : '';
+  }
   function drawDesign_(){
     var host=document.getElementById('dsg-sheets'), msg=document.getElementById('dsg-preview-msg'); if(!host || !design_) return;
     if(!window.BattenDrawings){ msg.innerHTML='<div class="status-msg error">The drawing engine (batten-drawings.js) didn\'t load — refresh the page.</div>'; return; }
     designSheets_().then(function(out){
-      msg.innerHTML='';
+      msg.innerHTML=niemannSizeWarn_(out.model);
       host.innerHTML = out.svgs.map(function(svg, i){
         return '<div class="dsg-sheet"><div class="dsg-sheet-label">'+(i===0?'Client approval sheet':i===1?'Workshop sheet':'Workshop sheet '+i+' (cutting list continued)')+'</div>'+svg.replace('width="420mm" height="297mm"','width="100%"')+'</div>';
       }).join('');
@@ -9432,7 +9468,7 @@
     });
     if(DESIGN_STYLE_DEFAULTS_[spec.template]) lines.push('style: changing it replaces the whole set of fields; do not change it unless asked.');
     lines.push('colour of a wood or veneer material: exactly "Natural, no colour" or "<brand> - <colour>" with brand Jax Oleum ('+FINISH_BRANDS_[0].colours.join(', ')+') or Rubio Monocoat ('+FINISH_BRANDS_[1].colours.join(', ')+'); set finish to the brand product ("Jax Oleum single coat wood stain" / "Rubio Monocoat Oil Plus 2C").');
-    lines.push('colour of a Niemann board material (material contains "Niemann"): exactly one of '+niemannColourValues_().map(function(v){ return '"'+v+'"'; }).join(', ')+'; leave finish empty (the board comes finished).');
+    lines.push('colour of a Niemann board material (material contains "Niemann"): exactly one of '+niemannColourValues_().map(function(v){ return '"'+v+'"'; }).join(', ')+'; leave finish empty (the board comes finished); the material\'s mm must match the colour\'s board ('+NIEMANN_RANGES_.map(function(r){ return r.range+': '+(r.size || r.colours.map(function(c){ return c[0]+' '+(c[2]||'?'); }).join('; ')); }).join(' | ')+').');
     lines.push('informationFromClient: free text; notes: list of strings');
     return lines.join('\n');
   }
