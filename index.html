@@ -405,6 +405,28 @@
   .stat .value{ font-size:19px; font-weight:600; }
   .stat.total{ background:var(--accent-soft); }
   .stat.total .value{ color:var(--accent); font-size:22px; }
+  /* Payroll > Dashboard (13 Dec 2026, like Daily Fruit's Financials) */
+  .pd-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; align-items:start; margin-top:10px; }
+  .pd-card{ background:var(--paper-raised); border:1px solid var(--line); padding:12px 14px; cursor:pointer; transition:box-shadow .12s, transform .12s; text-align:left; font:inherit; color:inherit; width:100%; }
+  .pd-card:hover, .pd-card:focus-visible{ box-shadow:0 2px 10px rgba(0,0,0,0.12); transform:translateY(-1px); outline:none; }
+  .pd-card .pd-name{ font-size:13px; font-weight:700; margin-bottom:6px; }
+  .pd-card .pd-row{ font-size:12.5px; color:var(--ink-soft); display:flex; justify-content:space-between; gap:8px; padding:1px 0; }
+  .pd-card .pd-vals{ display:inline-flex; align-items:center; gap:6px; }
+  .pd-card .pd-adj{ margin-top:8px; padding-top:8px; border-top:1px dashed var(--line); }
+  .pd-card .pd-adj-title{ font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft); margin-bottom:4px; }
+  .pd-neg{ color:var(--warn); }
+  .pd-high{ margin:-2px 0 6px; font-size:11px; font-weight:700; color:var(--warn); }
+  .pd-cmp{ font-size:10.5px; font-weight:700; padding:1px 5px; border-radius:3px; white-space:nowrap; }
+  .pd-cmp.hi{ background:var(--warn-soft); color:var(--warn); }
+  .pd-cmp.mid{ background:var(--amber-soft); color:var(--amber); }
+  .pd-cmp.lo{ background:var(--good-soft); color:var(--good); }
+  .pd-cmp.eq{ background:var(--paper); color:var(--ink-soft); }
+  table.pd-table td, table.pd-table th{ text-align:right; white-space:nowrap; }
+  table.pd-table td:first-child, table.pd-table th:first-child{ text-align:left; }
+  table.pd-table .pd-cur{ background:var(--accent-soft); font-weight:700; }
+  .pd-toggle{ background:none; border:none; padding:2px 0; font:inherit; font-weight:600; color:inherit; cursor:pointer; text-align:left; }
+  .pd-toggle:hover, .pd-toggle:focus-visible{ color:var(--accent); outline:none; }
+  tr.pd-emp td{ background:var(--paper); font-size:12px; }
 
   .field-row{ display:flex; gap:18px; flex-wrap:wrap; margin-top:14px; }
   .field{ display:flex; flex-direction:column; gap:5px; min-width:150px; }
@@ -568,6 +590,11 @@
      products that get made frequently... we don't need to do an extraction of a drawing
      every time"), lets a new quote start straight from a saved BOM template instead of
      uploading a drawing. Same shared-modal pattern as sage-send-panel/approve-modal. -->
+<div id="pay-dash-modal" class="modal-overlay" hidden>
+  <div class="modal-panel" style="max-width:1100px;"><div id="pay-dash-modal-body"></div>
+    <div class="field-row" style="margin-top:14px;"><button type="button" class="btn" id="pay-dash-modal-close">Close</button></div>
+  </div>
+</div>
 <div id="att-person-modal" class="modal-overlay" hidden>
   <div class="modal-panel" style="max-width:900px;"><div id="att-person-body"></div>
     <div class="field-row" style="margin-top:14px;"><button type="button" class="btn" id="att-person-close">Close</button></div>
@@ -652,6 +679,7 @@
     <div class="nav-section" data-mode="payroll">
       <button class="mode-btn" data-mode="payroll"><span>Payroll</span><span class="chev">&#9662;</span></button>
       <div class="nav-section-body" data-mode-group="payroll" hidden>
+        <button class="navbtn" data-tab="dashboard">Dashboard</button>
         <button class="navbtn" data-tab="status">Pay status</button>
         <button class="navbtn" data-tab="adjustments">Pay Adjustments</button>
         <button class="navbtn" data-tab="run">Run Payroll</button>
@@ -1254,7 +1282,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-12.10';
+  var BATTEN_VERSION = '2026-12-13.1';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1512,7 +1540,7 @@
     // Owner-only menu items (Payroll > Bonus); the server refuses everyone else as well
     var isOwner = !!currentUser && currentUser.role==='owner';
     Array.prototype.forEach.call(document.querySelectorAll('.navbtn[data-owner-only]'), function(b){ b.hidden = !isOwner; });
-    if(!isOwner && payrollTab==='bonus'){ payrollTab='status'; lastPayrollTab_='status'; }
+    if(!isOwner && payrollTab==='bonus'){ payrollTab='dashboard'; lastPayrollTab_='dashboard'; }
     var costingViews = allowedCostingViews_(currentUser);
     Array.prototype.forEach.call(document.querySelectorAll('.nav-section-body[data-mode-group="costing"] .navbtn'), function(b){
       b.hidden = costingViews.indexOf(b.dataset.view) === -1;
@@ -5874,7 +5902,7 @@
   // (JSONP), never apiWrite — see the note at the top of Code.gs for why.
   var payrollMonth = null;              // 'yyyy-MM', set to the current month on first visit
   var payrollTab = 'status';            // status | adjustments | run | reports, or roster (its own heading)
-  var lastPayrollTab_ = 'status';       // Payroll opens on Pay status, then on the last Payroll page used
+  var lastPayrollTab_ = 'dashboard';    // Payroll opens on the Dashboard (like Daily Fruit's Financials), then on the last Payroll page used
   var payrollData = null;               // {month, employees[], departments[], headcount, totalMonthlyCost, processedCount}
   var payrollAdjustmentsData = null;    // {month, items[], advanceBalances[], deductionAccounts[]}
   var payrollRunData = null;            // {month, hasRun, payslips[], emp201}
@@ -5926,6 +5954,7 @@
       ? 'Employee details: add, edit or discharge. Who is finalized for the month is under Payroll > Pay status.'
       : 'Salaries, PAYE/UIF/SDL and payslips for Natalie Branscombe (Pty) Ltd\'s staff';
     if(payrollTab==='status') loadPayStatus_();
+    else if(payrollTab==='dashboard') loadPayDash_();
     else if(payrollTab==='roster') loadPayrollRoster();
     else if(payrollTab==='adjustments') loadPayrollAdjustments();
     else if(payrollTab==='run') loadPayrollRun();
@@ -6616,6 +6645,146 @@
       payrollTab='run'; lastPayrollTab_='run'; expandedPayslipEmployeeId=b.closest('tr').dataset.id; showView('payroll');
     }); });
   }
+  // -------- Payroll > Dashboard (Shane, 13 Dec 2026: "a dashboard for payroll same as Daily Fruit Financials") --------
+  // Headcount, monthly cost and finalized tiles, then a tile per department: headcount, Basic total and this month's
+  // Pay Adjustments, each against the department's average over the earlier months payroll was run for (up to 6;
+  // Code.gs buildPayrollData_ deptHistory / deptEmployees). Click a department: every month side by side, and each
+  // row opens to the people behind it. Red = at least 25% and R250 above the average.
+  var PD_MEASURES_ = [
+    ['total','Basic salaries',1], ['overtime','Overtime',1], ['commission','Commission',1], ['bonus','Bonus',1], ['other','Other',1],
+    ['absent','Absent',-1], ['lateIn','Late in',-1], ['deductions','Deductions',-1], ['advanceRepayment','Advance repaid',-1]
+  ];
+  var PD_HIGH_PCT_ = 25, PD_HIGH_MIN_RAND_ = 250;
+  function pdMonthLabel_(m){ var p=String(m||'').split('-'); return p.length===2 ? C2P_MON_[+p[1]-1]+' '+p[0] : String(m||''); }
+  function loadPayDash_(){
+    apiRead('getPayroll', { month: payrollMonth }).then(function(res){
+      payrollData = (res && res.payroll) || null;
+      if(payrollTab==='dashboard') renderPayDash_();
+    }).catch(function(e){ document.getElementById('payroll-body').innerHTML = '<div class="status-msg error">'+esc(backendErrorMsg(e))+'</div>'; });
+  }
+  function pdAverages_(dept){
+    var h=payrollData && payrollData.deptHistory; if(!h || !h.months || !h.months.length) return null;
+    var d=h.byDept && h.byDept[dept]; if(!d) return null;
+    var ms=h.months.filter(function(m){ return d[m]; }); if(!ms.length) return null;
+    var avg={ months:ms, n:ms.length };
+    PD_MEASURES_.concat([['count','Headcount',1]]).forEach(function(x){ avg[x[0]] = ms.reduce(function(t,m){ return t+(d[m][x[0]]||0); },0)/ms.length; });
+    return avg;
+  }
+  function pdPct_(cur, avg){ return avg>0 ? Math.round((cur-avg)/avg*100) : null; }
+  function pdBadge_(cur, avgObj, key){
+    if(!avgObj) return '';
+    var avg=avgObj[key]||0, pct=pdPct_(cur,avg);
+    var cls = pct===null ? (cur>0?'mid':'eq') : (pct>=PD_HIGH_PCT_ && cur-avg>=PD_HIGH_MIN_RAND_) ? 'hi' : pct>=10 ? 'mid' : pct<=-10 ? 'lo' : 'eq';
+    var txt = pct===null ? 'new' : (pct>0?'▲ ':pct<0?'▼ ':'')+Math.abs(pct)+'%';
+    return '<span class="pd-cmp '+cls+'" title="Average over the last '+avgObj.n+' month'+(avgObj.n===1?'':'s')+' with a payroll run: '+esc(money(avg))+'">'+txt+'</span>';
+  }
+  function pdCur_(d, k){ return k==='total' ? d.total : k==='count' ? d.count : ((d.adjustments||{})[k]||0); }
+  function renderPayDash_(){
+    var body=document.getElementById('payroll-body'), stats=document.getElementById('payroll-stats');
+    if(!payrollData){ body.innerHTML=''; stats.innerHTML=''; return; }
+    var P=payrollData, ml=pdMonthLabel_(payrollMonth);
+    var adjTot={}; (P.departments||[]).forEach(function(d){ Object.keys(d.adjustments||{}).forEach(function(k){ adjTot[k]=(adjTot[k]||0)+d.adjustments[k]; }); });
+    var plus=['overtime','commission','bonus','other'].reduce(function(t,k){ return t+(adjTot[k]||0); },0);
+    var minus=['absent','lateIn','deductions','advanceRepayment'].reduce(function(t,k){ return t+(adjTot[k]||0); },0);
+    stats.innerHTML =
+      '<div class="stat" data-pd="people" style="cursor:pointer;" title="See everyone on payroll this month"><span class="label">Headcount (active)</span><span class="value num">'+P.headcount+'</span><div style="font-size:11px;color:var(--ink-soft);">Employees</div></div>'+
+      '<div class="stat total" data-pd="cost" style="cursor:pointer;" title="See each person\'s Basic salary"><span class="label">Total monthly cost</span><span class="value num">'+money(P.totalMonthlyCost)+'</span><div style="font-size:11px;color:var(--ink-soft);">Basic salaries, '+esc(ml)+'</div></div>'+
+      '<div class="stat" data-pd="adj" style="cursor:pointer;" title="See every adjustment this month"><span class="label">Adjustments</span><span class="value num">'+(plus?'+'+money(plus):'R 0.00')+'</span><div style="font-size:11px;color:var(--ink-soft);">'+(minus?'−'+esc(money(minus))+' off pay':'nothing off pay')+'</div></div>'+
+      '<div class="stat" data-pd="final" style="cursor:pointer;" title="Open Pay status"><span class="label">Payslips finalized</span><span class="value num">'+P.processedCount+' / '+P.headcount+'</span><div style="font-size:11px;color:var(--ink-soft);">'+esc(ml)+'</div></div>';
+    var depts=(P.departments||[]).slice().sort(function(a,b){ return b.total-a.total; });
+    var hist=P.deptHistory||{months:[]};
+    var html='<div class="panel"><div style="font-size:16px;font-weight:600;">Departments</div>'+
+      '<div class="sub" style="margin:4px 0 4px;">'+(hist.months && hist.months.length
+        ? 'Each figure against the department\'s average over the '+hist.months.length+' earlier month'+(hist.months.length===1?'':'s')+' payroll was run for ('+esc(pdMonthLabel_(hist.months[0]))+(hist.months.length>1?' – '+esc(pdMonthLabel_(hist.months[hist.months.length-1])):'')+'). Red = at least '+PD_HIGH_PCT_+'% and '+esc(money(PD_HIGH_MIN_RAND_))+' above average. Click a department for every month and the people behind each figure.'
+        : 'No earlier payroll runs to compare with yet. Click a department for the people behind each figure.')+'</div>'+
+      (depts.length ? '<div class="pd-grid">'+depts.map(function(d){
+        var avg=pdAverages_(d.department), highs=[];
+        if(avg) PD_MEASURES_.forEach(function(x){ var c=pdCur_(d,x[0]), a=avg[x[0]]||0, pct=pdPct_(c,a); if(c>0 && a>0 && pct>=PD_HIGH_PCT_ && c-a>=PD_HIGH_MIN_RAND_) highs.push(x[1]+' +'+pct+'%'); });
+        var adj=PD_MEASURES_.filter(function(x){ return x[0]!=='total' && (d.adjustments||{})[x[0]]; }).map(function(x){
+          var v=d.adjustments[x[0]];
+          return '<div class="pd-row"><span>'+esc(x[1])+'</span><span class="pd-vals">'+pdBadge_(v,avg,x[0])+'<span'+(x[2]<0?' class="pd-neg"':'')+'>'+(x[2]<0?'−':'')+esc(money(v))+'</span></span></div>';
+        }).join('');
+        return '<button type="button" class="pd-card" data-dept="'+esc(d.department)+'" title="Click for '+esc(ml)+' compared with earlier months">'+
+          '<div class="pd-name">'+esc(d.department||'—')+'</div>'+
+          (highs.length ? '<div class="pd-high">▲ High: '+esc(highs.join(' · '))+'</div>' : '')+
+          '<div class="pd-row"><span>Headcount</span><span>'+d.count+'</span></div>'+
+          '<div class="pd-row"><span>Basic salaries</span><span class="pd-vals">'+pdBadge_(d.total,avg,'total')+'<span>'+esc(money(d.total))+'</span></span></div>'+
+          '<div class="pd-adj"><div class="pd-adj-title">'+(adj?'This month':'No adjustments')+'</div>'+adj+'</div></button>';
+      }).join('')+'</div>' : '<div class="empty" style="margin-top:10px;">Nobody on payroll this month.</div>')+
+    '</div>';
+    body.innerHTML=html;
+    body.querySelectorAll('.pd-card').forEach(function(c){ c.addEventListener('click', function(){ pdOpenDept_(c.dataset.dept); }); });
+    stats.querySelectorAll('.stat[data-pd]').forEach(function(t){ t.addEventListener('click', function(){ pdOpenTile_(t.dataset.pd); }); });
+  }
+  function pdShowModal_(html){
+    var el=document.getElementById('pay-dash-modal-body'); el.innerHTML=html;
+    document.getElementById('pay-dash-modal').hidden=false;
+    return el;
+  }
+  // The top tiles: the people behind the number (Payslips finalized opens Pay status).
+  function pdOpenTile_(which){
+    if(which==='final'){ payrollTab='status'; lastPayrollTab_='status'; showView('payroll'); return; }
+    var P=payrollData, ml=pdMonthLabel_(payrollMonth), emp=P.deptEmployees||{};
+    var people=P.employees.filter(function(e){ return e.active; }).sort(function(a,b){ return String(a.department||'').localeCompare(String(b.department||'')) || String(a.name).localeCompare(String(b.name)); });
+    if(which==='adj'){
+      var rows=[];
+      people.forEach(function(e){ var c=(emp[e.id]||{}).cur||{}; PD_MEASURES_.forEach(function(x){ if(x[0]!=='total' && c[x[0]]) rows.push([e, x, c[x[0]]]); }); });
+      pdShowModal_('<div style="font-size:16px;font-weight:600;">Adjustments, '+esc(ml)+'</div><div class="sub" style="margin:4px 0 10px;">Every Pay Adjustment this month (advances given are not part of a month). Absent, Late in, Deductions and Advance repaid come off pay.</div>'+
+        (rows.length ? '<div class="table-wrap"><table class="pd-table"><thead><tr><th>Name</th><th>Department</th><th>Type</th><th>Amount</th></tr></thead><tbody>'+
+          rows.map(function(r){ return '<tr><td>'+esc(r[0].name)+'</td><td style="text-align:left;">'+esc(r[0].department||'—')+'</td><td style="text-align:left;">'+esc(r[1][1])+'</td><td'+(r[1][2]<0?' class="pd-neg"':'')+'>'+(r[1][2]<0?'−':'')+esc(money(r[2]))+'</td></tr>'; }).join('')+
+          '</tbody></table></div>' : '<div class="empty">No adjustments this month.</div>'));
+      return;
+    }
+    pdShowModal_('<div style="font-size:16px;font-weight:600;">'+(which==='cost'?'Basic salaries, ':'On payroll, ')+esc(ml)+'</div><div class="sub" style="margin:4px 0 10px;">'+people.length+' people. The month\'s Basic salary (a one-month change or a part month shows here).</div>'+
+      '<div class="table-wrap"><table class="pd-table"><thead><tr><th>Name</th><th>Department</th><th>Basic salary</th></tr></thead><tbody>'+
+      people.map(function(e){ return '<tr><td>'+esc(e.name)+'</td><td style="text-align:left;">'+esc(e.department||'—')+'</td><td>'+esc(money(e.amount))+(e.amountOverridden||e.amountProrated?' <span class="chip">this month</span>':'')+'</td></tr>'; }).join('')+
+      '<tr><td style="font-weight:700;">Total</td><td></td><td style="font-weight:700;">'+esc(money(P.totalMonthlyCost))+'</td></tr></tbody></table></div>');
+  }
+  // A department: each earlier run month, this month, the average and the comparison; each row opens to its people.
+  function pdOpenDept_(dept){
+    var P=payrollData, d=(P.departments||[]).filter(function(x){ return x.department===dept; })[0]; if(!d) return;
+    var h=P.deptHistory||{months:[],byDept:{}}, hist=(h.byDept&&h.byDept[dept])||{}, months=h.months||[], avgObj=pdAverages_(dept);
+    var measures=[['count','Headcount',1]].concat(PD_MEASURES_).filter(function(x){
+      return x[0]==='count' || x[0]==='total' || pdCur_(d,x[0]) || months.some(function(m){ return hist[m] && hist[m][x[0]]; });
+    });
+    var fmt=function(k,v){ return k==='count' ? String(Math.round(v*10)/10) : money(v); };
+    var emps=[]; Object.keys(P.deptEmployees||{}).forEach(function(id){ if(P.deptEmployees[id].department===dept) emps.push(P.deptEmployees[id]); });
+    var nAvg=avgObj?avgObj.n:0, avgMonths=avgObj?avgObj.months:[], expanded={};
+    var ev=function(e,k,m){ var c= m==='cur' ? e.cur : e.hist[m]; return (c&&c[k])||0; };
+    var eavg=function(e,k){ return nAvg ? avgMonths.reduce(function(t,m){ return t+ev(e,k,m); },0)/nAvg : 0; };
+    var cols=months.length+4;
+    function detail_(x){
+      var k=x[0];
+      var list=emps.map(function(e){ var hv=months.map(function(m){ return ev(e,k,m); }); return { e:e, hv:hv, avg:eavg(e,k), cur:ev(e,k,'cur') }; })
+        .filter(function(r){ return r.cur || r.avg || r.hv.some(function(v){ return v; }); });
+      list.sort(function(a,b){ return (b.cur-a.cur) || (b.avg-a.avg) || String(a.e.name).localeCompare(String(b.e.name)); });
+      if(!list.length) return '<tr class="pd-emp"><td colspan="'+cols+'" style="color:var(--ink-soft);">Nobody.</td></tr>';
+      return list.map(function(r){
+        return '<tr class="pd-emp"><td style="padding-left:26px;">'+esc(r.e.name)+(r.e.active?'':' <span style="color:var(--ink-soft);">(left)</span>')+'</td>'+
+          r.hv.map(function(v){ return '<td>'+(v?esc(fmt(k,v)):'–')+'</td>'; }).join('')+
+          '<td class="pd-cur'+(x[2]<0&&r.cur?' pd-neg':'')+'">'+(r.cur?esc(fmt(k,r.cur)):'–')+'</td><td>'+(r.avg?esc(fmt(k,r.avg)):'–')+'</td>'+
+          '<td>'+(k==='count' ? '' : (r.cur||r.avg ? pdBadge_(r.cur, (function(){ var o={n:nAvg}; o[k]=r.avg; return o; })(), k) : ''))+'</td></tr>';
+      }).join('');
+    }
+    function paint_(){
+      var th='<th>&nbsp;</th>'+months.map(function(m){ return '<th>'+esc(pdMonthLabel_(m))+'</th>'; }).join('')+'<th class="pd-cur">'+esc(pdMonthLabel_(payrollMonth))+'</th><th>Average</th><th>vs average</th>';
+      var rows=measures.map(function(x){
+        var k=x[0], c=pdCur_(d,k), open=!!expanded[k];
+        var cells=months.map(function(m){ return '<td>'+(hist[m] && hist[m][k] ? esc(fmt(k,hist[m][k])) : '–')+'</td>'; }).join('');
+        return '<tr><td><button type="button" class="pd-toggle" data-k="'+k+'" aria-expanded="'+open+'" title="Click to '+(open?'hide':'see')+' the people behind this row">'+(open?'▾':'▸')+' '+esc(x[1])+'</button></td>'+cells+
+          '<td class="pd-cur'+(x[2]<0&&c?' pd-neg':'')+'">'+(c?esc(fmt(k,c)):'–')+'</td><td>'+(avgObj&&avgObj[k]?esc(fmt(k,avgObj[k])):'–')+'</td><td>'+(k==='count'?'':pdBadge_(c,avgObj,k))+'</td></tr>'+(open?detail_(x):'');
+      }).join('');
+      var el=pdShowModal_('<div style="font-size:16px;font-weight:600;">'+esc(dept||'—')+' — '+esc(pdMonthLabel_(payrollMonth))+' vs monthly average</div>'+
+        '<div class="sub" style="margin:4px 0 10px;">'+(avgObj ? 'Average of the '+avgObj.n+' earlier month'+(avgObj.n===1?'':'s')+' payroll was run for ('+esc(pdMonthLabel_(avgObj.months[0]))+(avgObj.n>1?' – '+esc(pdMonthLabel_(avgObj.months[avgObj.n-1])):'')+'). Red = at least '+PD_HIGH_PCT_+'% and '+esc(money(PD_HIGH_MIN_RAND_))+' above average.' : 'No earlier payroll runs to compare with yet.')+'</div>'+
+        '<div class="table-wrap"><table class="pd-table"><thead><tr>'+th+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+        '<div class="sub" style="margin-top:10px;font-size:12px;">Click a row heading to see who makes up each figure. Earlier months come from the payroll runs. People count under their current department, so a transfer moves their history with them. Absent, Late in, Deductions and Advance repaid come off pay.</div>');
+      el.querySelectorAll('.pd-toggle').forEach(function(b){ b.addEventListener('click', function(){ var k=b.dataset.k; expanded[k]=!expanded[k]; paint_(); }); });
+    }
+    paint_();
+  }
+  document.getElementById('pay-dash-modal-close').addEventListener('click', function(){ document.getElementById('pay-dash-modal').hidden=true; });
+  document.getElementById('pay-dash-modal').addEventListener('click', function(e){ if(e.target===this) this.hidden=true; });
+
   // Pay Adjustments with that person opened (their panel), scrolled to.
   function payStatusOpen_(id){
     payrollTab='adjustments'; lastPayrollTab_='adjustments';
