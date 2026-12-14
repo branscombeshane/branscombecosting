@@ -64,8 +64,29 @@
     return ys;
   }
   function hingesFor(h) { return h > 1600 ? 4 : h > 900 ? 3 : 2; }
+  // the shelf board with a ref of its own: blank, or a ref another board of a different material already uses -> the next free M
+  function shelfBoardRef_(s) {
+    var sb = s.shelfBoard, o = {}, used = {}, k;
+    for (k in sb) o[k] = sb[k];
+    [[s.board, 'M1'], [s.doorBoard], [s.slats], [s.slats && s.slats.doorBoard], [s.back, 'M2'], [s.base], [s.topWrap], [s.legs, 'M3']].forEach(function (q) {
+      var x = q[0], c = x && (x.code || q[1]);
+      if (!x) return;
+      if (c) used[c] = used[c] || String(x.material || '');
+      if (x.edgingCode) used[x.edgingCode] = used[x.edgingCode] || String(x.edging || 'edging');
+    });
+    if (sb.edgingCode) used[sb.edgingCode] = used[sb.edgingCode] || String(sb.edging || 'edging');
+    if (!o.code || (used[o.code] !== undefined && used[o.code] !== String(o.material))) {
+      for (var i = 1; used['M' + i] !== undefined; i++);
+      o.code = 'M' + i;
+    }
+    return o;
+  }
   function buildCarcass(s) {
     var T = s.board.thickness, db = (s.doorBoard && s.doorBoard.material) ? s.doorBoard : s.board, Td = db.thickness, B = s.back.thickness, R = s.back.rebate || 8, W = s.width, D = s.depth, H = s.carcassHeight;
+    // Shelves can be their own board (Shane, 14 Dec 2026: "allow for a different material for the shelves"): s.shelfBoard
+    // {code, material, thickness, colour, finish, edging, edgingCode}; blank material = the carcass board. Only the loose /
+    // compartment shelves ('Shelf'); the fixed shelves that hold the carcass together stay carcass board.
+    var sbd = (s.shelfBoard && s.shelfBoard.material) ? shelfBoardRef_(s) : s.board, Ts = Number(sbd.thickness) || T;
     // Compartments (Shane, 12 Dec 2026, Lambro): `columns` = compartments, `doorsPer` = doors in each (1 or 2; blank = 1),
     // `compWidths` = each compartment's width, measured to the middle of the gap / divider (the ends to the outside),
     // e.g. 1100,1100,1200; blank = equal. A divider stands only between compartments, never between a pair of doors.
@@ -205,7 +226,7 @@
       shelfRows[k].qty += count;
     });
     var fixedShelves = s.shelvesFixed === true || s.shelvesFixed === 'yes', shelfAt = typeof s.shelfAt === 'string' ? s.shelfAt.split(/[,\s]+/).filter(Boolean).map(Number) : (s.shelfAt || []);
-    Object.keys(shelfRows).forEach(function (k) { part('Shelf', shelfRows[k].qty, shelfRows[k].l, shelfRows[k].w, T, s.board, 'front', shelfRows[k].l, (fixedShelves ? 'fixed' : pinHoleCount(s) === 1 ? 'on pins, removable (set height)' : pinHoleCount(s) ? 'on pins, ' + pinHoleCount(s) + ' holes per pin' : 'on pins') + (shelfAt.length ? ', ' + shelfAt.join(' / ') + ' clear from the bottom' : '')); });
+    Object.keys(shelfRows).forEach(function (k) { part('Shelf', shelfRows[k].qty, shelfRows[k].l, shelfRows[k].w, Ts, sbd, 'front', shelfRows[k].l, (fixedShelves ? 'fixed' : pinHoleCount(s) === 1 ? 'on pins, removable (set height)' : pinHoleCount(s) ? 'on pins, ' + pinHoleCount(s) + ' holes per pin' : 'on pins') + (shelfAt.length ? ', ' + shelfAt.join(' / ') + ' clear from the bottom' : '')); });
     var doorRows = {}, slatRows = {};
     doors.forEach(function (w, i) {
       var slatted = slatDoors.indexOf(i + 1) !== -1;
@@ -286,10 +307,10 @@
     }
     var list = Object.keys(totals).sort().map(function (k) { return totals[k]; }).concat(Object.keys(edging).sort().map(function (k) { return edging[k]; }));
     var den = pickScale(function (k) { return (W + D) * k <= 255 && (H + baseH) * k <= 80 && D * k <= 62; });
-    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([s.board, db, s.slats && slatDoors.length ? sl.doorBoard : null, slatDoors.length ? sl : null, s.back, plinth || noBase ? null : s.base, wrapTop]),
+    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([s.board, db, (s.shelves || []).some(Number) || (ins && ins.shelves) || (tier && tier.shelves) ? sbd : null, s.slats && slatDoors.length ? sl.doorBoard : null, slatDoors.length ? sl : null, s.back, plinth || noBase ? null : s.base, wrapTop]),
       nc: nc, doorsPer: doorsPer, doorComp: doorComp, ins: ins, tier: tier, hingesLow: perLow, wrapTop: wrapTop, noBase: noBase, baseH: baseH,
       topOver: topOver, dGap: dGap, doorH: doorH, hingesPerDoor: perDoor, plinth: plinth, handleDoors: handleDoors, holeD: holeD, holeV: holeV, holeH: holeH,
-      T: T, Td: Td, B: B, R: R, W: W, D: D, H: H, n: n, Dc: Dc, Din: Din, sideH: sideH, divH: divH, bays: bays, doors: doors, cuts: cuts, hinge: hinge, slatDoors: slatDoors, slatInfo: slatInfo,
+      T: T, Td: Td, Ts: Ts, B: B, R: R, W: W, D: D, H: H, n: n, Dc: Dc, Din: Din, sideH: sideH, divH: divH, bays: bays, doors: doors, cuts: cuts, hinge: hinge, slatDoors: slatDoors, slatInfo: slatInfo,
       crossN: plinth ? (base.crossMembers == null ? nc - 1 : Number(base.crossMembers) || 0) : 0,
       frameL: frameL, frameW: frameW, legH: legH, parts: parts, steel: steel, hardware: hw, totals: list, shelfAt: shelfAt, overall: { width: W, depth: D, height: H + baseH } };
   }
@@ -387,13 +408,13 @@
       out += rect(ox + T, top + H - T, W - 2 * T, T, 0.3, '#d9c4a0');               // bottom, between the sides
       if (m.ins) out += insideFront(s, m, ox, top, inside);
       out += tierFront(s, m, ox, top, inside);
-      var secH = m.tier ? (m.H - m.T - m.tier.shelfTop) * k : H - 2 * T;           // the part the shelves are spread over
+      var secH = m.tier ? (m.H - m.T - m.tier.shelfTop) * k : H - 2 * T, TS = (m.Ts || m.T) * k;   // the part the shelves are spread over; shelf thickness
       var cx = ox + T;
       m.bays.forEach(function (bay, i) {
         var shelves = m.ins ? 0 : (s.shelves || [])[i] || 0;        // bays come from the model (dividers centred on the door gaps)
         for (var j = 1; j <= shelves; j++) {
-          var at = m.shelfAt[j - 1], sy = at && !m.tier ? top + H - T - (at + T) * k : top + T + secH * j / (shelves + 1) - T / 2;   // shelf: given clear height from the bottom, else evenly
-          out += rect(cx + 0.1, sy, bay * k - 0.2, T, 0.25, 'none', DASH);
+          var at = m.shelfAt[j - 1], sy = at && !m.tier ? top + H - T - (at + m.Ts) * k : top + T + secH * j / (shelves + 1) - TS / 2;   // shelf: given clear height from the bottom, else evenly
+          out += rect(cx + 0.1, sy, bay * k - 0.2, TS, 0.25, 'none', DASH);
           out += text(cx + bay * k / 2, sy - 1, inside ? ((s.shelvesFixed === true || s.shelvesFixed === 'yes') ? 'fixed shelf' : 'adjustable shelf') : 'shelf', 1.8, { anchor: 'middle' });
         }
         if (m.holeD) { var ha = holeAt(m.holeV, m.holeH, m.H - 2 * m.T, bay, m.holeD), hy = top + T + ha.y * k; out += circle(cx + ha.x * k, hy, m.holeD * k / 2, '#fff', 0.25) + (i === 0 ? text(cx + ha.x * k + m.holeD * k / 2 + 1, hy + 0.7, 'Ø' + m.holeD + ' in the back', 1.6, { fill: '#555' }) : ''); }
@@ -472,8 +493,8 @@
         out += text(x0 + bw / 2, by0 + I.boxH * k / 2 + 0.7, 'drawer', 1.7, { anchor: 'middle', fill: '#444' });
       }
       for (var j = 1; j <= I.shelves; j++) {
-        var sy = top + (I.lowTop + I.lowH * j / (I.shelves + 1)) * k - T / 2;
-        out += rect(x0 + 0.1, sy, bw - 0.2, T, 0.25, 'none', DASH);
+        var TS = (m.Ts || m.T) * k, sy = top + (I.lowTop + I.lowH * j / (I.shelves + 1)) * k - TS / 2;
+        out += rect(x0 + 0.1, sy, bw - 0.2, TS, 0.25, 'none', DASH);
         out += text(x0 + bw / 2, sy - 1, client ? 'shelf' : (s.shelvesFixed === true || s.shelvesFixed === 'yes' ? 'fixed shelf' : 'adjustable shelf'), 1.7, { anchor: 'middle' });
       }
     });
@@ -498,8 +519,8 @@
     var k = m.k, T = m.T * k, W = m.W * k, t = m.tier, out = rect(ox + T, top + (m.H - t.shelfTop) * k, W - 2 * T, T, 0.3, '#d9c4a0');
     if (!client) out += text(ox + W / 2, top + (m.H - t.shelfBot) * k + 2.2, 'fixed shelf (behind the door gap)', 1.5, { anchor: 'middle', fill: '#444' });
     for (var j = 1; j <= t.shelves; j++) {
-      var sy = top + (m.H - t.shelfBot + t.lowClear * j / (t.shelves + 1)) * k - T / 2;
-      out += rect(ox + T + 0.1, sy, W - 2 * T - 0.2, T, 0.25, 'none', DASH) + text(ox + W / 2, sy - 1, client ? 'shelf' : (s.shelvesFixed === true || s.shelvesFixed === 'yes' ? 'fixed shelf' : 'adjustable shelf'), 1.7, { anchor: 'middle' });
+      var TS = (m.Ts || m.T) * k, sy = top + (m.H - t.shelfBot + t.lowClear * j / (t.shelves + 1)) * k - TS / 2;
+      out += rect(ox + T + 0.1, sy, W - 2 * T - 0.2, TS, 0.25, 'none', DASH) + text(ox + W / 2, sy - 1, client ? 'shelf' : (s.shelvesFixed === true || s.shelvesFixed === 'yes' ? 'fixed shelf' : 'adjustable shelf'), 1.7, { anchor: 'middle' });
     }
     return out;
   }
@@ -516,12 +537,12 @@
   var PIN_BELOW = 3;   // hole centre below the shelf underside (Ø5 pin, the shelf sits on it)
   function shelfUndersides(m, n, ih) {   // from the top of the bottom panel, lowest first; as drawn in the front view
     var out = [];
-    for (var j = 1; j <= n; j++) { var at = (m.shelfAt || [])[j - 1]; out.push(at ? at : ih * (n + 1 - j) / (n + 1) - m.T / 2); }
+    for (var j = 1; j <= n; j++) { var at = (m.shelfAt || [])[j - 1]; out.push(at ? at : ih * (n + 1 - j) / (n + 1) - (m.Ts || m.T) / 2); }
     return out.sort(function (a, b) { return a - b; });
   }
   function sideView(s, m, ox, oy, section, opt) {
     opt = opt || {};                                  // opt.noTopDims: another unit stands on this one
-    var k = m.k, D = m.D * k, H = m.H * k, b = m.baseH * k, T = m.T * k, B = m.B * k, R = m.R * k, Dc = m.Dc * k, out = '';
+    var k = m.k, D = m.D * k, H = m.H * k, b = m.baseH * k, T = m.T * k, TS = (m.Ts || m.T) * k, B = m.B * k, R = m.R * k, Dc = m.Dc * k, out = '';
     var top = oy - b - H;
     out += rect(ox, top, Dc, H, 0.35, section ? '#f7f1e6' : '#efe4d2');          // side panel / carcass
     if (m.wrapTop) out += rect(ox - 0.6, top - 0.6, Dc + 0.6, T + 1.2, 0.15, '#b98d5f');   // the leather wrapped over the top
@@ -533,16 +554,16 @@
         I.panels.forEach(function (pn) { out += rect(ox + B, top + pn.y * k, m.Din * k, T, 0.3, '#d9c4a0'); });
         if (I.hang) { out += circle(ox + Dc / 2, top + (m.T + I.railFromTop) * k, Math.max(0.6, 12 * k), '#888', 0.2) + text(ox + Dc / 2, top + (m.T + I.railFromTop) * k - 1.4, 'rail', 1.5, { anchor: 'middle', fill: '#444' }); }
         if (I.drw) { var by0 = top + (I.drawerTop + (I.drw - I.boxH) / 2) * k, bx0 = ox + Dc - (I.runner + 2) * k; out += rect(bx0, by0, I.runner * k, I.boxH * k, 0.2, 'none', DASH) + line(bx0, by0 + I.boxH * k + 0.6, bx0 + I.runner * k, by0 + I.boxH * k + 0.6, 0.4) + text(bx0 + I.runner * k / 2, by0 + I.boxH * k / 2 + 0.6, 'drawer', 1.5, { anchor: 'middle', fill: '#444' }); }
-        for (var j = 1; j <= I.shelves; j++) { var sy = top + (I.lowTop + I.lowH * j / (I.shelves + 1)) * k - T / 2; out += rect(ox + B + 0.1, sy, (m.Din - 1) * k, T, 0.25, 'none', DASH); }
+        for (var j = 1; j <= I.shelves; j++) { var sy = top + (I.lowTop + I.lowH * j / (I.shelves + 1)) * k - TS / 2; out += rect(ox + B + 0.1, sy, (m.Din - 1) * k, TS, 0.25, 'none', DASH); }
       } else {
       var shy = m.tier ? top + (m.T + (m.H - m.T - m.tier.shelfTop) / 2) * k : top + H / 2;
-      out += rect(ox + B + 0.1, shy - T / 2, (m.Din - 1) * k, T, 0.25, 'none', DASH);
-      out += text(ox + B + 2, shy - T / 2 - 1, 'shelf', 1.8);
+      out += rect(ox + B + 0.1, shy - TS / 2, (m.Din - 1) * k, TS, 0.25, 'none', DASH);
+      out += text(ox + B + 2, shy - TS / 2 - 1, 'shelf', 1.8);
       }
       if (m.tier) {
         var tt = m.tier;
         out += rect(ox + B, top + (m.H - tt.shelfTop) * k, m.Din * k, T, 0.3, '#d9c4a0');
-        for (var tj = 1; tj <= tt.shelves; tj++) { var tsy = top + (m.H - tt.shelfBot + tt.lowClear * tj / (tt.shelves + 1)) * k - T / 2; out += rect(ox + B + 0.1, tsy, (m.Din - 1) * k, T, 0.25, 'none', DASH); }
+        for (var tj = 1; tj <= tt.shelves; tj++) { var tsy = top + (m.H - tt.shelfBot + tt.lowClear * tj / (tt.shelves + 1)) * k - TS / 2; out += rect(ox + B + 0.1, tsy, (m.Din - 1) * k, TS, 0.25, 'none', DASH); }
       }
       out += text(ox + B + 1.2, top + T + 3 + (m.ins && m.ins.hang ? (m.ins.railFromTop + 40) * k : 0), 'back in rebate', 1.6, { fill: '#555' });
       // shelf pin holes on the inside face of the sides / dividers (Shane, 28 Nov), when the shelves are adjustable
@@ -3217,16 +3238,19 @@
     var ih = H - bh - 2 * T, iw = W - 2 * T, colW = (iw - (cols - 1) * T) / cols, sd = D - bt;
     if (ih < 100) throw new Error('The unit is too low for its base and boards');
     if (colW < 100) throw new Error('The sections are only ' + Math.round(colW) + ' wide: fewer sections or a wider unit');
-    var clear = (ih - n * T) / (n + 1);
+    // shelves in their own board (14 Dec 2026): s.shelfBoard with a material; blank = the carcass board
+    var sbo = s.shelfBoard && s.shelfBoard.material ? shelfBoardRef_(s) : null, Ts = sbo ? famNum(sbo.thickness, T) : T;
+    var clear = (ih - n * Ts) / (n + 1);
     if (clear < 80) throw new Error('With ' + n + ' shelves the openings are only ' + Math.round(clear) + ' high');
-    var fixed = s.shelvesFixed === 'yes', bc = mats[0].code;
+    var fixed = s.shelvesFixed === 'yes', bc = mats[0].code, sc = bc;
+    if (sbo && n) { var sm = famMat(sbo, 'M4'); if (sm.code === bc && sm.material === mats[0].material) sbo = null; else { mats.push(sm); sc = sm.code; } }
     function P(name, w, h, d, x, y, z, code, extra) { var p = { name: name, shape: 'box', mat: code, w: w, h: h, d: d, x: x, y: y, z: z }; for (var k in extra || {}) p[k] = extra[k]; parts.push(p); }
     P('Side', T, H - bh, D, 0, bh, 0, bc); P('Side', T, H - bh, D, W - T, bh, 0, bc);
     P('Top', iw, T, D, T, H - T, 0, bc); P('Bottom', iw, T, D, T, bh, 0, bc);
-    if (bt > 0) { mats.push(famMat(bk, 'M2')); P('Back', iw, ih, bt, T, bh + T, 0, mats[1].code, { note: 'between the sides, top and bottom' }); }
+    if (bt > 0) { var bkm = famMat(bk, 'M2'); mats.push(bkm); P('Back', iw, ih, bt, T, bh + T, 0, bkm.code, { note: 'between the sides, top and bottom' }); }
     for (var c = 1; c < cols; c++) P('Divider', T, ih, sd, T + c * colW + (c - 1) * T, bh + T, bt, bc);
     for (var c2 = 0; c2 < cols; c2++) for (var i = 1; i <= n; i++)
-      P('Shelf', fixed ? colW : colW - 2, T, fixed ? sd : sd - 10, T + c2 * (colW + T) + (fixed ? 0 : 1), bh + T + i * clear + (i - 1) * T, bt, bc, { note: fixed ? 'fixed' : pinHoleCount(s) === 1 ? 'removable, on pins at a set height (one hole per pin)' : pinHoleCount(s) ? 'on pins, ' + pinHoleCount(s) + ' holes per pin' : 'adjustable, on pins' });
+      P('Shelf', fixed ? colW : colW - 2, Ts, fixed ? sd : sd - 10, T + c2 * (colW + T) + (fixed ? 0 : 1), bh + T + i * clear + (i - 1) * Ts, bt, sc, { note: fixed ? 'fixed' : pinHoleCount(s) === 1 ? 'removable, on pins at a set height (one hole per pin)' : pinHoleCount(s) ? 'on pins, ' + pinHoleCount(s) + ' holes per pin' : 'adjustable, on pins' });
     if (!fixed && n) hw.push({ code: 'H1', qty: 4 * n * cols, item: 'Shelf pin 5 mm' });
     if (type === 'plinth' && bh > 0) {
       var sb = famNum(base.setBack, 50);
