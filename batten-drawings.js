@@ -65,6 +65,8 @@
   }
   function hingesFor(h) { return h > 1600 ? 4 : h > 900 ? 3 : 2; }
   // the shelf board with a ref of its own: blank, or a ref another board of a different material already uses -> the next free M
+  // shelves in their own board: a material given and not switched back to the carcass board (shelfBoard.own 'no')
+  function shelfBoardOn_(s) { var sb = s.shelfBoard; return !!(sb && String(sb.material || '').trim() && sb.own !== 'no'); }
   function shelfBoardRef_(s) {
     var sb = s.shelfBoard, o = {}, used = {}, k;
     for (k in sb) o[k] = sb[k];
@@ -86,7 +88,7 @@
     // Shelves can be their own board (Shane, 14 Dec 2026: "allow for a different material for the shelves"): s.shelfBoard
     // {code, material, thickness, colour, finish, edging, edgingCode}; blank material = the carcass board. Only the loose /
     // compartment shelves ('Shelf'); the fixed shelves that hold the carcass together stay carcass board.
-    var sbd = (s.shelfBoard && s.shelfBoard.material) ? shelfBoardRef_(s) : s.board, Ts = Number(sbd.thickness) || T;
+    var sbd = shelfBoardOn_(s) ? shelfBoardRef_(s) : s.board, Ts = Number(sbd.thickness) || T;
     // Compartments (Shane, 12 Dec 2026, Lambro): `columns` = compartments, `doorsPer` = doors in each (1 or 2; blank = 1),
     // `compWidths` = each compartment's width, measured to the middle of the gap / divider (the ends to the outside),
     // e.g. 1100,1100,1200; blank = equal. A divider stands only between compartments, never between a pair of doors.
@@ -3239,7 +3241,7 @@
     if (ih < 100) throw new Error('The unit is too low for its base and boards');
     if (colW < 100) throw new Error('The sections are only ' + Math.round(colW) + ' wide: fewer sections or a wider unit');
     // shelves in their own board (14 Dec 2026): s.shelfBoard with a material; blank = the carcass board
-    var sbo = s.shelfBoard && s.shelfBoard.material ? shelfBoardRef_(s) : null, Ts = sbo ? famNum(sbo.thickness, T) : T;
+    var sbo = shelfBoardOn_(s) ? shelfBoardRef_(s) : null, Ts = sbo ? famNum(sbo.thickness, T) : T;
     var clear = (ih - n * Ts) / (n + 1);
     if (clear < 80) throw new Error('With ' + n + ' shelves the openings are only ' + Math.round(clear) + ' high');
     var fixed = s.shelvesFixed === 'yes', bc = mats[0].code, sc = bc;
