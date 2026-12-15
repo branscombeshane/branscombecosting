@@ -1282,7 +1282,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-15.2';
+  var BATTEN_VERSION = '2026-12-15.3';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -5907,6 +5907,7 @@
   var payrollAdjustmentsData = null;    // {month, items[], advanceBalances[], deductionAccounts[]}
   var payrollRunData = null;            // {month, hasRun, payslips[], emp201}
   var expandedEmployeeId = null;        // Roster tab: which employee's edit form is open
+  var expandedOffCode = null;           // Roster tab: whose notes box is open (not-on-payroll people, by BioTime number)
   var expandedAdjEmployeeId = null;     // Pay Adjustments tab: which employee's panel is open
   var expandedPayslipEmployeeId = null; // Run tab: which employee's payslip is open under the Payslips table
   var reportsSelectedPayslipIds = {};   // Reports tab: employeeId -> true for the "Download selected" checkboxes
@@ -6512,14 +6513,25 @@
     // listed so the roster is complete, with no pay figures (Shane, 15 Dec 2026)
     var off = (payrollData.notOnPayroll||[]).slice().sort(byName);
     var offRowHtml_ = function(x){
-      return '<tr class="roster-off">' +
+      var open = expandedOffCode===x.empCode;
+      var info = (x.hireDate?'Since '+x.hireDate+'. ':'')+(x.resignDate?'Left '+x.resignDate+'. ':'')+(x.markedBy?'Marked not on the payroll by '+x.markedBy+(x.markedAt?', '+x.markedAt:''):'');
+      var linkBtn = '<button type="button" class="roster-off-link" style="background:none;border:none;padding:0;cursor:pointer;color:inherit;font:inherit;text-decoration:underline;font-size:12px;" title="Attendance &gt; BioTime link-up: link them to an employee to put them on the payroll">link-up</button>';
+      return '<tr class="roster-off'+(open?' active-row':'')+'" data-code="'+esc(x.empCode)+'">' +
         '<td>'+esc(x.name)+' <span class="chip" title="Clocks in on BioTime but is not paid through Batten">Not on payroll</span></td>' +
         '<td>'+esc(x.department||'—')+'</td>' +
         '<td style="font-size:11.5px;color:var(--ink-soft);">Attendance only · BioTime '+esc(x.empCode)+'</td>' +
         '<td class="num" style="color:var(--ink-soft);">—</td>' +
-        '<td style="font-size:11.5px;color:var(--ink-soft);">'+esc((x.hireDate?'Since '+x.hireDate+'. ':'')+(x.resignDate?'Left '+x.resignDate+'. ':'')+(x.markedBy?'Marked not on the payroll by '+x.markedBy+(x.markedAt?', '+x.markedAt:''):''))+'</td>' +
-        '<td>'+(c2pCanAttendance_()?'<button type="button" class="roster-off-link" style="background:none;border:none;padding:0;cursor:pointer;color:inherit;font:inherit;text-decoration:underline;font-size:12px;" title="Attendance &gt; BioTime link-up: link them to an employee to put them on the payroll">link-up</button>':'')+'</td>' +
-        '</tr>';
+        '<td style="font-size:11.5px;">'+(x.notes?'<div class="roster-off-notes" style="white-space:pre-wrap;margin-bottom:3px;">'+esc(x.notes)+'</div>':'')+'<div style="color:var(--ink-soft);">'+esc(info)+'</div></td>' +
+        '<td style="white-space:nowrap;"><button type="button" class="roster-off-notes-btn" style="background:none;border:none;padding:0;cursor:pointer;color:inherit;font:inherit;text-decoration:underline;font-size:12px;" title="Write notes about '+esc(x.name)+'">'+(open?'close':'notes')+'</button>'+(c2pCanAttendance_()?' · '+linkBtn:'')+'</td>' +
+        '</tr>' +
+        (open ? '<tr class="roster-off-detail"><td colspan="6"><div class="job-detail">' +
+          '<div class="field" style="max-width:640px;"><span class="label">Notes about '+esc(x.name)+'</span>' +
+          '<textarea class="roster-off-text" rows="4" maxlength="2000" style="width:100%;">'+esc(x.notes||'')+'</textarea></div>' +
+          '<div class="field-row" style="margin-top:10px;align-items:center;">' +
+            '<button class="btn primary roster-off-save">Save notes</button>' +
+            '<button class="btn ghost roster-off-cancel">Cancel</button>' +
+            '<span class="sub roster-off-msg" style="align-self:center;">'+(x.notesBy?'Last changed by '+esc(x.notesBy)+(x.notesAt?', '+esc(saWhen_(x.notesAt)):''):'')+'</span>' +
+          '</div></div></td></tr>' : '');
     };
     var activeRowsHtml = active.map(employeeRowHtml_).join('') + off.filter(function(x){ return x.active; }).map(offRowHtml_).join('');
     var dischargedRowsHtml = discharged.map(employeeRowHtml_).join('') + off.filter(function(x){ return !x.active; }).map(offRowHtml_).join('');
@@ -6544,6 +6556,27 @@
       ) : '');
 
     body.querySelectorAll('.roster-off-link').forEach(function(b){ b.addEventListener('click', function(){ setAppMode('attendance'); showView('attendance'); }); });
+    body.querySelectorAll('tr.roster-off .roster-off-notes-btn').forEach(function(b){ b.addEventListener('click', function(){
+      var code = b.closest('tr').getAttribute('data-code');
+      expandedOffCode = (expandedOffCode===code) ? null : code;
+      renderPayrollRoster();
+      var ta = document.querySelector('#payroll-body .roster-off-text'); if(ta) ta.focus();
+    }); });
+    body.querySelectorAll('.roster-off-cancel').forEach(function(b){ b.addEventListener('click', function(){ expandedOffCode = null; renderPayrollRoster(); }); });
+    body.querySelectorAll('.roster-off-save').forEach(function(b){ b.addEventListener('click', function(){
+      var box = b.closest('.roster-off-detail'), msg = box.querySelector('.roster-off-msg'), code = expandedOffCode;
+      var text = box.querySelector('.roster-off-text').value;
+      withBusy_(b, apiRead('setStaffNote', { empCode: code, notes: text })).then(function(res){
+        if(res && res.ok){
+          payrollData.notOnPayroll = res.notOnPayroll || [];
+          expandedOffCode = null;
+          renderPayrollRoster();
+        } else if(msg){
+          msg.textContent = (res && res.error) || 'Could not save the notes.';
+          msg.style.color = 'var(--danger, #b42318)';
+        }
+      });
+    }); });
     document.getElementById('btn-add-employee').addEventListener('click', function(){
       var panel = document.getElementById('add-employee-panel');
       panel.hidden = !panel.hidden;
