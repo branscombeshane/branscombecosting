@@ -1282,7 +1282,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-14.4';
+  var BATTEN_VERSION = '2026-12-15.1';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -6336,7 +6336,7 @@
   // a URL), then the result is collected with getUnlockPayrollMonthResult.
   function c2pUnlock_(why, then, month){
     var ov=document.createElement('div'); ov.className='modal-overlay';
-    ov.innerHTML='<div class="modal-panel modal-panel-plain" style="max-width:420px;"><h2 style="margin-top:0;">Owner\'s password needed</h2><div class="sub" style="margin-bottom:10px;">'+esc(why)+' After this, payroll for the month has to be re-run.</div>'+
+    ov.innerHTML='<div class="modal-panel" style="max-width:420px;"><h2 style="margin-top:0;">Owner\'s password needed</h2><div class="sub" style="margin-bottom:10px;">'+esc(why)+' After this, payroll for the month has to be re-run.</div>'+
       '<div class="field"><span class="label">Owner\'s password</span><input type="password" id="c2p-unlock-pw" autocomplete="off"></div><div id="c2p-unlock-err" style="color:var(--warn);margin-top:6px;"></div>'+
       '<div class="field-row"><button type="button" class="btn primary" id="c2p-unlock-ok">Unlock</button><button type="button" class="btn ghost" id="c2p-unlock-cancel">Cancel</button></div></div>';
     document.body.appendChild(ov);
@@ -6384,7 +6384,7 @@
       var btns = function(d){ return kind==='absent'
         ? [['absent','Confirm absent']].concat(c2pCanAttendance_()?[['leave','Add leave']]:[]).concat([['open','Open']])
         : [['fix','Fix'],[kind,'It\'s fine']]; };
-      ov.innerHTML='<div class="modal-panel modal-panel-plain" style="max-width:560px;"><h2 style="margin-top:0;">'+esc(r.name)+': '+esc(title)+'</h2>'+
+      ov.innerHTML='<div class="modal-panel" style="max-width:560px;"><h2 style="margin-top:0;">'+esc(r.name)+': '+esc(title)+'</h2>'+
         '<div class="sub" style="margin-bottom:10px;">'+(kind==='absent' ? 'Confirm each day, or turn it into leave if there\'s a reason (e.g. a sick note). Absent is only deducted once every day is checked.' : 'Fix adds the missing time (Attendance → Manual Clock-In); It\'s fine means they left / arrived at the normal time, so nothing counts.')+'</div>'+
         days.map(function(d){ return '<div class="c2p-step"><span class="c2p-step-text">'+esc(c2pDay_(d))+'</span><span class="c2p-step-btns">'+btns(d).map(function(b){ return '<button type="button" class="btn small c2p-btn c2p-act" data-act="'+b[0]+'" data-id="'+esc(employeeId)+'" data-date="'+esc(d)+'" data-code="'+esc(r.empCode)+'">'+esc(b[1])+'</button>'; }).join('')+'</span></div>'; }).join('')+
         '<div class="field-row">'+(kind!=='absent' ? '<button type="button" class="btn c2p-btn c2p-act" data-act="'+kind+'All" data-id="'+esc(employeeId)+'" data-date="'+esc(days.join(','))+'">All '+days.length+' are fine</button>' : '')+'<button type="button" class="btn ghost" id="c2p-review-close">Close</button></div></div>';
@@ -9687,7 +9687,7 @@
   function openDesignInstructions_(){
     var s=design_.spec;
     var ov=document.createElement('div'); ov.className='modal-overlay'; ov.id='dsg-instr-modal';
-    ov.innerHTML='<div class="modal-panel modal-panel-plain" style="max-width:760px;"><h2 style="margin-top:0;">Apply instructions</h2>'+
+    ov.innerHTML='<div class="modal-panel" style="max-width:760px;"><h2 style="margin-top:0;">Apply instructions</h2>'+
       '<div class="sub" style="margin-bottom:10px;">Paste the client\'s or designer\'s instructions. Batten changes this design to match, then shows you every change before anything is applied. Nothing is saved until you press Save.</div>'+
       '<label class="field"><span class="label">Instructions</span><textarea id="dsg-instr-text" rows="6" placeholder="e.g. Change to 600 mm high with an adjustable shelf in each compartment. The whole unit is oak veneer."></textarea></label>'+
       '<div id="dsg-instr-out" style="margin-top:10px;"></div>'+
