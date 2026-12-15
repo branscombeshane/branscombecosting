@@ -3041,6 +3041,14 @@
     if (!runner) { for (var L = 600; L >= 250; L -= 50) if (L <= inD - 20) { runner = L; break; } }
     if (!runner || runner > inD - 10) throw new Error('No standard runner fits a drawer ' + Math.round(inD) + ' deep inside');
     if (boxH > fh - 20) throw new Error('The drawer boxes (' + boxH + ' high) are too tall for ' + Math.round(fh) + ' high faces');
+    // each box sits on its runner 10 above what is under it (the rail below the row, or the bottom panel for the
+    // last row), like the pedestal's (Shane, 15 Dec 2026: the top box was drawn floating, centred on its face)
+    var boxRaise = 10, railC = function (r) { return H - T - tg - r * fh - (r - 0.5) * ch; }, boxBot = [];
+    for (var rb = 0; rb < rows; rb++) {
+      var under = rb < rows - 1 ? railC(rb + 1) + T / 2 : yB + T, over = rb === 0 ? H - T : railC(rb) - T / 2;
+      boxBot.push(under + boxRaise);
+      if (under + boxRaise + boxH > over - 5) throw new Error('The drawer boxes (' + boxH + ' high) do not fit row ' + (rb + 1) + ': ' + Math.round(over - under) + ' between ' + (rb < rows - 1 ? 'the rails' : 'the bottom panel and the rail above') + ' (they sit ' + boxRaise + ' above it)');
+    }
     var parts = [];
     function part(name, qty, l, w, t, mat, edge, edgeLen, note) { parts.push({ name: name, qty: qty, length: Math.round(l * 10) / 10, width: Math.round(w * 10) / 10, thickness: t, code: mat.code, material: mat.material, edge: mat.edging ? edge : '', edgeLen: mat.edging ? edgeLen : 0, note: note || '' }); }
     var shellLen = 2 * (H - R) + (W - 2 * R) + Math.PI * (R - T / 2), bend = Math.PI / 2 * R;
@@ -3072,7 +3080,7 @@
     totals.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
     var den = pickScale(function (k) { return (W + D) * k <= 255 && H * k <= 84 && D * k <= 62; });
     return { scale: '1:' + den, k: 1 / den, materials: materialsOf([sh, bd, fc, bx, bk]), W: W, D: D, H: H, T: T, R: R, cols: cols, rows: rows, g: g, tg: tg, base: base, ch: ch, fh: fh, fT: fT,
-      faces: faces, divX: divX, openX: openX, yB: yB, B: B, bt: bt, boxH: boxH, runner: runner, sc: sc, support: support, inD: inD, parts: parts, hardware: hw, totals: totals,
+      faces: faces, divX: divX, openX: openX, yB: yB, B: B, bt: bt, boxH: boxH, boxBot: boxBot, boxRaise: boxRaise, runner: runner, sc: sc, support: support, inD: inD, parts: parts, hardware: hw, totals: totals,
       overall: { width: W, depth: D, height: H } };
   }
   // the shell outline seen from the front (outer then inner), bottom open; (ox, oy) = left at floor
@@ -3106,7 +3114,7 @@
       m.divX.forEach(function (x) { out += rect(ox + x * k, oy - (m.H - m.T) * k, T, (m.H - m.T - m.yB - m.T) * k, 0.3, FACE); });
       for (var r = 1; r < m.rows; r++) { var ry = oy - (m.H - m.T - m.tg - r * m.fh - (r - 0.5) * m.ch) * k; out += rect(ox + T, ry - T / 2, (m.W - 2 * m.T) * k, T, 0.25, FACE); }
       m.faces.forEach(function (f) {                                                                                       // drawer boxes, dashed, in their openings
-        var o = m.openX[f.c], bx0 = ox + (o[0] + m.sc) * k, bw = (o[1] - o[0] - 2 * m.sc) * k, by = oy - (f.bot + (m.fh - m.boxH) / 2 + m.boxH) * k;
+        var o = m.openX[f.c], bx0 = ox + (o[0] + m.sc) * k, bw = (o[1] - o[0] - 2 * m.sc) * k, by = oy - (m.boxBot[f.r] + m.boxH) * k;
         out += rect(bx0, by, bw, m.boxH * k, 0.2, 'none', DASH);
       });
     } else {
@@ -3144,7 +3152,7 @@
       out += rect(ox + B, oy - (m.yB + m.T) * k, D - B - fT, m.T * k, 0.3, FACE);                                                    // bottom panel
       m.faces.filter(function (f) { return f.c === 0; }).forEach(function (f) {
         out += rect(ox + D - fT, oy - f.top * k, fT, m.fh * k, 0.3, '#e8d8bb');
-        var by = oy - (f.bot + (m.fh - m.boxH) / 2 + m.boxH) * k, bx0 = ox + D - fT - m.runner * k - 2 * k;
+        var by = oy - (m.boxBot[f.r] + m.boxH) * k, bx0 = ox + D - fT - m.runner * k - 2 * k;
         out += rect(bx0, by, m.runner * k, m.boxH * k, 0.2, 'none', DASH) + line(bx0, by + m.boxH * k + 0.6, bx0 + m.runner * k, by + m.boxH * k + 0.6, 0.4);
       });
       for (var r = 1; r < m.rows; r++) { var ry = oy - (m.H - m.T - m.tg - r * m.fh - (r - 0.5) * m.ch) * k; out += rect(ox + B, ry - m.T * k / 2, D - B - fT, m.T * k, 0.25, FACE); }
@@ -3228,7 +3236,7 @@
         'Shell: one ' + m.T + ' board, kerf-bent at the two top corners (R' + m.R + ' outside, about ' + Math.round(Math.PI / 2 * m.R) + ' of bend each): kerf the inside face, glue up on a former.',
         'Sides run to the floor (the legs). Dividers centred on the face gaps; a rail between the rows behind the ' + m.ch + ' finger-pull channel.',
         'Drawer faces in line with the shell front, ' + m.g + ' gaps; the outer corners of the corner faces rounded to follow the shell.',
-        'Drawers: Blum undermount ' + m.runner + ', boxes ' + m.boxH + ' high, ' + m.sc + ' clearance each side.' + (m.support ? ' Centre support from the floor to the bottom panel.' : ''),
+        'Drawers: Blum undermount ' + m.runner + ', boxes ' + m.boxH + ' high, ' + m.sc + ' clearance each side, each box ' + m.boxRaise + ' above the rail or bottom panel under it.' + (m.support ? ' Centre support from the floor to the bottom panel.' : ''),
         'In the frame view the drawer boxes are dashed (faces off); in the side section the heavy line under each box is the runner.'
       ];
       var out = chestFront(s, m, 24, 104, false) + viewTitle(24, 118, 1, 'FRAME (faces off)', m.scale) +
