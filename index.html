@@ -512,6 +512,7 @@
   .dsg-drawers input{ width:80px; }
   .dsg-rows input{ width:auto; font-size:12px; padding:3px 4px; }
   input.dsg-from-mat{ background:#eef0ec; color:#555; }
+  select.dsg-mat-off{ border-color:var(--danger, #b42318); color:var(--danger, #b42318); background:#fbeaea; }
   .dsg-part{ border:1px solid var(--line,#ddd); border-radius:6px; margin-bottom:6px; background:#fff; }
   .dsg-part.open{ border-color:#2f5d6b; }
   .dsg-part-head{ padding:6px 8px; font-size:12px; cursor:pointer; }
@@ -1285,7 +1286,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-15.4';
+  var BATTEN_VERSION = '2026-12-15.5';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -9302,11 +9303,51 @@
   }
   // a thickness comes from the material: "17mm Oak Veneer" = 17, "Solid Oak - 25mm" = 25 (Shane, 28 Nov)
   function matThick_(name){ var t=String(name||''), m=/^\s*(\d+(?:\.\d+)?)\s*mm\b/i.exec(t) || /-\s*(\d+(?:\.\d+)?)\s*mm\s*$/i.exec(t); return m ? Number(m[1]) : null; }
+  // Designs use rate card materials only (Shane, 15 Dec 2026: "the design can only use materials in the rate card").
+  // Every material / edging box is a dropdown of the rate card's materials; a name saved before this (or a default that
+  // isn't on the rate card) shows in red as "not on the rate card" and stops Send to costing until it is replaced.
+  var MAT_UNITS_OK_ = /^(m²|m2|m³|m3|m|sheet|each|board|length|pair)$/i;
+  function matPool_(kind){
+    var seen={};
+    return (rates||[]).filter(function(r){
+      if(r.category!=='material' || !r.name || seen[r.name.toLowerCase()]) return false;
+      if(!MAT_UNITS_OK_.test(String(r.unit||'').trim())) return false;              // not consumables (soap, cleaner)
+      if(kind==='edging' ? !/edg/i.test(r.name) : /edg/i.test(r.name)) return false;
+      seen[r.name.toLowerCase()]=1; return true;
+    }).sort(function(a,b){ return a.name.localeCompare(b.name); });
+  }
+  function matRate_(name, kind){
+    var n=normalize(name); if(!n) return null;
+    return matPool_(kind||'material').filter(function(r){ return normalize(r.name)===n; })[0] || matPool_(kind==='edging'?'material':'edging').filter(function(r){ return normalize(r.name)===n; })[0] || null;
+  }
+  function matOptionsHtml_(kind, v){
+    v = v==null ? '' : String(v);
+    if(!(rates && rates.length)) return '<option value="'+esc(v)+'" selected>'+esc(v||'Loading the rate card…')+'</option>';
+    var known=v ? matRate_(v, kind) : null, groups={};
+    matPool_(kind).forEach(function(r){ var g=r.subcategory||'Other'; (groups[g]=groups[g]||[]).push(r); });
+    return '<option value=""'+(!v?' selected':'')+'>Choose from the rate card…</option>'+
+      (v && !known ? '<option value="'+esc(v)+'" selected>⚠ '+esc(v)+': not on the rate card, pick one</option>' : '')+
+      Object.keys(groups).sort().map(function(g){
+        return '<optgroup label="'+esc(g)+'">'+groups[g].map(function(r){ return '<option value="'+esc(r.name)+'"'+(known && known.id===r.id?' selected':'')+'>'+esc(r.name)+'</option>'; }).join('')+'</optgroup>';
+      }).join('');
+  }
+  function matSelectHtml_(kind, v, attrs){
+    var off = v && rates && rates.length && !matRate_(v, kind);
+    return '<select '+attrs+' data-mat="'+kind+'"'+(off?' class="dsg-mat-off"':'')+'>'+matOptionsHtml_(kind, v)+'</select>';
+  }
+  // names the design uses that are not rate card materials (only what is really drawn: hidden options don't count)
+  function designOffCard_(data){
+    var out=[]; (data.materials||[]).forEach(function(m){ if(!matRate_(m.description, m.unitHint==='m'?'edging':'material') && out.indexOf(m.description)===-1) out.push(m.description); });
+    return out;
+  }
   function fieldHtml_(path, label, type, value, opts){
     var v = type==='intlist' ? (value||[]).join(',') : (value==null?'':value);
     if(type==='select') return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span><select data-path="'+esc(path)+'" data-type="select">'+
       (opts.options||[]).map(function(o){ return '<option value="'+esc(o[0])+'"'+(String(v||opts.options[0][0])===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select></label>';
-    var input = type==='textarea'
+    var matKind = type==='text' && /(^|\.)(material|edging)$/.test(path) && !(opts||{}).readonly ? (/edging$/.test(path) ? 'edging' : 'material') : null;
+    var input = matKind
+      ? matSelectHtml_(matKind, v, 'data-path="'+esc(path)+'" data-type="text"')
+      : type==='textarea'
       ? '<textarea data-path="'+esc(path)+'" data-type="'+type+'" rows="3">'+esc(v)+'</textarea>'
       : '<input type="'+(type==='number'?'number':'text')+'" data-path="'+esc(path)+'" data-type="'+type+'" value="'+esc(v)+'"'+(type==='number'?' step="any"':'')+((opts||{}).readonly?' readonly title="Set by the material" class="dsg-from-mat"':'')+(type==='text' && /(^|\.)(material|edging)$/.test(path)?' list="dsg-mat-list" autocomplete="off"':'')+(/finish$/.test(path)?' placeholder="e.g. oil, or stain + 2 coats matt varnish"':'')+'>';
     return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span>'+input+'</label>';
@@ -9369,6 +9410,7 @@
       else if(type==='number'){ setPath_(s, path, v==='' ? null : Number(v)); }
       else if(type==='intlist'){ setPath_(s, path, v.split(/[,\s]+/).filter(Boolean).map(function(x){ return Math.max(0, parseInt(x,10)||0); })); }
       else setPath_(s, path, v);
+      if(el.dataset.mat) el.classList.toggle('dsg-mat-off', !!v && !matRate_(v, el.dataset.mat));
       if(/(^|\.)material$/.test(path)){                                  // the material sets the thickness
         var base=path.replace(/material$/,''), t=matThick_(v), th=formEl.querySelector('[data-path="'+base+'thickness"]');
         if(th && t!=null){ setPath_(s, base+'thickness', t); th.value=String(t); if(th.tagName==='INPUT'){ th.readOnly=true; th.classList.add('dsg-from-mat'); } }
@@ -9433,18 +9475,17 @@
     });
     drawDesign_();
   }
-  function fillMatList_(){                 // material names from the rate card, to pick from
-    var dl=document.getElementById('dsg-mat-list'); if(!dl) return;
-    // The browser only suggests names that match what is already in the box, so "17mm Oak Veneer" showed only veneers
-    // (Shane, 12 Dec 2026). On click the box is emptied with the current material as faded text, so the whole list shows;
-    // nothing picked or typed -> the material stays as it was (no change is made).
-    Array.prototype.forEach.call(document.querySelectorAll('input[list="dsg-mat-list"]'), function(inp){
-      if(inp.dataset.matWired) return; inp.dataset.matWired='1';
-      inp.addEventListener('focus', function(){ if(inp.readOnly || inp.disabled) return; inp.dataset.prev=inp.value; inp.placeholder=inp.value || 'Pick or type a material'; inp.value=''; });
-      inp.addEventListener('blur', function(){ if(inp.value==='' && inp.dataset.prev){ inp.value=inp.dataset.prev; } inp.placeholder=''; delete inp.dataset.prev; });
-    });
-    function fill(){ var seen={}; dl.innerHTML=(rates||[]).filter(function(r){ return r.category==='material' && r.name && !seen[r.name] && (seen[r.name]=1); })
-      .map(function(r){ return '<option value="'+esc(r.name)+'">'; }).join(''); }
+  function fillMatList_(){                 // the material dropdowns: rate card materials only (see matPool_)
+    function fill(){
+      Array.prototype.forEach.call(document.querySelectorAll('#dsg-form select[data-mat], #dsg-mats select[data-mat]'), function(sel){
+        var path=sel.dataset.path, stored = path ? getPath_(design_.spec, path) : sel.value;
+        stored = stored==null ? '' : String(stored);
+        sel.innerHTML=matOptionsHtml_(sel.dataset.mat, stored);
+        sel.classList.toggle('dsg-mat-off', !!stored && !matRate_(stored, sel.dataset.mat));
+        // same material, other spelling ("Oak veneer edging" / "Oak Veneer Edging"): store the rate card's own name
+        if(path && sel.value && sel.value!==stored && normalize(sel.value)===normalize(stored)) setPath_(design_.spec, path, sel.value);
+      });
+    }
     if(rates && rates.length) fill(); else loadRates().then(fill);
   }
   function renderDrawerRows_(){
@@ -9472,15 +9513,15 @@
   function rowsTable_(boxId, list, cols, addLabel, blank){
     var box=document.getElementById(boxId); if(!box) return;
     box.innerHTML='<table class="dsg-drawers dsg-rows"><thead><tr>'+cols.map(function(c){ return '<th>'+esc(c[1])+'</th>'; }).join('')+'<th></th></tr></thead><tbody>'+
-      list.map(function(r,i){ return '<tr>'+cols.map(function(c){ return '<td><input type="'+(c[2]==='number'?'number':'text')+'" style="width:'+c[3]+'px" data-ri="'+i+'" data-rk="'+c[0]+'" data-rt="'+(c[2]||'text')+'"'+(c[4]?' list="'+c[4]+'" autocomplete="off"':'')+' value="'+esc(r[c[0]]==null?'':r[c[0]])+'"></td>'; }).join('')+
+      list.map(function(r,i){ return '<tr>'+cols.map(function(c){ if(c[2]==='mat') return '<td>'+matSelectHtml_('material', r[c[0]]==null?'':r[c[0]], 'style="width:'+(c[3]+60)+'px" data-ri="'+i+'" data-rk="'+c[0]+'" data-rt="text"')+'</td>'; return '<td><input type="'+(c[2]==='number'?'number':'text')+'" style="width:'+c[3]+'px" data-ri="'+i+'" data-rk="'+c[0]+'" data-rt="'+(c[2]||'text')+'"'+(c[4]?' list="'+c[4]+'" autocomplete="off"':'')+' value="'+esc(r[c[0]]==null?'':r[c[0]])+'"></td>'; }).join('')+
         '<td><button type="button" class="btn small ghost dsg-row-del" data-ri="'+i+'" title="Remove">✕</button></td></tr>'; }).join('')+
       '</tbody></table><button type="button" class="btn small" data-row-add="1">'+esc(addLabel)+'</button>';
-    box.querySelectorAll('input[data-ri]').forEach(function(inp){ inp.addEventListener('input', function(){
+    box.querySelectorAll('input[data-ri], select[data-ri]').forEach(function(inp){ inp.addEventListener('input', function(){
       var r=list[+inp.dataset.ri], k=inp.dataset.rk, v=inp.dataset.rt==='number'?(inp.value===''?null:Number(inp.value)):inp.value;
       if(boxId==='dsg-mats' && k==='code'){ var old=String(r.code||'').trim(), nu=String(v).trim(); partsSpec_()[partKeys_().parts].forEach(function(pt){ if(old && pt.mat===old) pt.mat=nu; if(old && pt.cover===old) pt.cover=nu; }); }
       r[k]=v;
       if(boxId==='dsg-mats' && k==='colour'){ var nc=niemannColour_(v); if(nc && nc.T && matThick_(r.material)!==nc.T){ var was=r.material; r.material=niemannMatFor_(was, nc.T);
-        var mi=box.querySelector('input[data-ri="'+inp.dataset.ri+'"][data-rk="material"]'); if(mi) mi.value=r.material;
+        var mi=box.querySelector('[data-ri="'+inp.dataset.ri+'"][data-rk="material"]'); if(mi){ if(mi.tagName==='SELECT') mi.innerHTML=matOptionsHtml_('material', r.material); mi.value=r.material; }
         designStatus_(nc.range+' '+nc.name+' comes in '+nc.size+': material changed from "'+(was||'')+'" to "'+r.material+'".'); } }
       if(boxId==='dsg-mats') renderPartList_(); markDesignDirty_();
     }); });
@@ -9494,7 +9535,7 @@
   function renderPartsUi_(){
     if(!design_ || !document.getElementById('dsg-parts')) return;
     var s=partsSpec_();
-    rowsTable_('dsg-mats', s[partKeys_().mats], [['code','Ref','text',38],['material','Material (e.g. 30mm Solid Oak; the mm is its thickness)','text',150],['colour','Colour','text',110,'dsg-colour-list'],['finish','Finish','text',70]], 'Add a material',
+    rowsTable_('dsg-mats', s[partKeys_().mats], [['code','Ref','text',38],['material','Material (from the rate card; the mm is its thickness)','mat',150],['colour','Colour','text',110,'dsg-colour-list'],['finish','Finish','text',70]], 'Add a material',
       function(l){ var all=pieceAll_().materials.concat(l), n=1; while(all.some(function(x){ return x.code==='M'+n; })) n++; return { code:'M'+n, material:'', colour:'', finish:'' }; });
     rowsTable_('dsg-hw', s.hardware, [['code','Ref','text',38],['qty','Qty','number',46],['item','Item','text',150]], 'Add hardware',
       function(l){ var n=1; while(l.some(function(x){ return x.code==='H'+n; })) n++; return { code:'H'+n, qty:1, item:'' }; });
@@ -9967,7 +10008,13 @@
     if(costBtn){ costBtn.disabled=true; costBtn.textContent='Loading the rate card…'; }
     ((rates && rates.length) ? Promise.resolve() : loadRates()).then(function(){
       if(costBtn){ costBtn.disabled=false; costBtn.textContent=label; }
-      designRateLinkStep_(s, designToExtraction_(s, out.model), out.model, function(data){
+      var first=designToExtraction_(s, out.model), off=designOffCard_(first);
+      if(off.length){
+        designStatus_('Not on the rate card: '+off.join(', ')+'. Pick a rate card material for each (the boxes in red), or add it to the rate card first, then send to costing.', 'error');
+        var red=document.querySelector('#dsg-form select.dsg-mat-off, #dsg-mats select.dsg-mat-off'); if(red){ red.scrollIntoView({ block:'center' }); red.focus(); }
+        return;
+      }
+      designRateLinkStep_(s, first, out.model, function(data){
         design_.status='Sent to costing';
         saveDesign_(function(){
           var notes='From design '+(s.job||'')+'. Finishes: '+out.model.materials.map(function(x){ return x.code+' '+x.material+' — '+[x.colour, x.finish||'finish to confirm'].filter(Boolean).join(', '); }).join('; ')+'.';
