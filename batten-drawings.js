@@ -3183,6 +3183,14 @@
     prof.push([W - R, H]);
     for (var j = 1; j <= N; j++) { var b2 = Math.PI / 2 - Math.PI / 2 * j / N; prof.push([W - R + R * Math.cos(b2), H - R + R * Math.sin(b2)]); }
     prof.push([W, 0]);
+    // seen through the open base, under the drawers: the inside face of the left side (leg) and the centre
+    // support as a solid (its front edge and the side facing the viewer); drawn FIRST: the shell's side and the faces drawn after cover what is behind them (15 Dec 2026: drawn after, they showed through the right side)
+    if (m.yB > 0) out += poly([P(m.T, 0, 0), P(m.T, m.yB, 0), P(m.T, m.yB, D), P(m.T, 0, D)], '#c4aa82', 0.2);
+    if (m.support) {
+      var sx0 = W / 2 - m.T / 2, sx1 = W / 2 + m.T / 2, sz0 = m.B + m.T, sz1 = D - m.fT - m.T;
+      out += poly([P(sx1, 0, sz0), P(sx1, m.yB, sz0), P(sx1, m.yB, sz1), P(sx1, 0, sz1)], '#c4aa82', 0.2);
+      out += poly([P(sx0, 0, sz1), P(sx1, 0, sz1), P(sx1, m.yB, sz1), P(sx0, m.yB, sz1)], '#d8c19c', 0.2);
+    }
     // one smooth board (the kerfs are cut on the inside face, so none show): strips shaded from the top's
     // colour to the side's by their angle, no lines between them; outlines only on the silhouette
     function mix(a, b, t) { var o = '#'; for (var i2 = 1; i2 < 7; i2 += 2) { var v = Math.round(parseInt(a.substr(i2, 2), 16) * (1 - t) + parseInt(b.substr(i2, 2), 16) * t); o += (v < 16 ? '0' : '') + v.toString(16); } return o; }
@@ -3200,14 +3208,6 @@
       out += line(a0[0], a0[1], a1[0], a1[1], 0.2) + line(e0[0], e0[1], e1[0], e1[1], 0.25);
     }
     var ring = chestShell(m, 0, 0, 1, 24).map(function (p) { return P(p[0], -p[1], D); });
-    // seen through the open base, under the drawers: the inside face of the left side (leg) and the centre
-    // support as a solid (its front edge and the side facing the viewer); the faces drawn after cover the rest
-    if (m.yB > 0) out += poly([P(m.T, 0, 0), P(m.T, m.yB, 0), P(m.T, m.yB, D), P(m.T, 0, D)], '#c4aa82', 0.2);
-    if (m.support) {
-      var sx0 = W / 2 - m.T / 2, sx1 = W / 2 + m.T / 2, sz0 = m.B + m.T, sz1 = D - m.fT - m.T;
-      out += poly([P(sx1, 0, sz0), P(sx1, m.yB, sz0), P(sx1, m.yB, sz1), P(sx1, 0, sz1)], '#c4aa82', 0.2);
-      out += poly([P(sx0, 0, sz1), P(sx1, 0, sz1), P(sx1, m.yB, sz1), P(sx0, m.yB, sz1)], '#d8c19c', 0.2);
-    }
     out += poly(ring, '#d8c19c', 0.3);
     m.faces.forEach(function (f) {
       var rr = m.R - m.T - m.g, tl = f.c === 0 && f.r === 0, tr = f.c === m.cols - 1 && f.r === 0, pts = [];
