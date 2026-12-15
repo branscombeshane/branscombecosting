@@ -590,6 +590,9 @@
      products that get made frequently... we don't need to do an extraction of a drawing
      every time"), lets a new quote start straight from a saved BOM template instead of
      uploading a drawing. Same shared-modal pattern as sage-send-panel/approve-modal. -->
+<div id="dsg-rate-modal" class="modal-overlay" hidden>
+  <div class="modal-panel" style="max-width:760px;"><div id="dsg-rate-body"></div></div>
+</div>
 <div id="pay-dash-modal" class="modal-overlay" hidden>
   <div class="modal-panel" style="max-width:1100px;"><div id="pay-dash-modal-body"></div>
     <div class="field-row" style="margin-top:14px;"><button type="button" class="btn" id="pay-dash-modal-close">Close</button></div>
@@ -1282,7 +1285,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-15.3';
+  var BATTEN_VERSION = '2026-12-15.4';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1342,18 +1345,22 @@
     });
   }
 
-  function ensureHiddenFrame(){
-    if(document.getElementById('batten-hidden-frame')) return;
+  // One hidden frame per write (15 Dec 2026): two writes sent straight after each other into ONE frame made the
+  // browser cancel the first (the design's rate card links were lost when the design save followed at once).
+  var hiddenFrameSeq_ = 0;
+  function newHiddenFrame_(){
     var f = document.createElement('iframe');
-    f.name = 'batten-hidden-frame'; f.id = 'batten-hidden-frame';
+    f.name = 'batten-hidden-frame-' + (++hiddenFrameSeq_);
     f.style.display = 'none';
     document.body.appendChild(f);
+    setTimeout(function(){ if(f.parentNode) f.parentNode.removeChild(f); }, 120000);
+    return f.name;
   }
   function apiWrite(action, payload){
     if(!apiConfigured()) return Promise.reject(new Error('not_configured'));
-    ensureHiddenFrame();
+    var frameName = newHiddenFrame_();
     var form = document.createElement('form');
-    form.method = 'POST'; form.action = API_URL; form.target = 'batten-hidden-frame'; form.style.display = 'none';
+    form.method = 'POST'; form.action = API_URL; form.target = frameName; form.style.display = 'none';
     function field(name, value){ var i=document.createElement('input'); i.type='hidden'; i.name=name; i.value=value; form.appendChild(i); }
     field('action', action);
     var sess = currentSessionToken_();
@@ -1988,6 +1995,12 @@
   // thing (this is exactly how "20mm Stone top" once got suggested as "Square Bar - 10mm
   // x 10mm" — the only thing they had in common was an "mm" number). A real descriptive
   // word in common (a species, a material name, a finish...) is what actually counts.
+  // Sizes in mm named in a description: "550 mm" -> [550], "16/17 mm" -> [16,17], "25mm x 25mm" -> [25]
+  function mmSizes_(s){
+    var out=[]; String(s||'').replace(/(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?\s*mm\b/gi, function(_, a, b){
+      [a,b].forEach(function(x){ if(x!=null && out.indexOf(Number(x))===-1) out.push(Number(x)); }); return _; });
+    return out;
+  }
   function isDimensionToken_(w){ return /^\d+(\.\d+)?(mm|cm|m|kg)?$/.test(w); }
   // Different designers word the same product differently ("50 mm Solid Oak" vs
   // "Solid Oak" vs "Oak - 50mm"), so a fuzzy word-overlap match is only trustworthy
@@ -2044,6 +2057,15 @@
         // A shared dimension only counts as corroborating evidence once there's at least
         // one real descriptive word in common too — never as the sole basis for a match.
         score = descriptiveOverlap*15 + (descriptiveOverlap>0 ? dimOverlap*5 : 0);
+      }
+      // Different sizes are different products (Shane, 15 Dec 2026: a 550 mm runner came up as a "high confidence"
+      // match for the 400 mm one): when both names give a size in mm and none is shared, it can only be a weak hint.
+      // (not solid timber priced by volume: it is planed down from the next stock thickness, see stockThicknessFor_)
+      if(score<100 && score>25 && !isVolumeUnit_(r.unit)){
+        var ds = mmSizes_(matchableDescription), rs = mmSizes_(r.name);
+        if(ds.length && rs.length && !ds.some(function(x){ return rs.indexOf(x)!==-1; })) score = 25;
+        // edging and boards share words ("oak veneer") but are never the same product
+        if(/edging/i.test(r.name) !== /edging/i.test(matchableDescription)) score = Math.min(score, 15);
       }
       if(score>bestScore){ bestScore=score; best=r; }
     });
@@ -2897,8 +2919,10 @@
     // materials loop, see the runnerLengthsNeeded block near the Labour line below.
     var runnerLengthsNeeded = {};
 
+    // A rate card item linked by hand (a design's "Link to the rate card" step) wins over any name matching.
+    function linkedRate_(id, cat){ var r = id ? rates.find(function(x){ return x.id===id && x.category===cat; }) : null; return r ? { rate:r, exact:true, score:100 } : null; }
     (data.hardware||[]).forEach(function(h){
-      var m = matchRateWithConfidence_('hardware', h.description, h.sku);
+      var m = linkedRate_(h.rateId, 'hardware') || (h.rateId==='' ? null : matchRateWithConfidence_('hardware', h.description, h.sku));
       var match = m && m.exact ? m.rate : null;
       var suggestion = m && !m.exact ? m.rate : null;
       var hQty = (h.quantity!=null? h.quantity : 1);
@@ -2929,9 +2953,11 @@
     var totalWoodFinishArea = 0;
     var totalSteelFinishArea = 0;
     (data.materials||[]).forEach(function(m){
-      var matchInfo = matchRateWithConfidence_('material', m.description, null);
+      var matchInfo = linkedRate_(m.rateId, 'material') || (m.rateId==='' ? null : matchRateWithConfidence_('material', m.description, null));
       var match = matchInfo && matchInfo.exact ? matchInfo.rate : null;
       var suggestion = matchInfo && !matchInfo.exact ? matchInfo.rate : null;
+      // edging is bought by the metre: a board priced by area is never a sensible guess for it
+      if(suggestion && m.unitHint && !isLinearUnit_(suggestion.unit)) suggestion = null;
       // Only an exact match auto-links (sets rateId/price) — a fuzzy "suggestion" still
       // needs the person to confirm it. But the unit and area-vs-volume basis are just a
       // best guess at this point regardless, so lean on the suggestion for those too when
@@ -3101,7 +3127,7 @@
             }
           }
           else { missingThickness = true; }
-        } else if(isLinearUnit_(basisRate && basisRate.unit)){
+        } else if(isLinearUnit_(basisRate ? basisRate.unit : m.unitHint)){
           // Priced by the linear metre of bar/strip stock (e.g. "Flat Bar - 20mm x
           // 5mm") — same idea as the round/tube branch above: the material itself is
           // costed on the bar's own LENGTH, not its face area, even though the Finish
@@ -3182,7 +3208,7 @@
       }
       lineItems.push({
         id: uid(), type:'material', description: desc,
-        qty: qty, unit: basisRate ? (basisRate.unit || 'm²') : 'm²',
+        qty: qty, unit: basisRate ? (basisRate.unit || 'm²') : (m.unitHint || 'm²'),
         wastagePct: anyRoundComponent ? (Number(settings.cylinderWastePct)||0) : (Number(settings.defaultWastePct)||0),
         rateId: match? match.id : null, unitPrice: match? Number(match.price)||0 : 0,
         suggestedRateId: suggestion ? suggestion.id : null,
@@ -9282,7 +9308,7 @@
       (opts.options||[]).map(function(o){ return '<option value="'+esc(o[0])+'"'+(String(v||opts.options[0][0])===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select></label>';
     var input = type==='textarea'
       ? '<textarea data-path="'+esc(path)+'" data-type="'+type+'" rows="3">'+esc(v)+'</textarea>'
-      : '<input type="'+(type==='number'?'number':'text')+'" data-path="'+esc(path)+'" data-type="'+type+'" value="'+esc(v)+'"'+(type==='number'?' step="any"':'')+((opts||{}).readonly?' readonly title="Set by the material" class="dsg-from-mat"':'')+(type==='text' && /(^|\.)material$/.test(path)?' list="dsg-mat-list" autocomplete="off"':'')+(/finish$/.test(path)?' placeholder="e.g. oil, or stain + 2 coats matt varnish"':'')+'>';
+      : '<input type="'+(type==='number'?'number':'text')+'" data-path="'+esc(path)+'" data-type="'+type+'" value="'+esc(v)+'"'+(type==='number'?' step="any"':'')+((opts||{}).readonly?' readonly title="Set by the material" class="dsg-from-mat"':'')+(type==='text' && /(^|\.)(material|edging)$/.test(path)?' list="dsg-mat-list" autocomplete="off"':'')+(/finish$/.test(path)?' placeholder="e.g. oil, or stain + 2 coats matt varnish"':'')+'>';
     return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span>'+input+'</label>';
   }
   function renderDesignEditor_(){
@@ -9812,7 +9838,8 @@
     m.totals.forEach(function(t){
       if(!edgeCodes[t.code] || t.unit!=='m' || !t.amount) return;
       var board=edgeCodes[t.code];
-      mat(t.material, board.colour).components.push({ name:'Edging', shape:'flat', length_mm:Math.round(t.amount*1000), width_mm:board.thickness||17, thickness_mm:1, quantity:1, confidence:'given' });
+      var em=mat(t.material, board.colour); em.unitHint='m';   // edging is costed by the metre unless its rate card item says otherwise
+      em.components.push({ name:'Edging', shape:'flat', length_mm:Math.round(t.amount*1000), width_mm:board.thickness||17, thickness_mm:1, quantity:1, confidence:'given' });
     });
     // materials only in the totals (e.g. upholstery fabric, worked out from the pad sizes): area as 1 m x amount
     var partCodes={}; m.parts.forEach(function(p){ partCodes[p.code]=1; }); (m.steel||[]).forEach(function(b){ partCodes[b.code]=1; });
@@ -9832,18 +9859,124 @@
       flags: ['From design '+(spec.job||'')+' rev '+(rev.rev||'')+': sizes, cutting list and hardware come from the design itself, not read off a drawing. Check each line is linked to the right rate card entry.']
     };
   }
+  // ---- link the design to the rate card (Shane, 15 Dec 2026: "Did the design in Batten, should know the materials") ----
+  // Before a design goes to costing every material, edging and hardware item it uses is shown with the rate card item
+  // it costs as: the same name on the rate card, a runner of the same length, or what was picked for that name before
+  // (settings.rateLinks, saved on the server by saveRateLinks, shared by everyone and every design). Anything else is
+  // picked here once. The quote then links those lines exactly instead of guessing "Similar to ...".
+  function rateLinkKey_(kind, name){ return kind+'|'+String(name||'').trim().toLowerCase(); }
+  function designRateGuess_(kind, name){
+    var links=(settings && settings.rateLinks)||{}, key=rateLinkKey_(kind, name);
+    if(Object.prototype.hasOwnProperty.call(links, key)){
+      var id=links[key];
+      if(id==='') return { value:'__none__', how:'saved' };
+      var r=rates.find(function(x){ return x.id===id && x.category===kind; });
+      if(r) return { value:r.id, rate:r, how:'saved' };
+    }
+    var mm=matchRateWithConfidence_(kind, name, null);
+    if(mm && mm.exact) return { value:mm.rate.id, rate:mm.rate, how:'exact' };
+    if(kind==='hardware' && /runner/i.test(name)){
+      var len=(/(\d{3})\s*mm/i.exec(name)||[])[1];
+      if(len){
+        var rr=drawerRunnerRateFor_(Number(len));
+        if(rr) return { value:rr.id, rate:rr, how:'runner' };
+        if(rr===null) return { value:'', how:'none', note:'There is no '+len+' mm runner on the rate card yet.' };
+      }
+    }
+    return { value:'', how:'none', suggestion: mm ? mm.rate : null, score: mm ? mm.score : null };
+  }
+  function designRateRows_(data, model){
+    var used=function(name){
+      var c=[], add=function(code){ if(code && c.indexOf(code)===-1) c.push(code); };
+      (model.parts||[]).concat(model.steel||[]).forEach(function(p){ if(p.material===name) add(p.code); });
+      (model.materials||[]).forEach(function(x){ if(x.material===name) add(x.code); if(x.edging===name) add(x.edgingCode); });
+      (model.totals||[]).forEach(function(t){ if(t.material===name) add(t.code); });
+      return c.join(', ');
+    };
+    return (data.materials||[]).map(function(m, i){ return { kind:'material', idx:i, name:m.description, uses:(m.unitHint==='m'?'Edging ':'')+used(m.description) }; })
+      .concat((data.hardware||[]).map(function(h, i){ return { kind:'hardware', idx:i, name:h.description, uses:'Hardware × '+(h.quantity||1) }; }))
+      .map(function(r){ r.guess=designRateGuess_(r.kind, r.name); return r; });
+  }
+  function designRateLinkStep_(s, data, model, go){
+    var rows=designRateRows_(data, model);
+    var modal=document.getElementById('dsg-rate-modal'), body=document.getElementById('dsg-rate-body');
+    var howTxt={ saved:'Picked before', exact:'Same name on the rate card', runner:'Runner of that length' };
+    var optsFor=function(r){
+      var g=r.guess, pool=rates.filter(function(x){ return x.category===r.kind; }).sort(function(a,b){ return a.name.localeCompare(b.name); });
+      var o='<option value="">'+(g.suggestion?'Choose… (suggested: '+esc(g.suggestion.name)+')':'Choose from the rate card…')+'</option>'+
+        '<option value="__none__"'+(g.value==='__none__'?' selected':'')+'>Not on the rate card (price it on the quote)</option>';
+      if(g.suggestion) o+='<option value="'+esc(g.suggestion.id)+'">'+esc(g.suggestion.name)+' ('+money(g.suggestion.price)+' / '+esc(g.suggestion.unit||'')+') - suggested</option>';
+      return o+pool.map(function(x){ return '<option value="'+esc(x.id)+'"'+(g.value===x.id?' selected':'')+'>'+esc(x.name)+' ('+money(x.price)+' / '+esc(x.unit||'')+')</option>'; }).join('');
+    };
+    var statusFor=function(r, v){
+      if(v==='__none__') return '<span class="sub">Not on the rate card: priced on the quote.</span>';
+      if(!v) return '<span style="color:var(--warn);">Not linked: pick the rate card item. '+esc(r.guess.note||'')+'</span>';
+      if(v===r.guess.value && howTxt[r.guess.how]) return '<span class="sub">'+howTxt[r.guess.how]+'.</span>';
+      return '<span class="sub">Picked now; remembered for every design.</span>';
+    };
+    var open=rows.filter(function(r){ return !r.guess.value; }).length;
+    body.innerHTML='<h2 style="margin:0 0 4px;">Link to the rate card</h2>'+
+      '<div class="sub" style="margin-bottom:12px;">'+esc((s.job||'')+' '+(s.product||''))+'. Each material and item in the design, and the rate card item it is costed as. '+
+      'What you pick is remembered for that name, so the next design links by itself. Missing from the rate card? Add it under Costing &gt; Rate card first.</div>'+
+      '<div class="dsg-rate-summary" style="margin-bottom:10px;font-weight:600;">'+(open?open+' not linked yet':'Everything is linked')+'</div>'+
+      rows.map(function(r, i){
+        return '<div class="dsg-rate-row" data-i="'+i+'" style="border-top:1px solid var(--line);padding:10px 0;">'+
+          '<div style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;"><strong>'+esc(r.name)+'</strong><span class="sub">'+esc(r.uses)+'</span></div>'+
+          '<select class="dsg-rate-pick" style="width:100%;margin:6px 0 3px;">'+optsFor(r)+'</select>'+
+          '<div class="dsg-rate-status" style="font-size:12px;">'+statusFor(r, r.guess.value)+'</div></div>';
+      }).join('')+
+      '<div class="field-row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px;">'+
+        '<button type="button" class="btn primary" id="dsg-rate-go">Start the quote</button>'+
+        '<button type="button" class="btn ghost" id="dsg-rate-cancel">Cancel</button>'+
+        '<span class="sub" style="align-self:center;">The design is saved first and marked "Sent to costing".</span></div>';
+    var refresh=function(){
+      var n=0; body.querySelectorAll('.dsg-rate-row').forEach(function(el){
+        var r=rows[+el.dataset.i], v=el.querySelector('.dsg-rate-pick').value; if(!v) n++;
+        el.querySelector('.dsg-rate-status').innerHTML=statusFor(r, v);
+      });
+      body.querySelector('.dsg-rate-summary').textContent = n ? n+' not linked yet (those lines come through unpriced)' : 'Everything is linked';
+    };
+    body.querySelectorAll('.dsg-rate-pick').forEach(function(sel){ sel.addEventListener('change', refresh); });
+    document.getElementById('dsg-rate-cancel').addEventListener('click', function(){ modal.hidden=true; });
+    document.getElementById('dsg-rate-go').addEventListener('click', function(){
+      var btn=this, changes={}, n=0;
+      settings.rateLinks = settings.rateLinks || {};
+      body.querySelectorAll('.dsg-rate-row').forEach(function(el){
+        var r=rows[+el.dataset.i], v=el.querySelector('.dsg-rate-pick').value, key=rateLinkKey_(r.kind, r.name);
+        var target = r.kind==='material' ? data.materials[r.idx] : data.hardware[r.idx];
+        target.rateId = v==='__none__' ? '' : (v || null);
+        // remember what was picked; an automatic link (same name / runner length) needs nothing stored
+        var auto = v && v===r.guess.value && (r.guess.how==='exact' || r.guess.how==='runner');
+        var had = Object.prototype.hasOwnProperty.call(settings.rateLinks, key);
+        var store = !v ? null : (v==='__none__' ? '' : v);
+        if(auto && !had) return;
+        if(store===null && !had) return;
+        if(had && settings.rateLinks[key]===store) return;
+        changes[key]=store; n++;
+        if(store===null) delete settings.rateLinks[key]; else settings.rateLinks[key]=store;
+      });
+      btn.disabled=true; btn.textContent='Starting…';
+      (n ? apiWrite('saveRateLinks', { links:changes }) : Promise.resolve()).then(function(){ modal.hidden=true; go(data); }, function(){ modal.hidden=true; go(data); });
+    });
+    modal.hidden=false;
+  }
   function sendDesignToCosting_(){
     var s=design_.spec, out;
     try { out=window.BattenDrawings.sheets(s, {}); } catch(e){ designStatus_('Fix this before costing: '+((e&&e.message)||e), 'error'); return; }
-    if(!confirm('Start a new quote from '+(s.job||'this design')+' — '+(s.product||'')+'? The design is saved first and marked "Sent to costing".')) return;
-    design_.status='Sent to costing';
-    saveDesign_(function(){
-      var data=designToExtraction_(s, out.model);
-      var notes='From design '+(s.job||'')+'. Finishes: '+out.model.materials.map(function(x){ return x.code+' '+x.material+' — '+[x.colour, x.finish||'finish to confirm'].filter(Boolean).join(', '); }).join('; ')+'.';
-      designDirty_=false;
-      setAppMode('costing'); showView('new');
-      startJobFromExtraction(data, notes);
-      if(typeof job==='object' && job){ job.customerName=s.client||''; job.sourceFileName=null; renderReview(); }
+    var costBtn=document.getElementById('dsg-cost'), label=costBtn?costBtn.textContent:'';
+    if(costBtn){ costBtn.disabled=true; costBtn.textContent='Loading the rate card…'; }
+    ((rates && rates.length) ? Promise.resolve() : loadRates()).then(function(){
+      if(costBtn){ costBtn.disabled=false; costBtn.textContent=label; }
+      designRateLinkStep_(s, designToExtraction_(s, out.model), out.model, function(data){
+        design_.status='Sent to costing';
+        saveDesign_(function(){
+          var notes='From design '+(s.job||'')+'. Finishes: '+out.model.materials.map(function(x){ return x.code+' '+x.material+' — '+[x.colour, x.finish||'finish to confirm'].filter(Boolean).join(', '); }).join('; ')+'.';
+          designDirty_=false;
+          setAppMode('costing'); showView('new');
+          startJobFromExtraction(data, notes);
+          if(typeof job==='object' && job){ job.customerName=s.client||''; job.sourceFileName=null; renderReview(); }
+        });
+      });
     });
   }
 
