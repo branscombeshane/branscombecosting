@@ -512,6 +512,8 @@
   .dsg-drawers input{ width:80px; }
   .dsg-rows input{ width:auto; font-size:12px; padding:3px 4px; }
   input.dsg-from-mat{ background:#eef0ec; color:#555; }
+  .dsg-mat-pick{ display:flex; flex-direction:column; gap:4px; }
+  .dsg-mat-pick select.dsg-mat-group{ font-size:12px; color:var(--ink-soft); }
   select.dsg-mat-off{ border-color:var(--danger, #b42318); color:var(--danger, #b42318); background:#fbeaea; }
   .dsg-part{ border:1px solid var(--line,#ddd); border-radius:6px; margin-bottom:6px; background:#fff; }
   .dsg-part.open{ border-color:#2f5d6b; }
@@ -1286,7 +1288,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-15.5';
+  var BATTEN_VERSION = '2026-12-15.6';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -9320,21 +9322,45 @@
     var n=normalize(name); if(!n) return null;
     return matPool_(kind||'material').filter(function(r){ return normalize(r.name)===n; })[0] || matPool_(kind==='edging'?'material':'edging').filter(function(r){ return normalize(r.name)===n; })[0] || null;
   }
-  function matOptionsHtml_(kind, v){
+  // Filtered like the rate card (Shane, 15 Dec 2026): a subcategory box (Solid Wood, Steel, Veneer/MDF/Board... the rate
+  // card's own groups, Uncategorized last) in front of the material box; the material box lists only that group.
+  var MAT_NO_GROUP_ = 'Uncategorized';
+  function matGroupOf_(r){ return String((r && r.subcategory)||'').trim() || MAT_NO_GROUP_; }
+  function matGroups_(kind){
+    var g={}; matPool_(kind).forEach(function(r){ g[matGroupOf_(r)]=1; });
+    return Object.keys(g).sort(function(a,b){ return a===MAT_NO_GROUP_ ? 1 : b===MAT_NO_GROUP_ ? -1 : a.localeCompare(b); });
+  }
+  function matGroupOptionsHtml_(kind, group){
+    return '<option value=""'+(!group?' selected':'')+'>All materials</option>'+matGroups_(kind).map(function(g){ return '<option value="'+esc(g)+'"'+(g===group?' selected':'')+'>'+esc(g)+'</option>'; }).join('');
+  }
+  function matOptionsHtml_(kind, v, group){
     v = v==null ? '' : String(v);
     if(!(rates && rates.length)) return '<option value="'+esc(v)+'" selected>'+esc(v||'Loading the rate card…')+'</option>';
-    var known=v ? matRate_(v, kind) : null, groups={};
-    matPool_(kind).forEach(function(r){ var g=r.subcategory||'Other'; (groups[g]=groups[g]||[]).push(r); });
-    return '<option value=""'+(!v?' selected':'')+'>Choose from the rate card…</option>'+
+    var known=v ? matRate_(v, kind) : null, pool=matPool_(kind);
+    var inGroup=function(r){ return !group || matGroupOf_(r)===group; };
+    var opt=function(r){ return '<option value="'+esc(r.name)+'"'+(known && known.id===r.id?' selected':'')+'>'+esc(r.name)+'</option>'; };
+    var html='<option value=""'+(!v?' selected':'')+'>'+(group?'Choose a '+esc(group)+' material…':'Choose from the rate card…')+'</option>'+
       (v && !known ? '<option value="'+esc(v)+'" selected>⚠ '+esc(v)+': not on the rate card, pick one</option>' : '')+
-      Object.keys(groups).sort().map(function(g){
-        return '<optgroup label="'+esc(g)+'">'+groups[g].map(function(r){ return '<option value="'+esc(r.name)+'"'+(known && known.id===r.id?' selected':'')+'>'+esc(r.name)+'</option>'; }).join('')+'</optgroup>';
-      }).join('');
+      (known && !inGroup(known) ? '<option value="'+esc(known.name)+'" selected>Now: '+esc(known.name)+'</option>' : '');
+    if(group) return html+pool.filter(inGroup).map(opt).join('');
+    return html+matGroups_(kind).map(function(g){
+      return '<optgroup label="'+esc(g)+'">'+pool.filter(function(r){ return matGroupOf_(r)===g; }).map(opt).join('')+'</optgroup>';
+    }).join('');
   }
   function matSelectHtml_(kind, v, attrs){
     var off = v && rates && rates.length && !matRate_(v, kind);
-    return '<select '+attrs+' data-mat="'+kind+'"'+(off?' class="dsg-mat-off"':'')+'>'+matOptionsHtml_(kind, v)+'</select>';
+    var known = v && rates && rates.length ? matRate_(v, kind) : null, group = known ? matGroupOf_(known) : '';
+    var sel='<select '+attrs+' data-mat="'+kind+'"'+(off?' class="dsg-mat-off"':'')+'>'+matOptionsHtml_(kind, v, group)+'</select>';
+    if(kind==='edging') return sel;                                     // edging is one short list
+    return '<span class="dsg-mat-pick"><select class="dsg-mat-group" title="Filter like the rate card">'+matGroupOptionsHtml_(kind, group)+'</select>'+sel+'</span>';
   }
+  // the subcategory box re-filters the material box beside it (the material itself only changes when one is picked)
+  document.addEventListener('change', function(e){
+    var g=e.target; if(!g.classList || !g.classList.contains('dsg-mat-group')) return;
+    var m=g.parentNode.querySelector('select[data-mat]'); if(!m) return;
+    m.innerHTML=matOptionsHtml_(m.dataset.mat, m.value, g.value);
+    m.focus();
+  });
   // names the design uses that are not rate card materials (only what is really drawn: hidden options don't count)
   function designOffCard_(data){
     var out=[]; (data.materials||[]).forEach(function(m){ if(!matRate_(m.description, m.unitHint==='m'?'edging':'material') && out.indexOf(m.description)===-1) out.push(m.description); });
@@ -9480,7 +9506,10 @@
       Array.prototype.forEach.call(document.querySelectorAll('#dsg-form select[data-mat], #dsg-mats select[data-mat]'), function(sel){
         var path=sel.dataset.path, stored = path ? getPath_(design_.spec, path) : sel.value;
         stored = stored==null ? '' : String(stored);
-        sel.innerHTML=matOptionsHtml_(sel.dataset.mat, stored);
+        var known=stored ? matRate_(stored, sel.dataset.mat) : null, grp=known ? matGroupOf_(known) : '';
+        var gSel=sel.parentNode && sel.parentNode.querySelector('select.dsg-mat-group');
+        if(gSel) gSel.innerHTML=matGroupOptionsHtml_(sel.dataset.mat, grp);
+        sel.innerHTML=matOptionsHtml_(sel.dataset.mat, stored, gSel ? grp : '');
         sel.classList.toggle('dsg-mat-off', !!stored && !matRate_(stored, sel.dataset.mat));
         // same material, other spelling ("Oak veneer edging" / "Oak Veneer Edging"): store the rate card's own name
         if(path && sel.value && sel.value!==stored && normalize(sel.value)===normalize(stored)) setPath_(design_.spec, path, sel.value);
@@ -9521,7 +9550,7 @@
       if(boxId==='dsg-mats' && k==='code'){ var old=String(r.code||'').trim(), nu=String(v).trim(); partsSpec_()[partKeys_().parts].forEach(function(pt){ if(old && pt.mat===old) pt.mat=nu; if(old && pt.cover===old) pt.cover=nu; }); }
       r[k]=v;
       if(boxId==='dsg-mats' && k==='colour'){ var nc=niemannColour_(v); if(nc && nc.T && matThick_(r.material)!==nc.T){ var was=r.material; r.material=niemannMatFor_(was, nc.T);
-        var mi=box.querySelector('[data-ri="'+inp.dataset.ri+'"][data-rk="material"]'); if(mi){ if(mi.tagName==='SELECT') mi.innerHTML=matOptionsHtml_('material', r.material); mi.value=r.material; }
+        var mi=box.querySelector('[data-ri="'+inp.dataset.ri+'"][data-rk="material"]'); if(mi){ if(mi.tagName==='SELECT') mi.innerHTML=matOptionsHtml_('material', r.material); mi.value=r.material; var mg=mi.parentNode.querySelector('select.dsg-mat-group'); if(mg) mg.value=''; }
         designStatus_(nc.range+' '+nc.name+' comes in '+nc.size+': material changed from "'+(was||'')+'" to "'+r.material+'".'); } }
       if(boxId==='dsg-mats') renderPartList_(); markDesignDirty_();
     }); });
