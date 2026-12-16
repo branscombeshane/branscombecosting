@@ -195,7 +195,8 @@
     var parts = [];
     function edgeOf(mat, edge, len) { return mat && mat.edging ? [edge, len] : ['', 0]; }
     function part(name, qty, l, w, t, mat, edge, edgeLen, note) { var e = edgeOf(mat, edge, edgeLen); parts.push({ name: name, qty: qty, length: l, width: w, thickness: t, code: mat.code, material: mat.material, edge: e[0], edgeLen: e[1], edgeCode: mat.edgingCode, edgeName: mat.edging, note: note || '' }); }
-    var tw = s.topWrap || {}, wrapTop = tw.material ? tw : null, wrapUnder = tw.under === '' || tw.under == null ? 30 : Number(tw.under) || 0;
+    // a top wrap with no ref takes the next free M (16 Dec 2026: Pano's showed '()')
+    var tw = s.topWrap || {}, wrapTop = tw.material ? (String(tw.code || '').trim() ? tw : ownBoardRef_(s, 'topWrap', [ownBoardOn_(s, 'innerBoard') ? ownBoardRef_(s, 'innerBoard') : null, shelfBoardOn_(s) ? shelfBoardRef_(s) : null].filter(Boolean))) : null, wrapUnder = tw.under === '' || tw.under == null ? 30 : Number(tw.under) || 0;
     if (wrapTop) parts.push({ name: 'Top', qty: 1, length: W, width: topOver ? D : Dc, thickness: T, code: s.board.code, material: s.board.material, edge: '', edgeLen: 0, note: 'wrapped in ' + wrapTop.material + ' (' + wrapTop.code + ') over the edges, ' + wrapUnder + ' under' + (topOver ? '; runs over the doors' : '') });
     else part('Top', 1, W, topOver ? D : Dc, T, s.board, 'all round', 2 * (W + (topOver ? D : Dc)), topOver ? 'runs over the doors' : '');
     part('Side', 2, sideH, Dc, T, s.board, 'front, back, bottom', 2 * sideH + Dc);
@@ -571,9 +572,15 @@
         if (I.drw) { var by0 = top + (I.drawerTop + (I.drw - I.boxH) / 2) * k, bx0 = ox + Dc - (I.runner + 2) * k; out += rect(bx0, by0, I.runner * k, I.boxH * k, 0.2, 'none', DASH) + line(bx0, by0 + I.boxH * k + 0.6, bx0 + I.runner * k, by0 + I.boxH * k + 0.6, 0.4) + text(bx0 + I.runner * k / 2, by0 + I.boxH * k / 2 + 0.6, 'drawer', 1.5, { anchor: 'middle', fill: '#444' }); }
         for (var j = 1; j <= I.shelves; j++) { var sy = top + (I.lowTop + I.lowH * j / (I.shelves + 1)) * k - TS / 2; out += rect(ox + B + 0.1, sy, (m.Din - 1) * k, TS, 0.25, 'none', DASH); }
       } else {
-      var shy = m.tier ? top + (m.T + (m.H - m.T - m.tier.shelfTop) / 2) * k : top + H / 2;
-      out += rect(ox + B + 0.1, shy - TS / 2, (m.Din - 1) * k, TS, 0.25, 'none', DASH);
-      out += text(ox + B + 2, shy - TS / 2 - 1, 'shelf', 1.8);
+      // the shelves as the front view draws them (Shane, 16 Dec 2026: the section showed one shelf in the middle
+      // whatever the count): the first compartment that has shelves, the one the pin holes are dimensioned for
+      var sc0 = 0, shA = s.shelves || []; while (sc0 < shA.length - 1 && !(shA[sc0] > 0)) sc0++;
+      var nSh = shA[sc0] || 0, secH = m.tier ? (m.H - m.T - m.tier.shelfTop) * k : H - 2 * T;
+      for (var sj = 1; sj <= nSh; sj++) {
+        var sat = (m.shelfAt || [])[sj - 1], shy = sat && !m.tier ? top + H - T - (sat + (m.Ts || m.T)) * k : top + T + secH * sj / (nSh + 1) - TS / 2;
+        out += rect(ox + B + 0.1, shy, (m.Din - 1) * k, TS, 0.25, 'none', DASH);
+        out += text(ox + B + 2, shy - 1, 'shelf', 1.8);
+      }
       }
       if (m.tier) {
         var tt = m.tier;
@@ -643,11 +650,26 @@
     return out;
   }
   // the setting-out door's scale: 1:10 when it fits (its width beside the notes, its height above the cutting list), else smaller
-  function setoutDen(m, pw) { var L = [10, 15, 20, 25, 30, 40]; for (var i = 0; i < L.length; i++) if (m.doors[0] / L[i] <= pw * 0.55 && m.doorH / L[i] <= 64) return L[i]; return 40; }
+  // the setting-out scale: the largest door that leaves room for its notes (beside it, or under it) above the view
+  // title (Shane, 16 Dec 2026: Pano's notes ran over the title and the cutting list)
+  var SETOUT_Y0 = 134, SETOUT_YMAX = 199;
+  function setoutLayout(s, m, pw) {
+    var L = [10, 15, 20, 25, 30, 40], notes = setoutNotes(s, m), first = null;
+    function notesH(nw) { return notes.reduce(function (a, t) { return a + wrapLines(t, nw, 1.7).length * 1.7 * 1.3 + 1.2; }, 0); }
+    for (var i = 0; i < L.length; i++) {
+      if (!(m.doors[0] / L[i] <= pw * 0.55 && m.doorH / L[i] <= 64)) continue;
+      var dw = m.doors[0] / L[i], dh = m.doorH / L[i], nw = pw - dw - 14, lay;
+      lay = nw >= 40 ? { den: L[i], beside: true, h: Math.max(dh + 6, notesH(nw) + 2) } : { den: L[i], beside: false, h: dh + 8 + notesH(pw) };
+      if (!first) first = lay;
+      if (SETOUT_Y0 + lay.h <= SETOUT_YMAX) return lay;
+    }
+    return first || { den: 40, beside: m.doors[0] / 40 + 54 <= pw };
+  }
+  function setoutDen(s, m, pw) { return setoutLayout(s, m, pw).den; }
   // hardware setting out: one door seen from the inside, hinge cups and handle dimensioned, notes
   function cabSetout(s, m, x0, y0, pw) {
     var so = s.setout || {}, fromEnd = so.hingeFromEnd || 100, cup = so.cupDia || 35, cupE = so.cupFromEdge || 22, rows = so.pinRowsFromEdge || 37, pitch = so.pinPitch || 32;
-    var d = m.doors[0], H = m.doorH, kd = 1 / setoutDen(m, pw), dw = d * kd, dh = H * kd, out = '', op = openerItemFix(s.openers || {});
+    var d = m.doors[0], H = m.doorH, lay = setoutLayout(s, m, pw), kd = 1 / lay.den, dw = d * kd, dh = H * kd, out = '', op = openerItemFix(s.openers || {});
     var hingeLeft = m.hinge[0] === 'L';          // seen from the inside the hinge side is mirrored
     var hx = hingeLeft ? x0 + dw - cupE * kd : x0 + cupE * kd;
     out += rect(x0, y0, dw, dh, 0.3, '#efe4d2');
@@ -662,6 +684,14 @@
       out += vChain([y0, y0 + ft * kd].concat(len ? [y0 + (ft + len) * kd] : []), [ft].concat(len ? [len] : []), hingeLeft ? x0 - 5 : x0 + dw + 5, edgeX);
     }
     out += text(x0 + dw / 2, y0 + dh + 4, m.tier ? 'upper door 1, inside face' : 'door 1, inside face', 1.7, { anchor: 'middle', fill: '#555' });
+    var notes = setoutNotes(s, m);
+    var nx = x0 + dw + 14, nw = pw - dw - 14, ny = y0 + 2;
+    if (!lay.beside) { nx = x0; nw = pw; ny = y0 + dh + 8; }
+    notes.forEach(function (t) { out += wrap(t, nx, ny, nw, 1.7); ny += wrapLines(t, nw, 1.7).length * 1.7 * 1.3 + 1.2; });
+    return out;
+  }
+  function setoutNotes(s, m) {
+    var so = s.setout || {}, fromEnd = so.hingeFromEnd || 100, cup = so.cupDia || 35, cupE = so.cupFromEdge || 22, rows = so.pinRowsFromEdge || 37, pitch = so.pinPitch || 32, op = openerItemFix(s.openers || {});
     var notes = [
       'Hinges: Ø' + cup + ' cups, centre ' + cupE + ' from the hinge edge, ' + fromEnd + ' from top and bottom; ' + (m.tier ? m.hingesPerDoor + ' per upper door, ' + m.hingesLow + ' per lower door' : m.hingesPerDoor + ' per door') + '.',
       'Hinge plates: on the side / divider at the same heights, ' + rows + ' in from the front.'
@@ -684,24 +714,20 @@
       if (I.cuts.length) notes.push('Lower part: ' + (I.cuts.length + 1) + ' compartments, the divider centred behind the door gap, from ' + (I.hang ? 'the fixed shelf' : 'the top') + ' to ' + (m.tier ? 'the shelf over the lower doors' : 'the bottom') + '.');
     }
     if (m.noBase) notes.push('No base: the unit stands on another unit (or the floor).');
-    var nx = x0 + dw + 14, nw = 318 - nx, ny = y0 + 2;
-    if (nw < 40) { nx = x0; nw = pw; ny = y0 + dh + 8; }
-    notes.forEach(function (t) { var lines = Math.ceil(t.length / (nw / (1.7 * 0.5))); out += wrap(t, nx, ny, nw, 1.7); ny += lines * 1.7 * 1.3 + 1.2; });
-    return out;
+    return notes;
   }
   function baseTopView(s, m, ox, oy) {
     var k = m.k, L = m.frameL * k, Wd = m.frameW * k, tb = (s.base.tube || 0) * k, out = '';
     if (m.plinth) {
       var T2 = m.T * k, ib = (s.base.insetBack || 0) * k;
       out += rect(ox - s.base.insetX * k, oy - ib, m.W * k, m.D * k, 0.2, 'none', DASH);
-      out += text(ox - s.base.insetX * k + 1, oy - ib + m.D * k + 3, 'dashed: carcass outline above', 1.8, { fill: '#666' });
+      out += text(ox - s.base.insetX * k + 1, oy - ib + m.D * k + 3, 'dashed: carcass outline above' + (m.crossN ? ' · ' + m.crossN + ' cross member' + (m.crossN > 1 ? 's' : '') + (m.crossN === m.nc - 1 ? ' under the dividers' : '') : ''), 1.8, { fill: '#666' });   // one line: a second ran into the view title (16 Dec 2026)
       out += rect(ox, oy, L, Wd, 0.3, '#c9ab7f') + rect(ox + T2, oy + T2, L - 2 * T2, Wd - 2 * T2, 0.25, '#fff');
       out += rect(ox, oy, L, T2, 0.2, '#b8956a') + rect(ox, oy + Wd - T2, L, T2, 0.2, '#b8956a');
       for (var cm = 0; cm < m.crossN; cm++) {                       // cross members: under the dividers, else evenly
         var cxm = m.crossN === m.nc - 1 ? m.cuts[cm] - s.base.insetX : m.frameL * (cm + 1) / (m.crossN + 1);
         out += rect(ox + (cxm - m.T / 2) * k, oy + T2, T2, Wd - 2 * T2, 0.2, '#b8956a');
       }
-      if (m.crossN) out += text(ox - s.base.insetX * k + 1, oy - ib + m.D * k + 6.5, m.crossN + ' cross member' + (m.crossN > 1 ? 's' : '') + (m.crossN === m.nc - 1 ? ' under the dividers' : ''), 1.8, { fill: '#555' });
       out += hChain([ox, ox + L], [m.frameL], oy - 9, oy) + hChain([ox, ox + T2, ox + L - T2, ox + L], [m.T, m.frameL - 2 * m.T, m.T], oy - 4, oy);
       out += vChain([oy, oy + T2, oy + Wd - T2, oy + Wd], [m.T, m.frameW - 2 * m.T, m.T], ox + L + 5, ox + L);
       return out;
@@ -916,9 +942,13 @@
     return svgDoc(out);
   }
 
-  function wrap(t, x, y, width, size) {     // crude word wrap (average glyph width ~0.5em)
+  function wrapLines(t, width, size) {      // crude word wrap (average glyph width ~0.5em)
     var words = String(t).split(' '), lines = [''], max = width / (size * 0.5);
     words.forEach(function (wd) { var cur = lines[lines.length - 1]; if ((cur + ' ' + wd).trim().length > max) lines.push(wd); else lines[lines.length - 1] = (cur + ' ' + wd).trim(); });
+    return lines;
+  }
+  function wrap(t, x, y, width, size) {
+    var lines = wrapLines(t, width, size);
     return lines.map(function (l, i) { return text(x, y + i * size * 1.3, l, size); }).join('');
   }
   function svgDoc(body) {
@@ -1059,7 +1089,7 @@
         var k = m.k, sx = 24 + m.W * k + 34, px = Math.min(sx, 232);
         return frontView(s, m, 24, 104, false) + viewTitle(24, 118, 1, 'CARCASS FRONT (doors off)', m.scale) +
           sideView(s, m, sx, 104, true) + viewTitle(sx, 118, 2, 'CARCASS SIDE SECTION', m.scale) +
-          cabSetout(s, m, px + 6, 134, 318 - px - 6) + viewTitle(px, 205, 4, 'HARDWARE SETTING OUT', '1:' + setoutDen(m, 318 - px - 6)) +
+          cabSetout(s, m, px + 6, SETOUT_Y0, 318 - px - 6) + viewTitle(px, 205, 4, 'HARDWARE SETTING OUT', '1:' + setoutDen(s, m, 318 - px - 6)) +
           (m.noBase ? '' : baseTopView(s, m, 24 + s.base.insetX * k, 146) + viewTitle(24, 204, 3, m.plinth ? 'PLINTH, PLAN' : 'STEEL BASE, PLAN', m.scale));
       }
     }
