@@ -1288,7 +1288,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-17.2';
+  var BATTEN_VERSION = '2026-12-17.3';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -6766,11 +6766,16 @@
     if(!payrollData){ body.innerHTML=''; stats.innerHTML=''; return; }
     var P=payrollData, ml=pdMonthLabel_(payrollMonth);
     var adjTot={}; (P.departments||[]).forEach(function(d){ Object.keys(d.adjustments||{}).forEach(function(k){ adjTot[k]=(adjTot[k]||0)+d.adjustments[k]; }); });
-    var plus=['overtime','commission','bonus','other'].reduce(function(t,k){ return t+(adjTot[k]||0); },0);
-    var minus=['absent','lateIn','deductions','advanceRepayment'].reduce(function(t,k){ return t+(adjTot[k]||0); },0);
+    // signs from PD_MEASURES_, so a new type (e.g. Unpaid days) is never left out of the tile
+    var plus=PD_MEASURES_.filter(function(x){ return x[0]!=='total' && x[2]>0; }).reduce(function(t,x){ return t+(adjTot[x[0]]||0); },0);
+    var minus=PD_MEASURES_.filter(function(x){ return x[2]<0; }).reduce(function(t,x){ return t+(adjTot[x[0]]||0); },0);
+    // Gross / Net under the Basic total (Shane, 17 Dec 2026): from this month's payroll run, else the payslip previews
+    var gnSrc = P.totalGross==null || !P.headcount ? '' : P.grossNetFromRun===P.headcount ? 'from the payroll run' : P.grossNetFromRun ? P.grossNetFromRun+' from the run, rest preview' : 'preview until payroll is run';
+    var gnRow = function(l,v){ return '<div style="display:flex;justify-content:space-between;gap:8px;white-space:nowrap;"><span>'+l+'</span><b class="num">'+esc(money(v))+'</b></div>'; };
+    var gn = P.totalGross!=null ? '<div style="font-size:12px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);line-height:1.6;">'+gnRow('Gross',P.totalGross)+gnRow('Net (paid out)',P.totalNet)+(gnSrc?'<div style="font-size:11px;color:var(--ink-soft);">'+esc(gnSrc)+'</div>':'')+'</div>' : '';
     stats.innerHTML =
       '<div class="stat" data-pd="people" style="cursor:pointer;" title="See everyone on payroll this month"><span class="label">Headcount (active)</span><span class="value num">'+P.headcount+'</span><div style="font-size:11px;color:var(--ink-soft);">Employees</div></div>'+
-      '<div class="stat total" data-pd="cost" style="cursor:pointer;" title="See each person\'s Basic salary"><span class="label">Total monthly cost</span><span class="value num">'+money(P.totalMonthlyCost)+'</span><div style="font-size:11px;color:var(--ink-soft);">Basic salaries, '+esc(ml)+'</div></div>'+
+      '<div class="stat total" data-pd="cost" style="cursor:pointer;" title="See each person\'s Basic, Gross and Net"><span class="label">Total monthly cost</span><span class="value num">'+money(P.totalMonthlyCost)+'</span><div style="font-size:11px;color:var(--ink-soft);">Basic salaries, '+esc(ml)+'</div>'+gn+'</div>'+
       '<div class="stat" data-pd="adj" style="cursor:pointer;" title="See every adjustment this month"><span class="label">Adjustments</span><span class="value num">'+(plus?'+'+money(plus):'R 0.00')+'</span><div style="font-size:11px;color:var(--ink-soft);">'+(minus?'−'+esc(money(minus))+' off pay':'nothing off pay')+'</div></div>'+
       '<div class="stat" data-pd="final" style="cursor:pointer;" title="Open Pay status"><span class="label">Payslips finalized</span><span class="value num">'+P.processedCount+' / '+P.headcount+'</span><div style="font-size:11px;color:var(--ink-soft);">'+esc(ml)+'</div></div>';
     var depts=(P.departments||[]).slice().sort(function(a,b){ return b.total-a.total; });
@@ -6817,10 +6822,12 @@
           '</tbody></table></div>' : '<div class="empty">No adjustments this month.</div>'));
       return;
     }
-    pdShowModal_('<div style="font-size:16px;font-weight:600;">'+(which==='cost'?'Basic salaries, ':'On payroll, ')+esc(ml)+'</div><div class="sub" style="margin:4px 0 10px;">'+people.length+' people. The month\'s Basic salary (a one-month change or a part month shows here).</div>'+
-      '<div class="table-wrap"><table class="pd-table"><thead><tr><th>Name</th><th>Department</th><th>Basic salary</th></tr></thead><tbody>'+
-      people.map(function(e){ return '<tr><td>'+esc(e.name)+'</td><td style="text-align:left;">'+esc(e.department||'—')+'</td><td>'+esc(money(e.amount))+(e.amountOverridden||e.amountProrated?' <span class="chip">this month</span>':'')+'</td></tr>'; }).join('')+
-      '<tr><td style="font-weight:700;">Total</td><td></td><td style="font-weight:700;">'+esc(money(P.totalMonthlyCost))+'</td></tr></tbody></table></div>');
+    var withGn = which==='cost' && P.totalGross!=null;
+    var gnCells = function(e){ return withGn ? '<td>'+(e.monthGross!=null?esc(money(e.monthGross)):'–')+'</td><td>'+(e.monthNet!=null?esc(money(e.monthNet)):'–')+(e.monthGross!=null && !e.monthFromRun?' <span class="chip" title="Payslip preview: payroll not run for them yet">preview</span>':'')+'</td>' : ''; };
+    pdShowModal_('<div style="font-size:16px;font-weight:600;">'+(which==='cost'?'Basic, Gross and Net, ':'On payroll, ')+esc(ml)+'</div><div class="sub" style="margin:4px 0 10px;">'+people.length+' people. The month\'s Basic salary (a one-month change or a part month shows here).'+(withGn?' Gross = Basic plus overtime, commission and bonus, less absent, unpaid days and late in. Net = what is paid out: Gross less PAYE, UIF, retirement and medical, less deductions and advance repaid. Figures from this month\'s payroll run, or the payslip preview where it has not been run yet.':'')+'</div>'+
+      '<div class="table-wrap"><table class="pd-table"><thead><tr><th>Name</th><th>Department</th><th>Basic salary</th>'+(withGn?'<th>Gross</th><th>Net</th>':'')+'</tr></thead><tbody>'+
+      people.map(function(e){ return '<tr><td>'+esc(e.name)+'</td><td style="text-align:left;">'+esc(e.department||'—')+'</td><td>'+esc(money(e.amount))+(e.amountOverridden||e.amountProrated?' <span class="chip">this month</span>':'')+'</td>'+gnCells(e)+'</tr>'; }).join('')+
+      '<tr><td style="font-weight:700;">Total</td><td></td><td style="font-weight:700;">'+esc(money(P.totalMonthlyCost))+'</td>'+(withGn?'<td style="font-weight:700;">'+esc(money(P.totalGross))+'</td><td style="font-weight:700;">'+esc(money(P.totalNet))+'</td>':'')+'</tr></tbody></table></div>');
   }
   // A department: each earlier run month, this month, the average and the comparison; each row opens to its people.
   function pdOpenDept_(dept){
