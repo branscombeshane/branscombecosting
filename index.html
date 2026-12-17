@@ -1288,7 +1288,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-16.1';
+  var BATTEN_VERSION = '2026-12-17.1';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -5948,7 +5948,11 @@
   // Display-only helper for the +/- prefix in the Pay Adjustments "This month" summary
   // column — spans both pre-tax (Absent, reduces Gross) and post-tax (Deduction,
   // AdvanceRepayment, reduce Net) subtraction types; it isn't used for any tax math.
-  var ADJ_NET_SUBTRACT_TYPES = ['Absent','Late','Deduction','AdvanceRepayment'];
+  var ADJ_NET_SUBTRACT_TYPES = ['Absent','Late','Unpaid','Deduction','AdvanceRepayment'];
+  // shown names (type keys stay as stored); Unpaid days (17 Dec 2026): days not paid for that are not absence, e.g. the
+  // Christmas shutdown for someone without enough leave - day rate off Gross before tax like Absent, no effect on the bonus
+  var ADJ_TYPE_LABEL_ = { Unpaid:'Unpaid days' };
+  function adjTypeLabel_(t){ return ADJ_TYPE_LABEL_[t] || t; }
 
   function defaultPayrollMonth_(){
     var d = new Date(); var m = d.getMonth()+1;
@@ -6728,7 +6732,7 @@
   // row opens to the people behind it. Red = at least 25% and R250 above the average.
   var PD_MEASURES_ = [
     ['total','Basic salaries',1], ['overtime','Overtime',1], ['commission','Commission',1], ['bonus','Bonus',1], ['other','Other',1],
-    ['absent','Absent',-1], ['lateIn','Late in',-1], ['deductions','Deductions',-1], ['advanceRepayment','Advance repaid',-1]
+    ['absent','Absent',-1], ['unpaid','Unpaid days',-1], ['lateIn','Late in',-1], ['deductions','Deductions',-1], ['advanceRepayment','Advance repaid',-1]
   ];
   var PD_HIGH_PCT_ = 25, PD_HIGH_MIN_RAND_ = 250;
   function pdMonthLabel_(m){ var p=String(m||'').split('-'); return p.length===2 ? C2P_MON_[+p[1]-1]+' '+p[0] : String(m||''); }
@@ -6805,7 +6809,7 @@
     if(which==='adj'){
       var rows=[];
       people.forEach(function(e){ var c=(emp[e.id]||{}).cur||{}; PD_MEASURES_.forEach(function(x){ if(x[0]!=='total' && c[x[0]]) rows.push([e, x, c[x[0]]]); }); });
-      pdShowModal_('<div style="font-size:16px;font-weight:600;">Adjustments, '+esc(ml)+'</div><div class="sub" style="margin:4px 0 10px;">Every Pay Adjustment this month (advances given are not part of a month). Absent, Late in, Deductions and Advance repaid come off pay.</div>'+
+      pdShowModal_('<div style="font-size:16px;font-weight:600;">Adjustments, '+esc(ml)+'</div><div class="sub" style="margin:4px 0 10px;">Every Pay Adjustment this month (advances given are not part of a month). Absent, Unpaid days, Late in, Deductions and Advance repaid come off pay.</div>'+
         (rows.length ? '<div class="table-wrap"><table class="pd-table"><thead><tr><th>Name</th><th>Department</th><th>Type</th><th>Amount</th></tr></thead><tbody>'+
           rows.map(function(r){ return '<tr><td>'+esc(r[0].name)+'</td><td style="text-align:left;">'+esc(r[0].department||'—')+'</td><td style="text-align:left;">'+esc(r[1][1])+'</td><td'+(r[1][2]<0?' class="pd-neg"':'')+'>'+(r[1][2]<0?'−':'')+esc(money(r[2]))+'</td></tr>'; }).join('')+
           '</tbody></table></div>' : '<div class="empty">No adjustments this month.</div>'));
@@ -6853,7 +6857,7 @@
       var el=pdShowModal_('<div style="font-size:16px;font-weight:600;">'+esc(dept||'—')+' — '+esc(pdMonthLabel_(payrollMonth))+' vs monthly average</div>'+
         '<div class="sub" style="margin:4px 0 10px;">'+(avgObj ? 'Average of the '+avgObj.n+' earlier month'+(avgObj.n===1?'':'s')+' payroll was run for ('+esc(pdMonthLabel_(avgObj.months[0]))+(avgObj.n>1?' – '+esc(pdMonthLabel_(avgObj.months[avgObj.n-1])):'')+'). Red = at least '+PD_HIGH_PCT_+'% and '+esc(money(PD_HIGH_MIN_RAND_))+' above average.' : 'No earlier payroll runs to compare with yet.')+'</div>'+
         '<div class="table-wrap"><table class="pd-table"><thead><tr>'+th+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
-        '<div class="sub" style="margin-top:10px;font-size:12px;">Click a row heading to see who makes up each figure. Earlier months come from the payroll runs. People count under their current department, so a transfer moves their history with them. Absent, Late in, Deductions and Advance repaid come off pay.</div>');
+        '<div class="sub" style="margin-top:10px;font-size:12px;">Click a row heading to see who makes up each figure. Earlier months come from the payroll runs. People count under their current department, so a transfer moves their history with them. Absent, Unpaid days, Late in, Deductions and Advance repaid come off pay.</div>');
       el.querySelectorAll('.pd-toggle').forEach(function(b){ b.addEventListener('click', function(){ var k=b.dataset.k; expanded[k]=!expanded[k]; paint_(); }); });
     }
     paint_();
@@ -7132,10 +7136,10 @@
         if(q){
           var qn = String(Math.round(q*100)/100);
           if(it.type==='Overtime') qty = ' ('+qn+' h)';
-          else if(it.type==='Absent') qty = ' ('+qn+(q===1?' day':' days')+')';
+          else if(it.type==='Absent' || it.type==='Unpaid') qty = ' ('+qn+(q===1?' day':' days')+')';
           else if(it.type==='Late') qty = ' ('+qn+' min)';
         }
-        return sign+money(it.amount)+' '+it.type+qty;
+        return sign+money(it.amount)+' '+adjTypeLabel_(it.type)+qty;
       }).join(', ') : '—';
       var statusChip = e.status==='finalized' ? '<span class="chip good">Finalized</span>' : (e.status==='in_progress' ? '<span class="chip">Saved</span>' : '<span class="chip warn">Not started</span>');
       return '<tr class="adj-emp-row'+(expandedAdjEmployeeId===e.id?' active-row':'')+'" data-id="'+e.id+'">' +
@@ -7436,15 +7440,15 @@
     var itemsHtml = items.length ? (
       '<table><thead><tr><th>Type</th><th class="num">Amount</th><th>Note</th><th></th></tr></thead><tbody>' +
       items.map(function(it){
-        var qtySuffix = it.type==='Overtime' && it.hours ? ' ('+it.hours+'h)' : (it.type==='Absent' && it.hours ? ' ('+it.hours+'d)' : (it.type==='Late' && it.hours ? ' ('+it.hours+' min)' : ''));
-        return '<tr data-id="'+it.id+'"><td>'+esc(it.type)+qtySuffix+'</td><td class="num">'+money(it.amount)+'</td><td>'+c2pNoteHtml_(it.note)+'</td><td><button class="btn small danger adj-item-del">Delete</button></td></tr>';
+        var qtySuffix = it.type==='Overtime' && it.hours ? ' ('+it.hours+'h)' : ((it.type==='Absent' || it.type==='Unpaid') && it.hours ? ' ('+it.hours+'d)' : (it.type==='Late' && it.hours ? ' ('+it.hours+' min)' : ''));
+        return '<tr data-id="'+it.id+'"><td>'+esc(adjTypeLabel_(it.type))+qtySuffix+'</td><td class="num">'+money(it.amount)+'</td><td>'+c2pNoteHtml_(it.note)+'</td><td><button class="btn small danger adj-item-del">Delete</button></td></tr>';
       }).join('') + '</tbody></table>'
     ) : '<div class="empty">No adjustments yet this month.</div>';
 
     // AdvanceGiven isn't offered here — a cash advance is recorded any time through
     // the separate "Give advance" button below, not as a month-scoped adjustment.
-    var typeOptions = ['Commission','Bonus','Overtime','Absent','Late','Deduction','AdvanceRepayment'].map(function(t){
-      return '<option value="'+t+'">'+t+'</option>';
+    var typeOptions = ['Commission','Bonus','Overtime','Absent','Unpaid','Late','Deduction','AdvanceRepayment'].map(function(t){
+      return '<option value="'+t+'">'+esc(adjTypeLabel_(t))+'</option>';
     }).join('');
 
     var basicSalaryNote = e.amountOverridden
@@ -7527,14 +7531,15 @@
     function syncOvertimeFields(){
       var isOt = typeSel.value==='Overtime';
       var isAbsent = typeSel.value==='Absent';
+      var isUnpaid = typeSel.value==='Unpaid';
       var isLate = typeSel.value==='Late';
-      hoursField.hidden = !(isOt || isAbsent || isLate);
+      hoursField.hidden = !(isOt || isAbsent || isUnpaid || isLate);
       if(isOt){
         hoursLabel.textContent = 'Hours (paid at ' + OVERTIME_RATE_MULTIPLIER + '× ' + (e.hourRate ? money(e.hourRate) + '/hr' : 'the hourly rate') + ')';
         amountInput.value = (hoursInput.value && e.hourRate) ? round2Js_(Number(hoursInput.value)*e.hourRate*OVERTIME_RATE_MULTIPLIER) : '';
         amountInput.readOnly = true; amountField.style.opacity = .7;
-      } else if(isAbsent){
-        hoursLabel.textContent = 'Days absent';
+      } else if(isAbsent || isUnpaid){
+        hoursLabel.textContent = isUnpaid ? 'Unpaid days (at '+(e.dayRate ? money(e.dayRate)+'/day' : 'the day rate')+')' : 'Days absent';
         amountInput.value = (hoursInput.value && e.dayRate) ? round2Js_(Number(hoursInput.value)*e.dayRate) : '';
         amountInput.readOnly = true; amountField.style.opacity = .7;
       } else if(isLate){
@@ -7569,8 +7574,9 @@
       errBox.textContent = '';
       if(type==='Overtime' && (!hours||hours<=0)){ errBox.textContent='Enter the number of overtime hours.'; return; }
       if(type==='Absent' && (!hours||hours<=0)){ errBox.textContent='Enter the number of days absent.'; return; }
+      if(type==='Unpaid' && (!hours||hours<=0)){ errBox.textContent='Enter the number of unpaid days.'; return; }
       if(type==='Late' && (!hours||hours<=0)){ errBox.textContent='Enter the number of minutes late.'; return; }
-      if(type!=='Overtime' && type!=='Absent' && type!=='Late' && (!amount||amount<=0)){ errBox.textContent='Amount must be a positive number.'; return; }
+      if(type!=='Overtime' && type!=='Absent' && type!=='Unpaid' && type!=='Late' && (!amount||amount<=0)){ errBox.textContent='Amount must be a positive number.'; return; }
 
       withBusy_(addBtn, apiRead('addAdjustment', { employeeId:e.id, month:payrollMonth, type:type, amount:amount, hours:hours, note:note }), 'Adding…').then(function(res){
         if(res && res.ok) loadPayrollAdjustments();
@@ -8143,8 +8149,9 @@
     if(adj.Bonus) earnings.push([withNote_('Bonus','Bonus'), money(adj.Bonus)]);
     if(adj.Overtime) earnings.push([withNote_('Overtime'+(c.overtimeHours?' ('+c.overtimeHours+' hrs)':''),'Overtime'), money(adj.Overtime)]);
     if(adj.Absent) earnings.push([withNote_('Absent'+(c.absentDays?' ('+c.absentDays+' days)':''),'Absent'), '-'+money(adj.Absent)]);
+    if(adj.Unpaid) earnings.push([withNote_('Unpaid days'+(c.unpaidDays?' ('+c.unpaidDays+' days)':''),'Unpaid'), '-'+money(adj.Unpaid)]);
     if(adj.Late) earnings.push([withNote_('Late'+(c.lateMinutes?' ('+c.lateMinutes+' min)':''),'Late'), '-'+money(adj.Late)]);
-    var earningsTotal = (c.baseAmount||0) + (adj.Commission||0) + (adj.Bonus||0) + (adj.Overtime||0) - (adj.Absent||0) - (adj.Late||0);
+    var earningsTotal = (c.baseAmount||0) + (adj.Commission||0) + (adj.Bonus||0) + (adj.Overtime||0) - (adj.Absent||0) - (adj.Unpaid||0) - (adj.Late||0);
 
     var deductions = [];
     deductions.push(['Paye As You Earn (PAYE)', money(c.paye)]);
@@ -8290,8 +8297,9 @@
     if(adj.Bonus) earnings.push([withNote_('Bonus','Bonus'), money(adj.Bonus)]);
     if(adj.Overtime) earnings.push([withNote_('Overtime'+(c.overtimeHours?' ('+c.overtimeHours+' hrs)':''),'Overtime'), money(adj.Overtime)]);
     if(adj.Absent) earnings.push([withNote_('Absent'+(c.absentDays?' ('+c.absentDays+' days)':''),'Absent'), '-'+money(adj.Absent)]);
+    if(adj.Unpaid) earnings.push([withNote_('Unpaid days'+(c.unpaidDays?' ('+c.unpaidDays+' days)':''),'Unpaid'), '-'+money(adj.Unpaid)]);
     if(adj.Late) earnings.push([withNote_('Late'+(c.lateMinutes?' ('+c.lateMinutes+' min)':''),'Late'), '-'+money(adj.Late)]);
-    var earningsTotal = (c.baseAmount||0) + (adj.Commission||0) + (adj.Bonus||0) + (adj.Overtime||0) - (adj.Absent||0) - (adj.Late||0);
+    var earningsTotal = (c.baseAmount||0) + (adj.Commission||0) + (adj.Bonus||0) + (adj.Overtime||0) - (adj.Absent||0) - (adj.Unpaid||0) - (adj.Late||0);
 
     var deductions = [];
     deductions.push(['Paye As You Earn (PAYE)', money(c.paye)]);
