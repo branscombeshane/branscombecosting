@@ -1336,7 +1336,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-26.1';
+  var BATTEN_VERSION = '2026-12-26.2';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -6941,7 +6941,7 @@
   // Branscombe's own profit = Sage's profit - income from the other companies + costs of the house (and anything
   // marked private or bought for the other companies). Server: Code.gs getFinancials / getFinancialRows /
   // setFinancialRule over the Sage books read every night. Every figure opens the invoices and payments behind it.
-  var FIN_BUCKET_ = { own:'Branscombe\'s own', group:'Other companies', house:'House', 'private':'Private' };
+  var FIN_BUCKET_ = { recurring:'Recurring invoices out, rest own', own:'Branscombe\'s own', group:'Other companies', house:'House', 'private':'Private' };
   var finData_=null, finPeriod_='', finErr_='', finBusy_=false, finSeq_=0, finPicked_={};
   function finMon_(m){ return pdMonthLabel_(m); }
   function finPeriods_(){
@@ -7007,16 +7007,16 @@
     return h;
   }
   function finSelect_(key, bucket, why, income){
-    var bs=income?['own','group']:['own','house','private','group'];
+    var bs=income?(bucket==='recurring'?['recurring','own','group']:['own','group']):['own','house','private','group'];
     return '<select data-key="'+esc(key)+'" aria-label="Count as">'+(why==='auto'?'':'<option value="">Back to automatic</option>')+bs.map(function(b){ return '<option value="'+b+'"'+(b===bucket?' selected':'')+'>'+esc(FIN_BUCKET_[b])+(b===bucket&&why==='auto'?' (automatic)':'')+'</option>'; }).join('')+'</select>';
   }
   function finIncomeHtml_(){
     var F=finData_, t=F.totals, acc=F.accounts.filter(function(a){ return a.income; });
-    return '<div class="stats">'+finTile_('ownincome','Branscombe\'s own income',t.ownIncome,'its own customers',' total')+finTile_('group','Income from other companies',t.groupIncome,F.customers.filter(function(c){ return c.bucket==='group'; }).length+' companies')+finTile_('allincome','All income in Sage',t.sageIncome,'invoices less credit notes')+'</div>'+
-      '<div class="panel"><div class="sub" style="margin-bottom:10px;">Customers on your recurring invoices in Sage count as your other companies, with everything else invoiced to them too. Change any of them here.</div><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Customer</th><th>Invoices</th><th>Total</th><th class="l">Count as</th></tr></thead><tbody>'+
-      F.customers.map(function(c){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="customer" data-id="'+esc(c.id)+'" data-name="'+esc(c.name)+'">'+esc(c.name||'No name')+'</button>'+(c.recurring?' <span class="chip">recurring</span>':'')+'</td><td class="num">'+c.n+'</td>'+finCell_(c.total)+'<td class="l">'+finSelect_('customer|'+c.id,c.bucket,c.why,true)+'</td></tr>'; }).join('')+
-      acc.map(function(a){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="account" data-id="'+esc(a.id)+'" data-name="'+esc(a.name)+'">'+esc(a.name)+'</button></td><td></td>'+finCell_(a.total)+'<td></td></tr>'; }).join('')+
-      '<tr class="sum"><td class="l">Total</td><td></td>'+finCell_(t.sageIncome)+'<td></td></tr></tbody></table></div></div>';
+    return '<div class="stats">'+finTile_('ownincome','Branscombe\'s own income',t.ownIncome,'incl. once-off work for your other companies',' total')+finTile_('group','Income from other companies',t.groupIncome,'taken out')+finTile_('allincome','All income in Sage',t.sageIncome,'invoices less credit notes')+'</div>'+
+      '<div class="panel"><div class="sub" style="margin-bottom:10px;">Your other companies are the customers on your recurring invoices in Sage. Their recurring invoices are taken out; anything else they buy stays in as income. Click a customer to see each invoice and move single ones.</div><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Customer</th><th>Invoices</th><th>Total</th><th>Own income</th><th>Taken out</th><th class="l">Count as</th></tr></thead><tbody>'+
+      F.customers.map(function(c){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="customer" data-id="'+esc(c.id)+'" data-name="'+esc(c.name)+'">'+esc(c.name||'No name')+'</button>'+(c.recurring?' <span class="chip">recurring</span>':'')+'</td><td class="num">'+c.n+'</td>'+finCell_(c.total)+finCell_(c.own)+finCell_(c.group)+'<td class="l">'+finSelect_('customer|'+c.id,c.bucket,c.why,true)+'</td></tr>'; }).join('')+
+      acc.map(function(a){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="account" data-id="'+esc(a.id)+'" data-name="'+esc(a.name)+'">'+esc(a.name)+'</button></td><td></td>'+finCell_(a.total)+finCell_(a.own)+finCell_(a.group)+'<td></td></tr>'; }).join('')+
+      '<tr class="sum"><td class="l">Total</td><td></td>'+finCell_(t.sageIncome)+finCell_(t.ownIncome)+finCell_(t.groupIncome)+'<td></td></tr></tbody></table></div></div>';
   }
   function finCostsHtml_(){
     var F=finData_, t=F.totals, list=F.accounts.filter(function(a){ return !a.income; }), grp=!!t.groupCosts;
@@ -7062,7 +7062,7 @@
       var el=pdShowModal_(head+all+(r.hasOffPl?'<div class="sub" style="margin-bottom:8px;">Lines marked "asset" were never in the profit and are not in the total.</div>':'')+(r.count>r.rows.length?'<div class="sub" style="margin-bottom:8px;">Showing the newest '+r.rows.length+' of '+r.count+' lines. Choose a shorter period to see the rest.</div>':'')+
         (rows.length?'<div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Date</th><th class="l">Details</th><th class="l">Account</th><th>Amount</th><th class="l">Count as</th></tr></thead><tbody>'+rows.map(function(x){
           var a=mixed&&!x.income?-x.amount:x.amount;
-          return '<tr><td class="l">'+esc(x.kind==='other'?finMon_(x.date.slice(0,7)):x.date)+'</td><td class="l w">'+(x.kind==='inv'||x.kind==='crn'?'<b>'+esc(x.who)+'</b> '+esc(x.text):x.kind==='other'?'<b>'+esc(x.who)+'</b> <span class="sub">'+esc(x.text)+'</span>':esc(x.text)+(q.what!=='payee'&&x.who?' <button type="button" class="fin-link" style="font-weight:400;font-size:12px;" data-payee="'+esc(x.who)+'">all to '+esc(x.who)+'</button>':''))+'</td><td class="l">'+esc(x.account)+(x.offPl?' <span class="chip">asset</span>':'')+'</td>'+finCell_(a)+'<td class="l">'+(x.key?finSelect_(x.key,x.bucket,x.why==='row'?'row':'auto',x.kind==='inv'||x.kind==='crn').replace(/ \(automatic\)/g,''):esc(FIN_BUCKET_[x.bucket]))+'</td></tr>'; }).join('')+
+          return '<tr><td class="l">'+esc(x.kind==='other'?finMon_(x.date.slice(0,7)):x.date)+'</td><td class="l w">'+(x.kind==='inv'||x.kind==='crn'?'<b>'+esc(x.who)+'</b> '+esc(x.text)+(x.recurring?' <span class="chip">recurring</span>':''):x.kind==='other'?'<b>'+esc(x.who)+'</b> <span class="sub">'+esc(x.text)+'</span>':esc(x.text)+(q.what!=='payee'&&x.who?' <button type="button" class="fin-link" style="font-weight:400;font-size:12px;" data-payee="'+esc(x.who)+'">all to '+esc(x.who)+'</button>':''))+'</td><td class="l">'+esc(x.account)+(x.offPl?' <span class="chip">asset</span>':'')+'</td>'+finCell_(a)+'<td class="l">'+(x.key?finSelect_(x.key,x.bucket,x.why==='row'?'row':'auto',x.kind==='inv'||x.kind==='crn').replace(/ \(automatic\)/g,''):esc(FIN_BUCKET_[x.bucket]))+'</td></tr>'; }).join('')+
           '<tr class="sum"><td class="l">Total</td><td></td><td></td>'+finCell_(r.count>r.rows.length&&!sug&&!mixed?r.total:total)+'<td></td></tr></tbody></table></div>':'<div class="empty">Nothing here for this period.</div>'));
       el.querySelectorAll('select[data-key]').forEach(function(x){ x.addEventListener('change', function(){ finSet_([x.dataset.key], x.value, x, load); }); });
       el.querySelectorAll('button[data-payee]').forEach(function(x){ x.addEventListener('click', function(){ finRows_(x.dataset.payee, { what:'payee', side:'', id:x.dataset.payee }, ''); }); });
