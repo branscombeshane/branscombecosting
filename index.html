@@ -695,6 +695,7 @@
       <button class="mode-btn" data-mode="financials"><span>Financials</span><span class="chev">&#9662;</span></button>
       <div class="nav-section-body" data-mode-group="financials" hidden>
         <button class="navbtn" data-view="fin-profit">Own profit</button>
+        <button class="navbtn" data-view="fin-workshop">Workshop GP</button>
         <button class="navbtn" data-view="fin-check">To check</button>
         <button class="navbtn" data-view="fin-income">Income</button>
         <button class="navbtn" data-view="fin-costs">Costs</button>
@@ -1141,6 +1142,12 @@
     <div class="fin-body"></div>
   </section>
 
+  <section class="view" id="view-fin-workshop" hidden>
+    <div class="sheet-head"><h1>Workshop GP</h1><div class="sub">What the workshop's own work makes after materials and factory wages, without the finishes for shops</div></div>
+    <div class="fin-bar"></div>
+    <div class="fin-body"></div>
+  </section>
+
   <section class="view" id="view-fin-check" hidden>
     <div class="sheet-head"><h1>To check</h1><div class="sub">Costs still counted as Branscombe's own that look like the house or private spending</div></div>
     <div class="fin-bar"></div>
@@ -1336,7 +1343,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-26.2';
+  var BATTEN_VERSION = '2026-12-26.3';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1809,7 +1816,7 @@
     if(view==='design-edit' && v!=='design-edit' && designDirty_ && !confirm('Leave without saving your changes to this design?')) return;
     if(/^design-/.test(v)){ appMode='design'; Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function(b){ b.classList.toggle('active', b.dataset.mode==='design'); }); ['design','costing','payroll','attendance','financials'].forEach(function(m){ setAccordionOpen_(m, m==='design'); }); }
     if(view==='design-edit' && v!=='design-edit') designDirty_=false;
-    ['design-new','design-list','design-edit','new','quotes','rates','payroll','payroll-settings','settings','production','att-daily','att-shifts','att-holidays','att-leave','att-missed','attendance','att-push','admin','fin-profit','fin-check','fin-income','fin-costs'].forEach(function(name){
+    ['design-new','design-list','design-edit','new','quotes','rates','payroll','payroll-settings','settings','production','att-daily','att-shifts','att-holidays','att-leave','att-missed','attendance','att-push','admin','fin-profit','fin-workshop','fin-check','fin-income','fin-costs'].forEach(function(name){
       document.getElementById('view-'+name).hidden = (name!==v);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.navbtn'), function(b){
@@ -6971,7 +6978,7 @@
     if(finErr_){ body.innerHTML='<div class="status-msg error">'+esc(finErr_)+'</div>'; return; }
     if(!finData_){ body.innerHTML='<div class="status-msg thinking">Loading the Sage figures…</div>'; return; }
     if(finData_.from!==R.from || finData_.to!==R.to){ body.innerHTML='<div class="status-msg thinking">Loading '+esc(R.from===R.to?finMon_(R.from):finMon_(R.from)+' to '+finMon_(R.to))+'…</div>'; return; }
-    body.innerHTML=finWarnings_()+({ 'fin-profit':finProfitHtml_, 'fin-check':finCheckHtml_, 'fin-income':finIncomeHtml_, 'fin-costs':finCostsHtml_ })[view]();
+    body.innerHTML=finWarnings_()+({ 'fin-profit':finProfitHtml_, 'fin-workshop':finWorkshopHtml_, 'fin-check':finCheckHtml_, 'fin-income':finIncomeHtml_, 'fin-costs':finCostsHtml_ })[view]();
     body.querySelectorAll('[data-fin]').forEach(function(b){ var go=function(){ finGo_(b); }; b.addEventListener('click', go); if(b.tagName!=='BUTTON') b.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } }); });
     body.querySelectorAll('select[data-key]').forEach(function(x){ x.addEventListener('change', function(){ finSet_([x.dataset.key], x.value, x); }); });
     body.querySelectorAll('input[data-pick]').forEach(function(c){ c.addEventListener('change', function(){ if(c.dataset.pick==='*'){ finPicked_={}; if(c.checked) finData_.check.forEach(function(k){ finPicked_[k.payee]=1; }); } else if(c.checked) finPicked_[c.dataset.pick]=1; else delete finPicked_[c.dataset.pick]; finRender_(); }); });
@@ -7004,6 +7011,27 @@
       F.months.slice().reverse().map(function(m){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="month" data-id="'+m.month+'">'+esc(finMon_(m.month))+'</button>'+(m.month===F.thisMonth?' <span class="sub">so far</span>':'')+'</td>'+
         (m.read?finCell_(m.ownIncome)+finCell_(m.ownCosts)+'<td class="num'+(m.profit<0?' pd-neg':'')+'" style="font-weight:700;">'+esc(money(m.profit))+'</td>'+finCell_(m.groupIncome)+finCell_(m.house)+(t['private']?finCell_(m['private']):'')+finCell_(m.sageProfit):'<td class="l" colspan="7">Not read from Sage yet</td>')+'</tr>'; }).join('')+
       '<tr class="sum"><td class="l">Total</td>'+finCell_(t.ownIncome)+finCell_(t.ownCosts)+finCell_(t.profit)+finCell_(t.groupIncome)+finCell_(t.house)+(t['private']?finCell_(t['private']):'')+finCell_(t.sageProfit)+'</tr></tbody></table></div></div>';
+    return h;
+  }
+  // Workshop GP: totals ws* from getFinancials; every figure opens its invoices and payments (what=ws).
+  function finPct_(v, of){ return of>0?Math.round(v/of*100)+'%':'–'; }
+  function finWorkshopHtml_(){
+    var F=finData_, t=F.totals, of=function(v){ return t.wsSales>0?finPct_(v,t.wsSales)+' of sales':'no sales'; }, pc=function(v,s){ return '<td class="num'+(v<0?' pd-neg':'')+'">'+finPct_(v,s)+'</td>'; };
+    if(t.wsSales===undefined) return '<div class="panel"><div class="empty">The workshop figures are not available yet. Please try again in a few minutes.</div></div>';
+    var step=function(l,v,what,note){ return '<tr><td class="l w"><button type="button" class="fin-link" data-fin="'+what+'">'+l+'</button>'+(note?'<div class="sub" style="font-size:12px;">'+note+'</div>':'')+'</td>'+finCell_(v)+pc(v,t.wsSales)+'</tr>'; };
+    var h='<div class="stats">'+finTile_('wsgp','GP after materials',t.wsGp,'<b>'+finPct_(t.wsGp,t.wsSales)+'</b> of sales',' total')+finTile_('wsleft','Left after factory wages',t.wsLeft,'<b>'+finPct_(t.wsLeft,t.wsSales)+'</b> of sales')+
+      finTile_('wssales','Workshop sales',t.wsSales,'own invoices, without finishes')+finTile_('wsmaterials','Materials',t.wsMaterials,of(t.wsMaterials))+finTile_('wswages','Factory wages',t.wsWages,of(t.wsWages))+
+      finTile_('wsfin','Made on finishes',t.wsFin,'not workshop work, kept apart')+'</div>';
+    if(t.wsMixed) h+='<div class="status-msg">'+esc(money(t.wsMixed))+' was invoiced as finishes and furniture in one line. It cannot be split, so all of it counts as workshop sales: the GP here is too high and the finishes too low.</div>';
+    if(t.wsJournal) h+='<div class="status-msg">Corrections of '+esc(money(t.wsJournal))+' that were not invoices or payments are left out here. <button type="button" class="fin-link" data-fin="wsjournal">See them</button></div>';
+    h+='<div class="panel" style="max-width:640px;"><h2 style="margin:0 0 8px;">How it is worked out</h2><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l"></th><th>Amount</th><th>% of sales</th></tr></thead><tbody>'+
+      step('Workshop sales',t.wsSales,'wssales','Branscombe\'s own invoices less credit notes')+step('Less materials',-t.wsMaterials,'wsmaterials','Own payments under Cost of sales')+
+      '<tr class="sum"><td class="l">GP after materials</td>'+finCell_(t.wsGp)+pc(t.wsGp,t.wsSales)+'</tr>'+step('Less factory wages',-t.wsWages,'wswages','Not in here: PAYE and people in the Management department')+
+      '<tr class="sum"><td class="l">Left after factory wages</td>'+finCell_(t.wsLeft)+pc(t.wsLeft,t.wsSales)+'</tr></tbody></table></div></div>';
+    h+='<div class="panel"><h2 style="margin:0 0 8px;">Month by month</h2><div class="sub" style="margin-bottom:10px;">Materials count in the month they are paid and sales in the month they are invoiced, so single months jump around. Trust the total over several months more.</div><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Month</th><th>Sales</th><th>Materials</th><th>GP</th><th>GP %</th><th>Factory wages</th><th>Left</th><th>Left %</th><th>Made on finishes</th></tr></thead><tbody>'+
+      F.months.slice().reverse().map(function(m){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="month" data-id="'+m.month+'">'+esc(finMon_(m.month))+'</button>'+(m.month===F.thisMonth?' <span class="sub">so far</span>':'')+'</td>'+
+        (m.full?finCell_(m.wsSales)+finCell_(m.wsMaterials)+finCell_(m.wsGp)+pc(m.wsGp,m.wsSales)+finCell_(m.wsWages)+finCell_(m.wsLeft)+pc(m.wsLeft,m.wsSales)+finCell_(m.wsFin):'<td class="l" colspan="8">Not read from Sage yet</td>')+'</tr>'; }).join('')+
+      '<tr class="sum"><td class="l">Total</td>'+finCell_(t.wsSales)+finCell_(t.wsMaterials)+finCell_(t.wsGp)+pc(t.wsGp,t.wsSales)+finCell_(t.wsWages)+finCell_(t.wsLeft)+pc(t.wsLeft,t.wsSales)+finCell_(t.wsFin)+'</tr></tbody></table></div></div>';
     return h;
   }
   function finSelect_(key, bucket, why, income){
@@ -7048,22 +7076,23 @@
     if(w==='month'){ finPeriod_=id+'|'+id; finLoad_(); return; }
     var map={ own:['Branscombe\'s own income and costs','own',''], all:['Everything in Sage\'s profit','all',''], group:['Income from other companies','group','income'], groupcosts:['Costs for the other companies','group','cost'], house:['House costs','house','cost'], 'private':['Private spending','private','cost'],
       ownincome:['Branscombe\'s own income','own','income'], owncosts:['Branscombe\'s own costs','own','cost'], allincome:['All income in Sage','all','income'], allcosts:['All costs in Sage','all','cost'], checkhouse:['Looks like the house','check','','house'], checkprivate:['Looks private','check','','private'], checkwho:['Paid as wages, not on the payroll','check','','who'],
+      wssales:['Workshop sales','ws','','','sales'], wsmaterials:['Materials for the workshop','ws','cost','','materials'], wswages:['Factory wages','ws','cost','','wages'], wsgp:['GP after materials','ws','','','gp'], wsleft:['Left after factory wages','ws','','','left'], wsfin:['Finishes sold and paid for','ws','','','fin'], wsjournal:['Corrections left out','ws','','','journal'],
       account:[b.dataset.name,'account',''], customer:[b.dataset.name,'customer',''], payee:[id,'payee',''] }[w];
-    if(map) finRows_(map[0], { what:map[1], side:map[2], id:id }, map[3]||'');
+    if(map) finRows_(map[0], { what:map[1], side:map[2], id:map[4]||id }, map[3]||'');
   }
   // The invoices and payments behind a figure; each one can be moved on its own.
   function finRows_(title, q, sug){
     var R=finRange_(), when=R.from===R.to?finMon_(R.from):finMon_(R.from)+' to '+finMon_(R.to), head='<div style="font-size:16px;font-weight:600;">'+esc(title||'')+'</div><div class="sub" style="margin:4px 0 10px;">'+esc(when)+'</div>';
     pdShowModal_(head+'<div class="status-msg thinking">Loading…</div>');
     var paint=function(r){
-      var rows=r.rows.filter(function(x){ return !sug || x.suggest===sug; }), mixed=q.what==='own' && !q.side || q.what==='all' && !q.side;
+      var rows=r.rows.filter(function(x){ return !sug || x.suggest===sug; }), mixed=/^(own|all|ws)$/.test(q.what) && !q.side;
       var total=rows.reduce(function(s,x){ return x.offPl?s:s+(mixed&&!x.income?-x.amount:x.amount); },0);
       var all=q.what==='payee'?'<div class="field-row" style="align-items:center;margin-bottom:10px;"><span class="sub">Count every payment to '+esc(q.id)+' as</span>'+finSelect_('payee|'+q.id,r.payeeBucket,r.payeeSet?'payee':'auto',false).replace('<select ','<select id="fin-payee" style="width:auto;" ').replace('aria-label="Count as">','aria-label="Count every payment as">'+(r.payeeBucket?'':'<option value="" selected>As the account it is in</option>'))+'</div>':'';
       var el=pdShowModal_(head+all+(r.hasOffPl?'<div class="sub" style="margin-bottom:8px;">Lines marked "asset" were never in the profit and are not in the total.</div>':'')+(r.count>r.rows.length?'<div class="sub" style="margin-bottom:8px;">Showing the newest '+r.rows.length+' of '+r.count+' lines. Choose a shorter period to see the rest.</div>':'')+
         (rows.length?'<div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Date</th><th class="l">Details</th><th class="l">Account</th><th>Amount</th><th class="l">Count as</th></tr></thead><tbody>'+rows.map(function(x){
           var a=mixed&&!x.income?-x.amount:x.amount;
           return '<tr><td class="l">'+esc(x.kind==='other'?finMon_(x.date.slice(0,7)):x.date)+'</td><td class="l w">'+(x.kind==='inv'||x.kind==='crn'?'<b>'+esc(x.who)+'</b> '+esc(x.text)+(x.recurring?' <span class="chip">recurring</span>':''):x.kind==='other'?'<b>'+esc(x.who)+'</b> <span class="sub">'+esc(x.text)+'</span>':esc(x.text)+(q.what!=='payee'&&x.who?' <button type="button" class="fin-link" style="font-weight:400;font-size:12px;" data-payee="'+esc(x.who)+'">all to '+esc(x.who)+'</button>':''))+'</td><td class="l">'+esc(x.account)+(x.offPl?' <span class="chip">asset</span>':'')+'</td>'+finCell_(a)+'<td class="l">'+(x.key?finSelect_(x.key,x.bucket,x.why==='row'?'row':'auto',x.kind==='inv'||x.kind==='crn').replace(/ \(automatic\)/g,''):esc(FIN_BUCKET_[x.bucket]))+'</td></tr>'; }).join('')+
-          '<tr class="sum"><td class="l">Total</td><td></td><td></td>'+finCell_(r.count>r.rows.length&&!sug&&!mixed?r.total:total)+'<td></td></tr></tbody></table></div>':'<div class="empty">Nothing here for this period.</div>'));
+          '<tr class="sum"><td class="l">Total</td><td></td><td></td>'+finCell_(r.count>r.rows.length&&!sug?(mixed?r.net:r.total):total)+'<td></td></tr></tbody></table></div>':'<div class="empty">Nothing here for this period.</div>'));
       el.querySelectorAll('select[data-key]').forEach(function(x){ x.addEventListener('change', function(){ finSet_([x.dataset.key], x.value, x, load); }); });
       el.querySelectorAll('button[data-payee]').forEach(function(x){ x.addEventListener('click', function(){ finRows_(x.dataset.payee, { what:'payee', side:'', id:x.dataset.payee }, ''); }); });
     };
