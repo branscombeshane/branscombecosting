@@ -94,6 +94,8 @@
      no pointless single-item submenu under it. */
   .sidenav{ display:flex; flex-direction:column; border:1px solid var(--line-strong); }
   .sidenav + .sidenav{ margin-top:18px; }
+  .nav-title{ font-size:11px; letter-spacing:.08em; text-transform:uppercase; font-weight:700; color:var(--ink-soft); margin:0 0 -18px 2px; }
+  .nav-title[hidden]{ display:none; }
   .nav-section:not(:last-child){ border-bottom:1px solid var(--line-strong); }
   .mode-btn{
     display:flex; align-items:center; justify-content:space-between; width:100%; box-sizing:border-box;
@@ -427,6 +429,20 @@
   .pd-toggle{ background:none; border:none; padding:2px 0; font:inherit; font-weight:600; color:inherit; cursor:pointer; text-align:left; }
   .pd-toggle:hover, .pd-toggle:focus-visible{ color:var(--accent); outline:none; }
   tr.pd-emp td{ background:var(--paper); font-size:12px; }
+  main:has(> .view[id^="view-fin-"]:not([hidden])){ min-width:0; }
+  .fin-bar{ display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; margin-bottom:14px; }
+  .fin-bar select{ width:auto; min-width:230px; }
+  .fin-body .stat[data-fin]{ cursor:pointer; }
+  .fin-body .stat[data-fin]:hover, .fin-body .stat[data-fin]:focus-visible{ background:var(--accent-soft); outline:none; }
+  .fin-body .stat .note{ font-size:11px; color:var(--ink-soft); margin-top:2px; }
+  .fin-body .stats{ margin:0 0 var(--sp-5); grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }
+  .fin-bar .sub, .fin-body .sub{ color:var(--ink-soft); font-size:13px; }
+  table.fin-table td, table.fin-table th{ text-align:right; white-space:nowrap; }
+  table.fin-table td.l, table.fin-table th.l{ text-align:left; }
+  table.fin-table td.w{ white-space:normal; min-width:180px; }
+  table.fin-table select{ width:auto; min-width:150px; padding:4px 6px; font-size:12.5px; }
+  table.fin-table tr.sum td{ font-weight:700; border-top:2px solid var(--line-strong); }
+  .fin-link{ background:none; border:none; padding:0; font:inherit; font-weight:600; color:var(--accent); cursor:pointer; text-align:left; text-decoration:underline; text-underline-offset:2px; }
 
   .field-row{ display:flex; gap:18px; flex-wrap:wrap; margin-top:14px; }
   .field{ display:flex; flex-direction:column; gap:5px; min-width:150px; }
@@ -637,6 +653,7 @@
        belongs to which mode. Production and Admin have only one screen each, so their
        header *is* the nav button — clicking it goes straight there (setAppMode already
        calls showView('production')/showView('admin')), no pointless single-item submenu. -->
+  <div class="nav-title" id="nav-title-ops">Operations</div>
   <div class="sidenav" id="mode-switch">
     <div class="nav-section" data-mode="design">
       <button class="mode-btn" data-mode="design"><span>Design</span><span class="chev">&#9662;</span></button>
@@ -669,16 +686,20 @@
         <button class="navbtn" data-view="att-push">Send to BioTime</button>
       </div>
     </div>
-    <div class="nav-section" data-mode="admin">
-      <button class="mode-btn" data-mode="admin"><span>Admin</span></button>
-    </div>
   </div>
-  <!-- Payroll is its own thing, not another factory-ops screen — kept in a visually
-       separate box (own border, gap above it) rather than stacked in with
-       Costing/Production/Admin, even though it's wired through the exact same
-       setAppMode()/mode-btn mechanism (see the delegated click listener on .sidebar
-       below, which covers both boxes). -->
-  <div class="sidenav" id="mode-switch-payroll">
+  <!-- The business side (Shane, 26 Dec 2026: "keep admin, roster, payroll and financials separate from the ops
+       stuff"): its own box and heading, wired through the same setAppMode()/mode-btn mechanism. -->
+  <div class="nav-title" id="nav-title-business">Business</div>
+  <div class="sidenav" id="mode-switch-business">
+    <div class="nav-section" data-mode="financials">
+      <button class="mode-btn" data-mode="financials"><span>Financials</span><span class="chev">&#9662;</span></button>
+      <div class="nav-section-body" data-mode-group="financials" hidden>
+        <button class="navbtn" data-view="fin-profit">Own profit</button>
+        <button class="navbtn" data-view="fin-check">To check</button>
+        <button class="navbtn" data-view="fin-income">Income</button>
+        <button class="navbtn" data-view="fin-costs">Costs</button>
+      </div>
+    </div>
     <div class="nav-section" data-mode="roster">
       <button class="mode-btn" data-mode="roster"><span>Roster</span></button>
     </div>
@@ -693,6 +714,9 @@
         <button class="navbtn" data-tab="bonus" data-owner-only="1">Bonus</button>
         <button class="navbtn" data-view="payroll-settings">Settings</button>
       </div>
+    </div>
+    <div class="nav-section" data-mode="admin">
+      <button class="mode-btn" data-mode="admin"><span>Admin</span></button>
     </div>
   </div>
   <footer id="sidebar-footer"><span id="sidebar-user"></span><div id="batten-version" style="font-size:10px;color:var(--ink-soft);margin:2px 0 6px;"></div>Upload a shop drawing, review the extracted bill of materials, cost it against the rate card.
@@ -1111,6 +1135,30 @@
 
   </section>
 
+  <section class="view" id="view-fin-profit" hidden>
+    <div class="sheet-head"><h1>Own profit</h1><div class="sub">What Branscombe itself makes: Sage's profit without the income from your other companies, the house and private spending</div></div>
+    <div class="fin-bar"></div>
+    <div class="fin-body"></div>
+  </section>
+
+  <section class="view" id="view-fin-check" hidden>
+    <div class="sheet-head"><h1>To check</h1><div class="sub">Costs still counted as Branscombe's own that look like the house or private spending</div></div>
+    <div class="fin-bar"></div>
+    <div class="fin-body"></div>
+  </section>
+
+  <section class="view" id="view-fin-income" hidden>
+    <div class="sheet-head"><h1>Income</h1><div class="sub">Every customer invoiced, and whether it is Branscombe's own work or one of your other companies</div></div>
+    <div class="fin-bar"></div>
+    <div class="fin-body"></div>
+  </section>
+
+  <section class="view" id="view-fin-costs" hidden>
+    <div class="sheet-head"><h1>Costs</h1><div class="sub">Every cost account in Sage, and what is in it</div></div>
+    <div class="fin-bar"></div>
+    <div class="fin-body"></div>
+  </section>
+
   <section class="view" id="view-payroll-settings" hidden>
     <div class="sheet-head">
       <h1>Payroll Settings</h1>
@@ -1288,7 +1336,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-18.1';
+  var BATTEN_VERSION = '2026-12-26.1';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1516,7 +1564,7 @@
     { key:'attendance', label:'Attendance', hint:'Daily attendance, shifts, public holidays, leave, manual clock-ins and BioTime link-up (no pay amounts). Automatic for anyone linked to a Management employee. Signing off leave and manual clock-ins stays with Management.' }
   ];
   function allowedModesFor_(user){
-    if(!user || user.role==='owner') return ['costing','design','payroll','roster','production','attendance','admin'];
+    if(!user || user.role==='owner') return ['costing','design','payroll','roster','production','attendance','admin','financials'];
     var perms = user.permissions||[];
     // 'attendance' isn't a tick box: Code.gs grants it to logins linked to a Management
     // employee (withDerivedPermissions_), and it arrives in user.permissions like the rest.
@@ -1542,11 +1590,11 @@
     Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function(b){
       b.hidden = allowed.indexOf(b.dataset.mode) === -1;
     });
-    // Payroll sits in its own separate box (#mode-switch-payroll) now, not stacked in
-    // with Costing/Production/Admin — hide the whole box, not just its one button,
-    // when someone doesn't have Payroll, so it never shows as an empty bordered gap.
-    var payrollBox = document.getElementById('mode-switch-payroll');
-    if(payrollBox) payrollBox.hidden = allowed.indexOf('payroll') === -1;
+    // Hide a whole menu box and its heading when this login has nothing in it, so it never shows as an empty frame.
+    [['mode-switch','nav-title-ops'],['mode-switch-business','nav-title-business']].forEach(function(x){
+      var box=document.getElementById(x[0]), any=Array.prototype.some.call(box.querySelectorAll('.mode-btn'), function(b){ return !b.hidden; });
+      box.hidden=!any; document.getElementById(x[1]).hidden=!any;
+    });
     // Owner-only menu items (Payroll > Bonus); the server refuses everyone else as well
     var isOwner = !!currentUser && currentUser.role==='owner';
     Array.prototype.forEach.call(document.querySelectorAll('.navbtn[data-owner-only]'), function(b){ b.hidden = !isOwner; });
@@ -1715,17 +1763,18 @@
     Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function(b){
       b.classList.toggle('active', b.dataset.mode===mode);
     });
-    ['design','costing','payroll','attendance'].forEach(function(m){ setAccordionOpen_(m, m===mode); });
+    ['design','costing','payroll','attendance','financials'].forEach(function(m){ setAccordionOpen_(m, m===mode); });
     if(mode==='payroll'){ payrollTab = lastPayrollTab_; showView('payroll'); }
     else if(mode==='roster'){ payrollTab = 'roster'; showView('payroll'); }
     else if(mode==='design') showView('design-list');
     else if(mode==='production') showView('production');
     else if(mode==='admin') showView('admin');
     else if(mode==='attendance') showView('att-daily');
+    else if(mode==='financials') showView('fin-profit');
     else showView(allowedCostingViews_(currentUser)[0] || 'new');
   }
   // One delegated listener off .sidebar covers mode headers (incl. the separate
-  // #mode-switch-payroll box — see the markup comment above it) and the nested
+  // #mode-switch-business box — see the markup comment above it) and the nested
   // sub-screen buttons inside each expanded .nav-section-body.
   document.querySelector('.sidebar').addEventListener('click', function(e){
     var modeBtn = e.target.closest('.mode-btn');
@@ -1758,9 +1807,9 @@
     }
     view = v;
     if(view==='design-edit' && v!=='design-edit' && designDirty_ && !confirm('Leave without saving your changes to this design?')) return;
-    if(/^design-/.test(v)){ appMode='design'; Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function(b){ b.classList.toggle('active', b.dataset.mode==='design'); }); ['design','costing','payroll','attendance'].forEach(function(m){ setAccordionOpen_(m, m==='design'); }); }
+    if(/^design-/.test(v)){ appMode='design'; Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function(b){ b.classList.toggle('active', b.dataset.mode==='design'); }); ['design','costing','payroll','attendance','financials'].forEach(function(m){ setAccordionOpen_(m, m==='design'); }); }
     if(view==='design-edit' && v!=='design-edit') designDirty_=false;
-    ['design-new','design-list','design-edit','new','quotes','rates','payroll','payroll-settings','settings','production','att-daily','att-shifts','att-holidays','att-leave','att-missed','attendance','att-push','admin'].forEach(function(name){
+    ['design-new','design-list','design-edit','new','quotes','rates','payroll','payroll-settings','settings','production','att-daily','att-shifts','att-holidays','att-leave','att-missed','attendance','att-push','admin','fin-profit','fin-check','fin-income','fin-costs'].forEach(function(name){
       document.getElementById('view-'+name).hidden = (name!==v);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.navbtn'), function(b){
@@ -1780,6 +1829,7 @@
     if(v==='payroll-settings') fillPayrollSettingsForm();
     if(v==='production') loadProduction();
     if(v==='admin') loadUsersAdmin_();
+    if(/^fin-/.test(v)) finOpen_();
     if(v==='attendance') loadBiotimeLinkup_();
     if(v==='att-daily') loadAttDay_();
     if(v==='att-shifts') loadAttShifts_();
@@ -6886,6 +6936,140 @@
   }
   document.getElementById('pay-dash-modal-close').addEventListener('click', function(){ document.getElementById('pay-dash-modal').hidden=true; });
   document.getElementById('pay-dash-modal').addEventListener('click', function(e){ if(e.target===this) this.hidden=true; });
+
+  // -------- Financials (Shane, 26 Dec 2026), Owner only --------
+  // Branscombe's own profit = Sage's profit - income from the other companies + costs of the house (and anything
+  // marked private or bought for the other companies). Server: Code.gs getFinancials / getFinancialRows /
+  // setFinancialRule over the Sage books read every night. Every figure opens the invoices and payments behind it.
+  var FIN_BUCKET_ = { own:'Branscombe\'s own', group:'Other companies', house:'House', 'private':'Private' };
+  var finData_=null, finPeriod_='', finErr_='', finBusy_=false, finSeq_=0, finPicked_={};
+  function finMon_(m){ return pdMonthLabel_(m); }
+  function finPeriods_(){
+    var now=(finData_ && finData_.thisMonth) || todayMonth_(), y=+now.slice(0,4), m=+now.slice(5,7), fy=m>=3?y:y-1, out=[];
+    var pad=function(n){ return (n<10?'0':'')+n; };
+    out.push([fy+'-03|'+now, 'This financial year (Mar '+fy+' to now)']);
+    var ly=fy-1, feb=fy+'-02'; out.push([ly+'-03|'+feb, 'Last financial year (Mar '+ly+' to Feb '+fy+')']);
+    for(var i=0;i<24;i++){ var k=y+'-'+pad(m); out.push([k+'|'+k, finMon_(k)+(i===0?' (so far)':'')]); m--; if(!m){ m=12; y--; } }
+    return out;
+  }
+  function todayMonth_(){ var d=new Date(); return d.getFullYear()+'-'+(d.getMonth()<9?'0':'')+(d.getMonth()+1); }
+  function finRange_(){ var p=(finPeriod_||finPeriods_()[0][0]).split('|'); return { from:p[0], to:p[1] }; }
+  function finRead_(action, params){ return apiRead(action, params).then(function(r){ if(!r || r.error || r.ok===false) throw new Error((r && r.error) || 'No answer'); return r; }); }
+  function finErrMsg_(e){ var m=String(e && e.message || e); return /^(timeout|script_error|not_configured)$/.test(m) ? backendErrorMsg(e) : m; }
+  function finOpen_(){ if(!finPeriod_) finPeriod_=finPeriods_()[0][0]; finRender_(); if(!finData_ || Date.now()-finData_.loadedAt>5*60000) finLoad_(); }
+  function finLoad_(){
+    var seq=++finSeq_; finBusy_=true; finErr_=''; finRender_();
+    return finRead_('getFinancials', finRange_()).then(function(r){ if(seq!==finSeq_) return; r.loadedAt=Date.now(); finData_=r; finBusy_=false; finRender_(); })
+      .catch(function(e){ if(seq!==finSeq_) return; finBusy_=false; finErr_=finErrMsg_(e); finRender_(); });
+  }
+  function finRender_(){
+    if(!/^fin-/.test(view)) return;
+    var sec=document.getElementById('view-'+view), bar=sec.querySelector('.fin-bar'), body=sec.querySelector('.fin-body'), R=finRange_(), cur=R.from+'|'+R.to;
+    bar.innerHTML='<label class="sub" for="fin-period-'+view+'">Period</label><select id="fin-period-'+view+'">'+finPeriods_().map(function(p){ return '<option value="'+p[0]+'"'+(p[0]===cur?' selected':'')+'>'+esc(p[1])+'</option>'; }).join('')+'</select>'+
+      '<span class="sub" role="status">'+(finBusy_?'Loading…':finData_ && finData_.readAt?'Read from Sage '+esc(new Date(finData_.readAt).toLocaleString('en-ZA', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))+'. All amounts excl. VAT.':'')+'</span>';
+    bar.querySelector('select').addEventListener('change', function(){ finPeriod_=this.value; finPicked_={}; finLoad_(); });
+    if(finErr_){ body.innerHTML='<div class="status-msg error">'+esc(finErr_)+'</div>'; return; }
+    if(!finData_){ body.innerHTML='<div class="status-msg thinking">Loading the Sage figures…</div>'; return; }
+    if(finData_.from!==R.from || finData_.to!==R.to){ body.innerHTML='<div class="status-msg thinking">Loading '+esc(R.from===R.to?finMon_(R.from):finMon_(R.from)+' to '+finMon_(R.to))+'…</div>'; return; }
+    body.innerHTML=finWarnings_()+({ 'fin-profit':finProfitHtml_, 'fin-check':finCheckHtml_, 'fin-income':finIncomeHtml_, 'fin-costs':finCostsHtml_ })[view]();
+    body.querySelectorAll('[data-fin]').forEach(function(b){ var go=function(){ finGo_(b); }; b.addEventListener('click', go); if(b.tagName!=='BUTTON') b.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } }); });
+    body.querySelectorAll('select[data-key]').forEach(function(x){ x.addEventListener('change', function(){ finSet_([x.dataset.key], x.value, x); }); });
+    body.querySelectorAll('input[data-pick]').forEach(function(c){ c.addEventListener('change', function(){ if(c.dataset.pick==='*'){ finPicked_={}; if(c.checked) finData_.check.forEach(function(k){ finPicked_[k.payee]=1; }); } else if(c.checked) finPicked_[c.dataset.pick]=1; else delete finPicked_[c.dataset.pick]; finRender_(); }); });
+    body.querySelectorAll('button[data-sort]').forEach(function(b){ b.addEventListener('click', function(){ var ks=b.dataset.payee!==undefined?[b.dataset.payee]:Object.keys(finPicked_); finSet_(ks.map(function(k){ return 'payee|'+k; }), b.dataset.sort, b); }); });
+  }
+  function finWarnings_(){
+    var F=finData_, miss=F.months.filter(function(m){ return !m.read; }), part=F.months.filter(function(m){ return m.read && !m.full; }), h='';
+    var names=function(l){ return l.map(function(m){ return finMon_(m.month); }).join(', '); };
+    if(miss.length) h+='<div class="status-msg">Not read from Sage yet, so not in these figures: '+esc(names(miss))+'. The nightly read fills them in.</div>';
+    if(part.length) h+='<div class="status-msg">Only totals so far for '+esc(names(part))+': the invoices and payments are still being read, so the other companies are not taken out of those months yet.</div>';
+    if(!F.tiesToSage) h+='<div class="status-msg error">These figures do not add up to Sage\'s own profit ('+esc(money(F.sagePnlProfit))+'). Please report this.</div>';
+    return h;
+  }
+  function finTile_(what, label, value, note, cls){ return '<div class="stat'+(cls||'')+'" data-fin="'+what+'" role="button" tabindex="0"><span class="label">'+label+'</span><span class="value num'+(value<0?' pd-neg':'')+'">'+esc(money(value))+'</span><div class="note">'+note+'</div></div>'; }
+  function finCell_(v){ return '<td class="num'+(v<0?' pd-neg':'')+'">'+(v?esc(money(v)):'–')+'</td>'; }
+  function finProfitHtml_(){
+    var F=finData_, t=F.totals, chk=t.checkHouse+t.checkPrivate, all=chk+t.checkWho, pct=t.ownIncome>0?Math.round(t.profit/t.ownIncome*100)+'% of its own income':'no own income';
+    var step=function(l,v,what,note){ return '<tr><td class="l w"><button type="button" class="fin-link" data-fin="'+what+'">'+l+'</button>'+(note?'<div class="sub" style="font-size:12px;">'+note+'</div>':'')+'</td>'+finCell_(v)+'</tr>'; };
+    var h='<div class="stats">'+finTile_('own','Branscombe\'s own profit',t.profit,esc(pct),' total')+finTile_('all','Profit in Sage',t.sageProfit,'before taking anything out')+
+      finTile_('group','Income from other companies',t.groupIncome,'taken out')+finTile_('house','House costs',t.house,'taken out of the costs')+finTile_('private','Private spending',t['private'],'taken out of the costs')+
+      finTile_('check','Still to check',all,F.check.length?F.check.length+' supplier'+(F.check.length===1?'':'s')+' to sort':'nothing to sort')+'</div>';
+    if(F.check.length) h+='<div class="status-msg">'+esc(money(chk))+' of costs still counted as Branscombe\'s own look like the house ('+esc(money(t.checkHouse))+') or private spending ('+esc(money(t.checkPrivate))+'). If all of that is right, Branscombe\'s own profit is <b>'+esc(money(t.profit+chk))+'</b>.'+(t.checkWho?' Another '+esc(money(t.checkWho))+' was paid as wages to people who are not on the payroll.':'')+' <button type="button" class="fin-link" data-fin="gocheck">Sort them</button></div>';
+    h+='<div class="panel" style="max-width:640px;"><h2 style="margin:0 0 8px;">From Sage\'s profit to Branscombe\'s own</h2><div class="table-wrap"><table class="fin-table"><tbody>'+
+      step('Profit in Sage',t.sageProfit,'all')+step('Less income from your other companies',-t.groupIncome,'group')+
+      (t.groupCosts?step('Add back costs made for the other companies',t.groupCosts,'groupcosts'):'')+
+      step('Add back house costs',t.house,'house',F.houseOffPl?esc(money(F.houseOffPl))+' more was booked as an asset, so it never came off the profit':'')+
+      (t['private']?step('Add back private spending',t['private'],'private'):'')+(t.houseIncome?step('Less other income taken out',-t.houseIncome,'all'):'')+
+      '<tr class="sum"><td class="l">Branscombe\'s own profit</td>'+finCell_(t.profit)+'</tr></tbody></table></div></div>';
+    h+='<div class="panel"><h2 style="margin:0 0 8px;">Month by month</h2><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Month</th><th>Own income</th><th>Own costs</th><th>Own profit</th><th>Other companies</th><th>House</th>'+(t['private']?'<th>Private</th>':'')+'<th>Profit in Sage</th></tr></thead><tbody>'+
+      F.months.slice().reverse().map(function(m){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="month" data-id="'+m.month+'">'+esc(finMon_(m.month))+'</button>'+(m.month===F.thisMonth?' <span class="sub">so far</span>':'')+'</td>'+
+        (m.read?finCell_(m.ownIncome)+finCell_(m.ownCosts)+'<td class="num'+(m.profit<0?' pd-neg':'')+'" style="font-weight:700;">'+esc(money(m.profit))+'</td>'+finCell_(m.groupIncome)+finCell_(m.house)+(t['private']?finCell_(m['private']):'')+finCell_(m.sageProfit):'<td class="l" colspan="7">Not read from Sage yet</td>')+'</tr>'; }).join('')+
+      '<tr class="sum"><td class="l">Total</td>'+finCell_(t.ownIncome)+finCell_(t.ownCosts)+finCell_(t.profit)+finCell_(t.groupIncome)+finCell_(t.house)+(t['private']?finCell_(t['private']):'')+finCell_(t.sageProfit)+'</tr></tbody></table></div></div>';
+    return h;
+  }
+  function finSelect_(key, bucket, why, income){
+    var bs=income?['own','group']:['own','house','private','group'];
+    return '<select data-key="'+esc(key)+'" aria-label="Count as">'+(why==='auto'?'':'<option value="">Back to automatic</option>')+bs.map(function(b){ return '<option value="'+b+'"'+(b===bucket?' selected':'')+'>'+esc(FIN_BUCKET_[b])+(b===bucket&&why==='auto'?' (automatic)':'')+'</option>'; }).join('')+'</select>';
+  }
+  function finIncomeHtml_(){
+    var F=finData_, t=F.totals, acc=F.accounts.filter(function(a){ return a.income; });
+    return '<div class="stats">'+finTile_('ownincome','Branscombe\'s own income',t.ownIncome,'its own customers',' total')+finTile_('group','Income from other companies',t.groupIncome,F.customers.filter(function(c){ return c.bucket==='group'; }).length+' companies')+finTile_('allincome','All income in Sage',t.sageIncome,'invoices less credit notes')+'</div>'+
+      '<div class="panel"><div class="sub" style="margin-bottom:10px;">Customers on your recurring invoices in Sage count as your other companies, with everything else invoiced to them too. Change any of them here.</div><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Customer</th><th>Invoices</th><th>Total</th><th class="l">Count as</th></tr></thead><tbody>'+
+      F.customers.map(function(c){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="customer" data-id="'+esc(c.id)+'" data-name="'+esc(c.name)+'">'+esc(c.name||'No name')+'</button>'+(c.recurring?' <span class="chip">recurring</span>':'')+'</td><td class="num">'+c.n+'</td>'+finCell_(c.total)+'<td class="l">'+finSelect_('customer|'+c.id,c.bucket,c.why,true)+'</td></tr>'; }).join('')+
+      acc.map(function(a){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="account" data-id="'+esc(a.id)+'" data-name="'+esc(a.name)+'">'+esc(a.name)+'</button></td><td></td>'+finCell_(a.total)+'<td></td></tr>'; }).join('')+
+      '<tr class="sum"><td class="l">Total</td><td></td>'+finCell_(t.sageIncome)+'<td></td></tr></tbody></table></div></div>';
+  }
+  function finCostsHtml_(){
+    var F=finData_, t=F.totals, list=F.accounts.filter(function(a){ return !a.income; }), grp=!!t.groupCosts;
+    return '<div class="stats">'+finTile_('owncosts','Branscombe\'s own costs',t.ownCosts,'left in the profit',' total')+finTile_('house','House costs',t.house,F.houseOffPl?'plus '+esc(money(F.houseOffPl))+' booked as an asset':'taken out')+finTile_('private','Private',t['private'],'not business costs, taken out')+finTile_('allcosts','All costs in Sage',t.sageCosts,'cost of sales and expenses')+'</div>'+
+      '<div class="panel"><div class="sub" style="margin-bottom:10px;">The house and private accounts are already set; change any of them here. Click an account to see each payment and move single ones.</div><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Account</th><th>Total</th><th>Own</th><th>House</th><th>Private</th>'+(grp?'<th>Other companies</th>':'')+'<th class="l">Count the account as</th></tr></thead><tbody>'+
+      list.map(function(a){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="account" data-id="'+esc(a.id)+'" data-name="'+esc(a.name)+'">'+esc(a.name)+'</button></td>'+finCell_(a.total)+finCell_(a.own)+finCell_(a.house)+finCell_(a['private'])+(grp?finCell_(a.group):'')+'<td class="l">'+finSelect_('account|'+a.id,a.bucket,a.why,false)+'</td></tr>'; }).join('')+
+      '<tr class="sum"><td class="l">Total</td>'+finCell_(t.sageCosts)+finCell_(t.ownCosts)+finCell_(t.house)+finCell_(t['private'])+(grp?finCell_(t.groupCosts):'')+'<td></td></tr></tbody></table></div></div>';
+  }
+  function finCheckHtml_(){
+    var F=finData_, L=F.check, n=Object.keys(finPicked_).length, btn=function(b,p){ return '<button type="button" class="btn small'+(p!==undefined?' ghost':'')+'" data-sort="'+b+'"'+(p!==undefined?' data-payee="'+esc(p)+'"':(n?'':' disabled'))+'>'+esc(FIN_BUCKET_[b])+'</button>'; };
+    if(!L.length) return '<div class="panel"><div class="empty">Nothing to check for this period.</div></div>';
+    return '<div class="stats">'+finTile_('checkhouse','Looks like the house',F.totals.checkHouse,'not taken out yet')+finTile_('checkprivate','Looks private',F.totals.checkPrivate,'not taken out yet')+finTile_('checkwho','Wages, not on the payroll',F.totals.checkWho,'who are they?')+'</div>'+
+      '<div class="panel"><div class="sub" style="margin-bottom:10px;">These are suggestions only. Your choice applies to every payment to that supplier, past and future. Click a name to see the payments, or to sort only some of them. To move a whole account at once, use Costs.</div>'+
+      '<div class="field-row" style="align-items:center;margin-bottom:10px;"><span class="sub">'+(n?n+' ticked. Count as:':'Tick suppliers to sort several at once:')+'</span>'+['house','private','own'].map(function(b){ return btn(b); }).join('')+'</div>'+
+      '<div class="table-wrap"><table class="fin-table"><thead><tr><th class="l"><input type="checkbox" data-pick="*" aria-label="Tick all"'+(n===L.length?' checked':'')+'></th><th class="l">Paid to</th><th class="l">Why</th><th>Payments</th><th>Total</th><th class="l">Count as</th></tr></thead><tbody>'+
+      L.map(function(k){ return '<tr><td class="l"><input type="checkbox" data-pick="'+esc(k.payee)+'" aria-label="Tick '+esc(k.payee)+'"'+(finPicked_[k.payee]?' checked':'')+'></td><td class="l w"><button type="button" class="fin-link" data-fin="payee" data-id="'+esc(k.payee)+'">'+esc(k.payee)+'</button><div class="sub" style="font-size:12px;">'+esc(k.accounts.join(', '))+'</div></td><td class="l w">'+esc(k.reason)+'</td><td class="num">'+k.n+'</td>'+finCell_(k.total)+'<td class="l">'+['house','private','own'].map(function(b){ return btn(b,k.payee); }).join(' ')+'</td></tr>'; }).join('')+
+      '</tbody></table></div></div>';
+  }
+  // Saves the choice, then reads the figures again. The control shows "Saving…" meanwhile.
+  function finSet_(keys, bucket, el, after){
+    if(!keys.length) return;
+    var tag=document.createElement('span'); tag.className='sub'; tag.textContent=' Saving…'; el.disabled=true; el.parentNode.appendChild(tag);
+    var i=0, next=function(){ if(i>=keys.length) return Promise.resolve(); var part=keys.slice(i,i+=30); return finRead_('setFinancialRule', { keys:JSON.stringify(part), bucket:bucket }).then(next); };
+    next().then(function(){ finPicked_={}; if(after) after(); return finLoad_(); }).catch(function(e){ el.disabled=false; tag.textContent=' Not saved: '+finErrMsg_(e); tag.style.color='var(--warn)'; });
+  }
+  function finGo_(b){
+    var w=b.dataset.fin, id=b.dataset.id||'';
+    if(w==='gocheck' || w==='check'){ showView('fin-check'); return; }
+    if(w==='month'){ finPeriod_=id+'|'+id; finLoad_(); return; }
+    var map={ own:['Branscombe\'s own income and costs','own',''], all:['Everything in Sage\'s profit','all',''], group:['Income from other companies','group','income'], groupcosts:['Costs for the other companies','group','cost'], house:['House costs','house','cost'], 'private':['Private spending','private','cost'],
+      ownincome:['Branscombe\'s own income','own','income'], owncosts:['Branscombe\'s own costs','own','cost'], allincome:['All income in Sage','all','income'], allcosts:['All costs in Sage','all','cost'], checkhouse:['Looks like the house','check','','house'], checkprivate:['Looks private','check','','private'], checkwho:['Paid as wages, not on the payroll','check','','who'],
+      account:[b.dataset.name,'account',''], customer:[b.dataset.name,'customer',''], payee:[id,'payee',''] }[w];
+    if(map) finRows_(map[0], { what:map[1], side:map[2], id:id }, map[3]||'');
+  }
+  // The invoices and payments behind a figure; each one can be moved on its own.
+  function finRows_(title, q, sug){
+    var R=finRange_(), when=R.from===R.to?finMon_(R.from):finMon_(R.from)+' to '+finMon_(R.to), head='<div style="font-size:16px;font-weight:600;">'+esc(title||'')+'</div><div class="sub" style="margin:4px 0 10px;">'+esc(when)+'</div>';
+    pdShowModal_(head+'<div class="status-msg thinking">Loading…</div>');
+    var paint=function(r){
+      var rows=r.rows.filter(function(x){ return !sug || x.suggest===sug; }), mixed=q.what==='own' && !q.side || q.what==='all' && !q.side;
+      var total=rows.reduce(function(s,x){ return x.offPl?s:s+(mixed&&!x.income?-x.amount:x.amount); },0);
+      var all=q.what==='payee'?'<div class="field-row" style="align-items:center;margin-bottom:10px;"><span class="sub">Count every payment to '+esc(q.id)+' as</span>'+finSelect_('payee|'+q.id,r.payeeBucket,r.payeeSet?'payee':'auto',false).replace('<select ','<select id="fin-payee" style="width:auto;" ').replace('aria-label="Count as">','aria-label="Count every payment as">'+(r.payeeBucket?'':'<option value="" selected>As the account it is in</option>'))+'</div>':'';
+      var el=pdShowModal_(head+all+(r.hasOffPl?'<div class="sub" style="margin-bottom:8px;">Lines marked "asset" were never in the profit and are not in the total.</div>':'')+(r.count>r.rows.length?'<div class="sub" style="margin-bottom:8px;">Showing the newest '+r.rows.length+' of '+r.count+' lines. Choose a shorter period to see the rest.</div>':'')+
+        (rows.length?'<div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Date</th><th class="l">Details</th><th class="l">Account</th><th>Amount</th><th class="l">Count as</th></tr></thead><tbody>'+rows.map(function(x){
+          var a=mixed&&!x.income?-x.amount:x.amount;
+          return '<tr><td class="l">'+esc(x.kind==='other'?finMon_(x.date.slice(0,7)):x.date)+'</td><td class="l w">'+(x.kind==='inv'||x.kind==='crn'?'<b>'+esc(x.who)+'</b> '+esc(x.text):x.kind==='other'?'<b>'+esc(x.who)+'</b> <span class="sub">'+esc(x.text)+'</span>':esc(x.text)+(q.what!=='payee'&&x.who?' <button type="button" class="fin-link" style="font-weight:400;font-size:12px;" data-payee="'+esc(x.who)+'">all to '+esc(x.who)+'</button>':''))+'</td><td class="l">'+esc(x.account)+(x.offPl?' <span class="chip">asset</span>':'')+'</td>'+finCell_(a)+'<td class="l">'+(x.key?finSelect_(x.key,x.bucket,x.why==='row'?'row':'auto',x.kind==='inv'||x.kind==='crn').replace(/ \(automatic\)/g,''):esc(FIN_BUCKET_[x.bucket]))+'</td></tr>'; }).join('')+
+          '<tr class="sum"><td class="l">Total</td><td></td><td></td>'+finCell_(r.count>r.rows.length&&!sug&&!mixed?r.total:total)+'<td></td></tr></tbody></table></div>':'<div class="empty">Nothing here for this period.</div>'));
+      el.querySelectorAll('select[data-key]').forEach(function(x){ x.addEventListener('change', function(){ finSet_([x.dataset.key], x.value, x, load); }); });
+      el.querySelectorAll('button[data-payee]').forEach(function(x){ x.addEventListener('click', function(){ finRows_(x.dataset.payee, { what:'payee', side:'', id:x.dataset.payee }, ''); }); });
+    };
+    var load=function(){ return finRead_('getFinancialRows', Object.assign({}, R, q)).then(paint).catch(function(e){ pdShowModal_(head+'<div class="status-msg error">'+esc(finErrMsg_(e))+'</div>'); }); };
+    load();
+  }
 
   // Pay Adjustments with that person opened (their panel), scrolled to.
   function payStatusOpen_(id){
