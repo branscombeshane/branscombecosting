@@ -1346,7 +1346,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-27.1';
+  var BATTEN_VERSION = '2026-12-27.2';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -6986,6 +6986,7 @@
     if(finData_.from!==R.from || finData_.to!==R.to){ body.innerHTML='<div class="status-msg thinking">Loading '+esc(R.from===R.to?finMon_(R.from):finMon_(R.from)+' to '+finMon_(R.to))+'…</div>'; return; }
     body.innerHTML=finWarnings_()+({ 'fin-profit':finProfitHtml_, 'fin-workshop':finWorkshopHtml_, 'fin-check':finCheckHtml_, 'fin-income':finIncomeHtml_, 'fin-costs':finCostsHtml_ })[view]();
     body.querySelectorAll('[data-fin]').forEach(function(b){ var go=function(){ finGo_(b); }; b.addEventListener('click', go); if(b.tagName!=='BUTTON') b.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } }); });
+    finCashWire_(body);
     body.querySelectorAll('select[data-key]').forEach(function(x){ x.addEventListener('change', function(){ finSet_([x.dataset.key], x.value, x); }); });
     body.querySelectorAll('input[data-pick]').forEach(function(c){ c.addEventListener('change', function(){ if(c.dataset.pick==='*'){ finPicked_={}; if(c.checked) finData_.check.forEach(function(k){ finPicked_[k.payee]=1; }); } else if(c.checked) finPicked_[c.dataset.pick]=1; else delete finPicked_[c.dataset.pick]; finRender_(); }); });
     body.querySelectorAll('button[data-sort]').forEach(function(b){ b.addEventListener('click', function(){ var ks=b.dataset.payee!==undefined?[b.dataset.payee]:Object.keys(finPicked_); finSet_(ks.map(function(k){ return 'payee|'+k; }), b.dataset.sort, b); }); });
@@ -7011,7 +7012,7 @@
       step('Profit in Sage',t.sageProfit,'all')+step('Less income from your other companies',-t.groupIncome,'group')+
       (t.groupCosts?step('Add back costs made for the other companies',t.groupCosts,'groupcosts'):'')+
       step('Add back house costs',t.house,'house',F.houseOffPl?esc(money(F.houseOffPl))+' more was booked as an asset, so it never came off the profit':'')+
-      (t['private']?step('Add back private spending',t['private'],'private'):'')+(t.houseIncome?step('Less other income taken out',-t.houseIncome,'all'):'')+
+      (t['private']?step('Add back private spending',t['private'],'private'):'')+(t.houseIncome?step('Less other income taken out',-t.houseIncome,'all'):'')+(t.cash?step('Add cash sales',t.cash,'cash','Not invoiced in Sage, typed in under Income'):'')+
       '<tr class="sum"><td class="l">Branscombe\'s own profit</td>'+finCell_(t.profit)+'</tr></tbody></table></div></div>';
     h+='<div class="panel"><h2 style="margin:0 0 8px;">Month by month</h2><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Month</th><th>Own income</th><th>Own costs</th><th>Own profit</th><th>Other companies</th><th>House</th>'+(t['private']?'<th>Private</th>':'')+'<th>Profit in Sage</th></tr></thead><tbody>'+
       F.months.slice().reverse().map(function(m){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="month" data-id="'+m.month+'">'+esc(finMon_(m.month))+'</button>'+(m.month===F.thisMonth?' <span class="sub">so far</span>':'')+'</td>'+
@@ -7026,12 +7027,12 @@
     if(t.wsSales===undefined) return '<div class="panel"><div class="empty">The workshop figures are not available yet. Please try again in a few minutes.</div></div>';
     var step=function(l,v,what,note){ return '<tr><td class="l w"><button type="button" class="fin-link" data-fin="'+what+'">'+l+'</button>'+(note?'<div class="sub" style="font-size:12px;">'+note+'</div>':'')+'</td>'+finCell_(v)+pc(v,t.wsSales)+'</tr>'; };
     var h='<div class="stats">'+finTile_('wsgp','GP after materials',t.wsGp,'<b>'+finPct_(t.wsGp,t.wsSales)+'</b> of sales',' total')+finTile_('wsleft','Left after factory wages',t.wsLeft,'<b>'+finPct_(t.wsLeft,t.wsSales)+'</b> of sales')+
-      finTile_('wssales','Workshop sales',t.wsSales,'own invoices, without finishes')+finTile_('wsmaterials','Materials',t.wsMaterials,of(t.wsMaterials))+finTile_('wswages','Factory wages',t.wsWages,of(t.wsWages))+
+      finTile_('wssales','Workshop sales',t.wsSales,'own invoices'+(t.cash?' and cash sales':'')+', without finishes')+finTile_('wsmaterials','Materials',t.wsMaterials,of(t.wsMaterials))+finTile_('wswages','Factory wages',t.wsWages,of(t.wsWages))+
       finTile_('wsfin','Made on finishes',t.wsFin,'not workshop work, kept apart')+'</div>';
     if(t.wsMixed) h+='<div class="status-msg">'+esc(money(t.wsMixed))+' was invoiced as finishes and furniture in one line. It cannot be split, so all of it counts as workshop sales: the GP here is too high and the finishes too low.</div>';
     if(t.wsJournal) h+='<div class="status-msg">Corrections of '+esc(money(t.wsJournal))+' that were not invoices or payments are left out here. <button type="button" class="fin-link" data-fin="wsjournal">See them</button></div>';
     h+='<div class="panel" style="max-width:640px;"><h2 style="margin:0 0 8px;">How it is worked out</h2><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l"></th><th>Amount</th><th>% of sales</th></tr></thead><tbody>'+
-      step('Workshop sales',t.wsSales,'wssales','Branscombe\'s own invoices less credit notes')+step('Less materials',-t.wsMaterials,'wsmaterials','Own payments under Cost of sales')+
+      step('Workshop sales',t.wsSales,'wssales','Branscombe\'s own invoices less credit notes'+(t.cash?', plus cash sales':''))+step('Less materials',-t.wsMaterials,'wsmaterials','Own payments under Cost of sales')+
       '<tr class="sum"><td class="l">GP after materials</td>'+finCell_(t.wsGp)+pc(t.wsGp,t.wsSales)+'</tr>'+step('Less factory wages',-t.wsWages,'wswages','Not in here: PAYE and people in the Management department')+
       '<tr class="sum"><td class="l">Left after factory wages</td>'+finCell_(t.wsLeft)+pc(t.wsLeft,t.wsSales)+'</tr></tbody></table></div></div>';
     h+='<div class="panel"><h2 style="margin:0 0 8px;">Month by month</h2><div class="sub" style="margin-bottom:10px;">Materials count in the month they are paid and sales in the month they are invoiced, so single months jump around. Trust the total over several months more.</div><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Month</th><th>Sales</th><th>Materials</th><th>GP</th><th>GP %</th><th>Factory wages</th><th>Left</th><th>Left %</th><th>Made on finishes</th></tr></thead><tbody>'+
@@ -7044,13 +7045,37 @@
     var bs=income?(bucket==='recurring'?['recurring','own','group']:['own','group']):['own','house','private','group'];
     return '<select data-key="'+esc(key)+'" aria-label="Count as">'+(why==='auto'?'':'<option value="">Back to automatic</option>')+bs.map(function(b){ return '<option value="'+b+'"'+(b===bucket?' selected':'')+'>'+esc(FIN_BUCKET_[b])+(b===bucket&&why==='auto'?' (automatic)':'')+'</option>'; }).join('')+'</select>';
   }
+  // Cash sales that were never invoiced in Sage: typed here, added to own income, profit and workshop sales.
+  function finCashHtml_(){
+    var F=finData_, R=finRange_(), now=F.thisMonth, last=R.to>now?now:R.to, ms=F.months.map(function(m){ return m.month; }).filter(function(m){ return m<=now; }).reverse();
+    if(!F.cash) return '';
+    return '<div class="panel" id="fin-cash"><h2 style="margin:0 0 4px;">Cash sales</h2><div class="sub" style="margin-bottom:10px;">Sales that were never invoiced in Sage, while their costs were. They are added to Branscombe\'s own income, own profit and workshop sales. Nothing changes in Sage.</div>'+
+      '<div class="field-row" style="align-items:flex-end;"><div class="field"><label class="label" for="fin-cash-month">Month</label><select id="fin-cash-month">'+ms.map(function(m){ return '<option value="'+m+'"'+(m===last?' selected':'')+'>'+esc(finMon_(m))+'</option>'; }).join('')+'</select></div>'+
+      '<div class="field"><label class="label" for="fin-cash-amount">Amount (excl. VAT)</label><div class="input-affix"><span class="affix">R</span><input type="number" id="fin-cash-amount" class="num" min="0" step="0.01" inputmode="decimal"></div></div>'+
+      '<div class="field" style="min-width:200px;"><label class="label" for="fin-cash-note">What was sold (optional)</label><input type="text" id="fin-cash-note" maxlength="200"></div>'+
+      '<div class="field"><button type="button" class="btn primary" id="fin-cash-add">Add cash sale</button></div></div><div id="fin-cash-status" class="sub" role="status" style="min-height:18px;"></div>'+
+      (F.cash.length?'<div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Month</th><th class="l">What was sold</th><th>Amount</th><th class="l">Added by</th><th></th></tr></thead><tbody>'+
+        F.cash.map(function(c){ return '<tr><td class="l">'+esc(finMon_(c.month))+'</td><td class="l w">'+esc(c.note||'–')+'</td>'+finCell_(c.amount)+'<td class="l">'+esc(c.by)+'</td><td><button type="button" class="btn small ghost" data-cash-del="'+esc(c.id)+'">Remove</button></td></tr>'; }).join('')+
+        '<tr class="sum"><td class="l">Total</td><td></td>'+finCell_(F.totals.cash)+'<td></td><td></td></tr></tbody></table></div>':'<div class="empty">No cash sales added for this period.</div>')+'</div>';
+  }
+  function finCashWire_(body){
+    var add=body.querySelector('#fin-cash-add'); if(!add) return;
+    var st=body.querySelector('#fin-cash-status'), amt=body.querySelector('#fin-cash-amount'), id=uid();   // the same id until it is saved: trying again cannot add it twice
+    var say=function(t,bad){ st.textContent=t; st.style.color=bad?'var(--warn)':''; };
+    var send=function(p,b,msg){ b.disabled=true; say(msg); finRead_('setFinancialCash', p).then(function(){ return finLoad_(); }).catch(function(e){ b.disabled=false; say('Not saved: '+finErrMsg_(e), true); }); };
+    add.addEventListener('click', function(){ if(!(Number(amt.value)>0)){ say('Enter the amount first.', true); amt.focus(); return; }
+      send({ id:id, month:body.querySelector('#fin-cash-month').value, amount:amt.value, note:body.querySelector('#fin-cash-note').value }, add, 'Saving…'); });
+    amt.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); add.click(); } });
+    body.querySelectorAll('button[data-cash-del]').forEach(function(b){ b.addEventListener('click', function(){ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Remove it?'; return; } send({ id:b.dataset.cashDel, remove:'1' }, b, 'Removing…'); }); });
+  }
   function finIncomeHtml_(){
     var F=finData_, t=F.totals, acc=F.accounts.filter(function(a){ return a.income; });
-    return '<div class="stats">'+finTile_('ownincome','Branscombe\'s own income',t.ownIncome,'incl. once-off work for your other companies',' total')+finTile_('group','Income from other companies',t.groupIncome,'taken out')+finTile_('allincome','All income in Sage',t.sageIncome,'invoices less credit notes')+'</div>'+
+    return '<div class="stats">'+finTile_('ownincome','Branscombe\'s own income',t.ownIncome,'incl. once-off work for your other companies',' total')+finTile_('group','Income from other companies',t.groupIncome,'taken out')+finTile_('cash','Cash sales',t.cash||0,'not in Sage, added to own income')+finTile_('allincome','All income in Sage',t.sageIncome,'invoices less credit notes')+'</div>'+finCashHtml_()+
       '<div class="panel"><div class="sub" style="margin-bottom:10px;">Your other companies are the customers on your recurring invoices in Sage. Their recurring invoices are taken out; anything else they buy stays in as income. Click a customer to see each invoice and move single ones.</div><div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Customer</th><th>Invoices</th><th>Total</th><th>Own income</th><th>Taken out</th><th class="l">Count as</th></tr></thead><tbody>'+
       F.customers.map(function(c){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="customer" data-id="'+esc(c.id)+'" data-name="'+esc(c.name)+'">'+esc(c.name||'No name')+'</button>'+(c.recurring?' <span class="chip">recurring</span>':'')+'</td><td class="num">'+c.n+'</td>'+finCell_(c.total)+finCell_(c.own)+finCell_(c.group)+'<td class="l">'+finSelect_('customer|'+c.id,c.bucket,c.why,true)+'</td></tr>'; }).join('')+
       acc.map(function(a){ return '<tr><td class="l"><button type="button" class="fin-link" data-fin="account" data-id="'+esc(a.id)+'" data-name="'+esc(a.name)+'">'+esc(a.name)+'</button></td><td></td>'+finCell_(a.total)+finCell_(a.own)+finCell_(a.group)+'<td></td></tr>'; }).join('')+
-      '<tr class="sum"><td class="l">Total</td><td></td>'+finCell_(t.sageIncome)+finCell_(t.ownIncome)+finCell_(t.groupIncome)+'<td></td></tr></tbody></table></div></div>';
+      (t.cash?'<tr><td class="l"><button type="button" class="fin-link" data-fin="cash">Cash sales</button> <span class="chip">not in Sage</span></td><td class="num">'+F.cash.length+'</td>'+finCell_(t.cash)+finCell_(t.cash)+finCell_(0)+'<td></td></tr>':'')+
+      '<tr class="sum"><td class="l">Total</td><td></td>'+finCell_(t.sageIncome+(t.cash||0))+finCell_(t.ownIncome)+finCell_(t.groupIncome)+'<td></td></tr></tbody></table></div></div>';
   }
   function finCostsHtml_(){
     var F=finData_, t=F.totals, list=F.accounts.filter(function(a){ return !a.income; }), grp=!!t.groupCosts;
@@ -7081,7 +7106,7 @@
     if(w==='gocheck' || w==='check'){ showView('fin-check'); return; }
     if(w==='month'){ finPeriod_=id+'|'+id; finLoad_(); return; }
     var map={ own:['Branscombe\'s own income and costs','own',''], all:['Everything in Sage\'s profit','all',''], group:['Income from other companies','group','income'], groupcosts:['Costs for the other companies','group','cost'], house:['House costs','house','cost'], 'private':['Private spending','private','cost'],
-      ownincome:['Branscombe\'s own income','own','income'], owncosts:['Branscombe\'s own costs','own','cost'], allincome:['All income in Sage','all','income'], allcosts:['All costs in Sage','all','cost'], checkhouse:['Looks like the house','check','','house'], checkprivate:['Looks private','check','','private'], checkwho:['Paid as wages, not on the payroll','check','','who'],
+      ownincome:['Branscombe\'s own income','own','income'], owncosts:['Branscombe\'s own costs','own','cost'], allincome:['All income in Sage','all','income'], cash:['Cash sales, not in Sage','cash','income'], allcosts:['All costs in Sage','all','cost'], checkhouse:['Looks like the house','check','','house'], checkprivate:['Looks private','check','','private'], checkwho:['Paid as wages, not on the payroll','check','','who'],
       wssales:['Workshop sales','ws','','','sales'], wsmaterials:['Materials for the workshop','ws','cost','','materials'], wswages:['Factory wages','ws','cost','','wages'], wsgp:['GP after materials','ws','','','gp'], wsleft:['Left after factory wages','ws','','','left'], wsfin:['Finishes sold and paid for','ws','','','fin'], wsjournal:['Corrections left out','ws','','','journal'],
       account:[b.dataset.name,'account',''], customer:[b.dataset.name,'customer',''], payee:[id,'payee',''] }[w];
     if(map) finRows_(map[0], { what:map[1], side:map[2], id:map[4]||id }, map[3]||'');
@@ -7097,7 +7122,7 @@
       var el=pdShowModal_(head+all+(r.hasOffPl?'<div class="sub" style="margin-bottom:8px;">Lines marked "asset" were never in the profit and are not in the total.</div>':'')+(r.count>r.rows.length?'<div class="sub" style="margin-bottom:8px;">Showing the newest '+r.rows.length+' of '+r.count+' lines. Choose a shorter period to see the rest.</div>':'')+
         (rows.length?'<div class="table-wrap"><table class="fin-table"><thead><tr><th class="l">Date</th><th class="l">Details</th><th class="l">Account</th><th>Amount</th><th class="l">Count as</th></tr></thead><tbody>'+rows.map(function(x){
           var a=mixed&&!x.income?-x.amount:x.amount;
-          return '<tr><td class="l">'+esc(x.kind==='other'?finMon_(x.date.slice(0,7)):x.date)+'</td><td class="l w">'+(x.kind==='inv'||x.kind==='crn'?'<b>'+esc(x.who)+'</b> '+esc(x.text)+(x.recurring?' <span class="chip">recurring</span>':''):x.kind==='other'?'<b>'+esc(x.who)+'</b> <span class="sub">'+esc(x.text)+'</span>':esc(x.text)+(q.what!=='payee'&&x.who?' <button type="button" class="fin-link" style="font-weight:400;font-size:12px;" data-payee="'+esc(x.who)+'">all to '+esc(x.who)+'</button>':''))+'</td><td class="l">'+esc(x.account)+(x.offPl?' <span class="chip">asset</span>':'')+'</td>'+finCell_(a)+'<td class="l">'+(x.key?finSelect_(x.key,x.bucket,x.why==='row'?'row':'auto',x.kind==='inv'||x.kind==='crn').replace(/ \(automatic\)/g,''):esc(FIN_BUCKET_[x.bucket]))+'</td></tr>'; }).join('')+
+          return '<tr><td class="l">'+esc(x.kind==='other'||x.kind==='cash'?finMon_(x.date.slice(0,7)):x.date)+'</td><td class="l w">'+(x.kind==='inv'||x.kind==='crn'?'<b>'+esc(x.who)+'</b> '+esc(x.text)+(x.recurring?' <span class="chip">recurring</span>':''):x.kind==='other'?'<b>'+esc(x.who)+'</b> <span class="sub">'+esc(x.text)+'</span>':esc(x.text)+(q.what!=='payee'&&x.who?' <button type="button" class="fin-link" style="font-weight:400;font-size:12px;" data-payee="'+esc(x.who)+'">all to '+esc(x.who)+'</button>':''))+'</td><td class="l">'+esc(x.account)+(x.offPl?' <span class="chip">asset</span>':'')+'</td>'+finCell_(a)+'<td class="l">'+(x.key?finSelect_(x.key,x.bucket,x.why==='row'?'row':'auto',x.kind==='inv'||x.kind==='crn').replace(/ \(automatic\)/g,''):esc(FIN_BUCKET_[x.bucket]))+'</td></tr>'; }).join('')+
           '<tr class="sum"><td class="l">Total</td><td></td><td></td>'+finCell_(r.count>r.rows.length&&!sug?(mixed?r.net:r.total):total)+'<td></td></tr></tbody></table></div>':'<div class="empty">Nothing here for this period.</div>'));
       el.querySelectorAll('select[data-key]').forEach(function(x){ x.addEventListener('change', function(){ finSet_([x.dataset.key], x.value, x, load); }); });
       el.querySelectorAll('button[data-payee]').forEach(function(x){ x.addEventListener('click', function(){ finRows_(x.dataset.payee, { what:'payee', side:'', id:x.dataset.payee }, ''); }); });
