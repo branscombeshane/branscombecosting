@@ -909,6 +909,7 @@
     out += wrap(s.informationFromClient || '-', 210, BAND_Y + 10, 112, 2.3);
     out += text(210, BAND_Y + 25, 'NOTES', 2.6, { weight: 'bold' });
     (s.notes || []).forEach(function (n, i) { out += wrap((i + 1) + '. ' + n, 210, BAND_Y + 29.5 + i * 7, 112, 2.2); });
+    if (m.materials.some(function (x) { return isStone(x.material); })) out += text(210, PAGE_H - M - 7.5, 'Stone is not included in our price. It is charged separately, once chosen.', 2.4, { weight: 'bold' });
     out += text(210, PAGE_H - M - 3, 'Solid wood and veneer move with the seasons and vary in colour; samples are indicative only. Indoor and covered outdoor use.', 1.8, { fill: '#666' });
     return svgDoc(out);
   }
@@ -2764,6 +2765,11 @@
   // Solid wood is bought at the material's thickness and may be planed thinner (Shane, 28 Dec 2026: "we buy the solid as 25mm
   // and pay for it as 25mm but we plane it down to 23mm"). Boards and veneers stay exactly their own thickness.
   function planeable(name) { return /\bsolid\b/i.test(String(name || '')) && matThick(name) != null; }
+  // Stone is chosen by each client and charged separately (Shane, 28 Dec 2026): never in Batten's price. Same rule as isStone_ in index.html.
+  function isStone(name) {
+    var t = String(name || '').split(' — ')[0];
+    return /\b(stone|sandstone|limestone|marble|granite|quartz|quartzite|travertine|terrazzo|onyx|caesarstone|dekton|neolith)\b/i.test(t) && !/melamine|veneer|mdf|laminate|board|paint|glue|adhesive|sealer|polish|fabric|foam/i.test(t);
+  }
   function planedTo(m, x) {                              // ", planed to 23 mm" for a material on the drawing, from its parts
     if (!planeable(x.material)) return '';
     var t = matThick(x.material), o = {}; (m.parts || []).forEach(function (p) { if (p.code === x.code && p.thickness > 0 && p.thickness < t - 0.01) o[p.thickness] = 1; });
@@ -3584,6 +3590,6 @@
     return { model: m, svgs: svgs };
   }
 
-  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, planeable: planeable, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
+  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, planeable: planeable, isStone: isStone, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BattenDrawings = api;
 })(this);
