@@ -550,6 +550,53 @@
   .dsg-sheet{ border:1px solid var(--line); background:#fff; margin-bottom:16px; }
   .dsg-sheet svg{ display:block; height:auto; }
   .dsg-sheet-label{ font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:6px 10px; border-bottom:1px solid var(--line); color:var(--ink-soft); }
+  /* Jobs */
+  .job-tiles{ display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); border:1px solid var(--line); margin-bottom:16px; }
+  .job-tile{ background:var(--paper-raised); border:none; font:inherit; font-size:12px; color:var(--ink-soft); text-align:left; padding:10px 14px; cursor:pointer; }
+  .job-tile b{ display:block; font-size:22px; color:var(--ink); }
+  .job-tile:hover, .job-tile.on{ background:var(--accent-soft); }
+  .job-tile.on{ box-shadow:inset 0 -3px 0 var(--accent); }
+  .jobs-table tr.grp td{ font-weight:600; font-size:15px; padding-top:18px; }
+  .jobs-table tr.grp .sub, .jobs-table .sub{ font-weight:400; font-size:12px; color:var(--ink-soft); }
+  .jobs-table td:last-child, .jobs-table th:last-child{ text-align:right; }
+  .jobs-table tr.grp td:first-child{ text-align:left; }
+  .jobs-table th.num, .jobs-table td.num{ text-align:right; }
+  .jobs-table tr.job-row{ cursor:pointer; } .jobs-table tr.job-row:hover td{ background:var(--accent-soft); }
+  .job-link{ background:none; border:none; padding:0; font:inherit; color:var(--ink); text-align:left; cursor:pointer; text-decoration:underline; text-decoration-color:var(--line-strong); text-underline-offset:3px; }
+  .job-strip{ display:grid; grid-template-columns:repeat(4,1fr); border:1px solid var(--line); margin:0 0 16px; }
+  .job-strip button{ background:none; border:none; border-right:1px solid var(--line); font:inherit; font-size:12px; color:var(--ink-soft); text-align:left; padding:8px 12px; cursor:pointer; }
+  .job-strip button:last-child{ border-right:none; } .job-strip b{ display:block; color:var(--ink); font-size:13px; }
+  .job-strip button.on, .job-strip button:hover{ background:var(--accent-soft); }
+  .job-old{ border-color:var(--amber); background:var(--amber-soft); }
+  .job-del-btn{ color:var(--warn) !important; }
+  .job-other{ margin-bottom:14px; } .job-other > summary{ cursor:pointer; font-size:13px; font-weight:600; margin-bottom:8px; }
+  .job-diff{ margin:0; padding-left:18px; font-size:13px; }
+  .ord-diff{ border-left:4px solid var(--amber); background:var(--amber-soft); padding:8px 12px; font-size:14px; margin:0 0 12px; white-space:normal; }
+  .ord-price{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; border:1px solid var(--line); background:var(--accent-soft); padding:10px 14px; margin-top:14px; }
+  .ord-price b{ font-size:18px; }
+  .ord-prod{ border:1px solid var(--line); padding:12px 14px; margin-top:14px; }
+  /* phones: the menu goes above the page as rows of buttons, so the page gets the full width */
+  @media (max-width:760px){
+    body.authed:not(.kiosk-mode){ display:block; }
+    .sidebar{ width:auto; height:auto; position:static; border-right:none; border-bottom:1px solid var(--line); padding:12px 16px; gap:8px; }
+    .sidebar .wordmark, .sidebar .nav-title{ display:none; }
+    .sidenav, .sidenav + .sidenav{ flex-direction:row; flex-wrap:wrap; margin:0; gap:1px; background:var(--line-strong); }
+    .sidenav .nav-section{ border:none !important; background:var(--paper); flex:1 1 auto; } .sidenav .nav-section:has(.nav-section-body:not([hidden])){ flex:1 1 100%; }
+    .nav-section-body:not([hidden]){ flex-direction:row; flex-wrap:wrap; } .nav-section-body .navbtn{ padding:8px 12px; border:none; }
+    .sidebar footer{ margin:0; } #batten-version, #sidebar-tag{ display:none; } #sidebar-user{ display:inline; } .logout-link{ display:inline; margin:0 0 0 14px; }
+    main{ padding:16px 16px 60px; }
+    .sheet-head{ flex-wrap:wrap; }
+    .table-wrap{ overflow-x:auto; }
+    .dsg-form .dsg-sec, .dsg-preview{ min-width:0; }
+  }
+  @media (max-width:760px){
+    .job-tiles, .job-strip{ grid-template-columns:1fr 1fr; } .job-strip button:nth-child(2){ border-right:none; } .job-strip button:nth-child(-n+2){ border-bottom:1px solid var(--line); }
+    .jobs-table thead{ display:none; } .jobs-table, .jobs-table tbody, .jobs-table tr, .jobs-table td{ display:block; width:auto; }
+    .jobs-table tr.job-row, .jobs-table tr[data-q]{ border:1px solid var(--line); background:var(--paper-raised); padding:8px 12px; margin-bottom:8px; }
+    .jobs-table td{ border:none; padding:3px 0; text-align:left !important; white-space:normal !important; } .jobs-table td:empty{ display:none; }
+    .jobs-table td[data-l]::before{ content:attr(data-l); display:inline-block; width:92px; font-size:11px; color:var(--ink-soft); font-weight:400; }
+    .jobs-table td:last-child{ padding-top:6px; }
+  }
   @media (max-width:1100px){ .dsg-split{ flex-direction:column; } .dsg-form{ width:100%; max-height:none; } }
 </style>
 </head>
@@ -612,10 +659,10 @@
   <div class="modal-panel modal-panel-plain" id="approve-modal-body"></div>
 </div>
 
-<!-- Catalogue picker — for a recurring product (Shane: "products that are catalogue
-     products that get made frequently... we don't need to do an extraction of a drawing
-     every time"), lets a new quote start straight from a saved BOM template instead of
-     uploading a drawing. Same shared-modal pattern as sage-send-panel/approve-modal. -->
+<!-- Jobs: send to client, new order, add to the range, update the quote, workshop drawing (see jobModal_) -->
+<div id="job-modal" class="modal-overlay" hidden>
+  <div class="modal-panel" id="job-modal-panel" style="max-width:760px;"><div id="job-modal-body"></div></div>
+</div>
 <div id="dsg-rate-modal" class="modal-overlay" hidden>
   <div class="modal-panel" style="max-width:760px;"><div id="dsg-rate-body"></div></div>
 </div>
@@ -628,10 +675,6 @@
   <div class="modal-panel" style="max-width:900px;"><div id="att-person-body"></div>
     <div class="field-row" style="margin-top:14px;"><button type="button" class="btn" id="att-person-close">Close</button></div>
   </div>
-</div>
-
-<div id="catalogue-pick-modal" class="modal-overlay" hidden>
-  <div class="modal-panel modal-panel-plain" id="catalogue-pick-modal-body"></div>
 </div>
 
 <!-- Change your own password — any logged-in user, from the sidebar link under their
@@ -662,24 +705,18 @@
        calls showView('production')/showView('admin')), no pointless single-item submenu. -->
   <div class="nav-title" id="nav-title-ops">Operations</div>
   <div class="sidenav" id="mode-switch">
-    <div class="nav-section" data-mode="design">
-      <button class="mode-btn" data-mode="design"><span>Design</span><span class="chev">&#9662;</span></button>
-      <div class="nav-section-body" data-mode-group="design" hidden>
-        <button class="navbtn" data-view="design-new">New design</button>
-        <button class="navbtn" data-view="design-list">Designs</button>
-      </div>
-    </div>
-    <div class="nav-section" data-mode="costing">
-      <button class="mode-btn" data-mode="costing"><span>Costing</span><span class="chev">&#9662;</span></button>
-      <div class="nav-section-body" data-mode-group="costing" hidden>
-        <button class="navbtn" data-view="new">New Quote</button>
-        <button class="navbtn" data-view="quotes">Quotes</button>
-        <button class="navbtn" data-view="rates">Rate Card</button>
-        <button class="navbtn" data-view="settings">Settings</button>
-      </div>
+    <div class="nav-section" data-mode="jobs">
+      <button class="mode-btn" data-mode="jobs"><span>Jobs</span></button>
     </div>
     <div class="nav-section" data-mode="production">
       <button class="mode-btn" data-mode="production"><span>Production</span></button>
+    </div>
+    <div class="nav-section" data-mode="rates">
+      <button class="mode-btn" data-mode="rates"><span>Rate card</span><span class="chev">&#9662;</span></button>
+      <div class="nav-section-body" data-mode-group="rates" hidden>
+        <button class="navbtn" data-view="rates">Rate card</button>
+        <button class="navbtn" data-view="settings">Costing settings</button>
+      </div>
     </div>
     <div class="nav-section" data-mode="attendance">
       <button class="mode-btn" data-mode="attendance"><span>Attendance</span><span class="chev">&#9662;</span></button>
@@ -727,7 +764,7 @@
       <button class="mode-btn" data-mode="admin"><span>Admin</span></button>
     </div>
   </div>
-  <footer id="sidebar-footer"><span id="sidebar-user"></span><div id="batten-version" style="font-size:10px;color:var(--ink-soft);margin:2px 0 6px;"></div>Upload a shop drawing, review the extracted bill of materials, cost it against the rate card.
+  <footer id="sidebar-footer"><span id="sidebar-user"></span><div id="batten-version" style="font-size:10px;color:var(--ink-soft);margin:2px 0 6px;"></div><span id="sidebar-tag">One job number from design to quote to workshop.</span>
     <button type="button" class="logout-link" id="btn-change-password">Change password</button>
     <button type="button" class="logout-link" id="btn-logout">Log out</button>
   </footer>
@@ -735,63 +772,72 @@
 
 <main>
 
+  <!-- JOBS: the list, one job, and the start of a new one (Shane, 28 Dec 2026) -->
+  <section class="view" id="view-jobs" hidden>
+    <div class="sheet-head">
+      <div><h1>Jobs</h1><div class="sub" id="jobs-sub"></div></div>
+      <button type="button" class="btn primary" id="jobs-new">+ New design</button>
+    </div>
+    <div class="subtabs" data-group="jobs" id="jobs-tabs" role="tablist">
+      <button type="button" class="subtab" data-tab="current">Current jobs</button>
+      <button type="button" class="subtab" data-tab="range">Customer range</button>
+      <button type="button" class="subtab" data-tab="finished">Finished</button>
+    </div>
+    <div class="field-row" style="margin:0 0 14px;align-items:center;">
+      <input type="text" id="jobs-search" placeholder="Search job no, product or client…" aria-label="Search jobs" style="max-width:320px;flex:1;">
+      <span class="sub" id="jobs-loading" role="status"></span>
+    </div>
+    <div id="jobs-body"></div>
+  </section>
+
+  <section class="view" id="view-job" hidden>
+    <div id="job-head"></div>
+    <div class="subtabs" data-group="job" id="job-tabs" role="tablist">
+      <button type="button" class="subtab" data-tab="design">Design</button>
+      <button type="button" class="subtab" data-tab="quote">Quote</button>
+      <button type="button" class="subtab" data-tab="production">Production</button>
+      <button type="button" class="subtab" data-tab="orders">Orders</button>
+    </div>
+    <div id="job-msg" class="status-msg" role="status" hidden></div>
+    <div data-tabgroup="job" data-tabs="design"><div id="dsg-editor"></div></div>
+    <div data-tabgroup="job" data-tabs="quote" id="job-quote"></div>
+    <div data-tabgroup="job" data-tabs="production" id="job-production"></div>
+    <div data-tabgroup="job" data-tabs="orders" id="job-orders"></div>
+  </section>
+
   <section class="view" id="view-design-new" hidden>
-    <div class="sheet-head">
-      <h1>New design</h1>
-      <div class="sub">Pick the kind of piece. Batten draws the client approval sheet and the workshop sheet as you fill in the sizes and materials.</div>
+    <div class="sheet-head"><div><h1 id="nd-title">New design</h1><div class="sub" id="nd-sub"></div></div></div>
+    <div class="panel">
+      <span id="nd-clients-box"></span>
+      <div class="field-row" style="margin-top:0;">
+        <div class="field" style="flex:1;"><span class="label">Client *</span><input type="text" id="nd-client" list="nd-clients"></div>
+        <div class="field" style="flex:1.4;"><span class="label">Product *</span><input type="text" id="nd-product"></div>
+        <div class="field" style="min-width:90px;width:90px;" id="nd-qty-box"><span class="label">Quantity</span><input type="number" id="nd-qty" min="1" step="1" value="1"></div>
+      </div>
+      <div id="nd-status" style="margin-top:12px;"></div>
     </div>
-    <div id="dsg-templates" class="dsg-cards"></div>
-    <div class="sub">Making something close to an earlier piece? Open <b>Designs</b> and use <b>Duplicate</b> instead.</div>
-  </section>
-
-  <section class="view" id="view-design-list" hidden>
-    <div class="sheet-head">
-      <h1>Designs</h1>
-      <div class="sub">Every design, newest first. Open one to change it, print the client or workshop PDF, or send it to costing.</div>
+    <div class="dsg-cards" id="nd-ways">
+      <div class="panel dsg-card" id="nd-card-draw"><h2>Draw it in Batten</h2><div class="sub" style="margin-bottom:12px;">Pick the kind of piece (cabinet, table, chest and so on) and fill in the sizes and materials.</div><button type="button" class="btn primary" data-way="draw">Choose the piece</button></div>
+      <div class="panel dsg-card" id="nd-card-upload"><h2>Client's drawing or photo</h2><div class="sub" style="margin-bottom:12px;">Upload what the client or designer sent. It becomes the design for this job, and Batten reads the materials and sizes from it for the quote.</div><button type="button" class="btn primary" data-way="upload">Upload a drawing</button></div>
+      <div class="panel dsg-card" id="nd-card-range"><h2>From the customer range</h2><div class="sub" style="margin-bottom:12px;">Something you have made for this customer before, as it is or with a small change.</div><button type="button" class="btn primary" data-way="range">Choose the product</button></div>
     </div>
-    <div class="field-row" style="margin:0 0 14px;align-items:flex-end;">
-      <div class="field" style="max-width:320px;flex:1;"><span class="label">Search</span><input type="text" id="dsg-search" placeholder="Job no, product, client…"></div>
-      <button type="button" class="btn primary" id="dsg-new-btn">New design</button>
-    </div>
-    <div id="dsg-list"></div>
-  </section>
-
-  <section class="view" id="view-design-edit" hidden>
-    <div id="dsg-editor"></div>
-  </section>
-
-  <section class="view" id="view-new">
-    <div class="sheet-head">
-      <h1>New Quote</h1>
-      <div class="sub">Drawing in, costed quote out</div>
-    </div>
-
-    <div class="panel" id="upload-panel">
-      <h2>1 · Drawing or photo</h2>
+    <div style="margin-bottom:12px;"><button type="button" class="btn small ghost" id="nd-other" hidden>← Start another way</button></div>
+    <div id="nd-draw" hidden><div id="dsg-templates" class="dsg-cards"></div></div>
+    <div id="nd-upload" class="panel" hidden>
+      <h2>Drawing or photo</h2>
       <div id="upload-area"></div>
-      <div class="sub" style="margin-top:10px;">Making one of your regular products? <button type="button" class="btn ghost" id="btn-catalogue-pick" style="margin-left:4px;">Pick from the catalogue instead</button></div>
       <div id="thumbs" class="thumbs"></div>
       <div class="field" style="margin-top:14px;">
         <span class="label">Notes about this drawing (optional)</span>
-        <textarea id="drawing-notes" rows="3" placeholder="Anything the drawing or photo doesn't show, or that should override it — e.g. &quot;use steel legs, not the wood shown&quot;, &quot;customer wants 2 coats of oil&quot;, or for a photo: dimensions, materials, quantity. Taken into account when reading the drawing/photo."></textarea>
+        <textarea id="drawing-notes" rows="3" placeholder="Anything the drawing or photo doesn't show, or that should override it — e.g. &quot;use steel legs, not the wood shown&quot;, &quot;customer wants 2 coats of oil&quot;, or for a photo: dimensions, materials. Taken into account when reading the drawing/photo."></textarea>
       </div>
       <div class="field-row" id="extract-row" hidden>
-        <button class="btn primary" id="btn-extract">Extract bill of materials</button>
-        <button class="btn ghost" id="btn-manual">or start a blank quote instead</button>
-        <button class="btn ghost" id="btn-cancel-upload" style="color:var(--warn);">Cancel</button>
+        <button type="button" class="btn primary" id="btn-upload-quote">Save and make the quote</button>
+        <button type="button" class="btn" id="btn-upload-only">Save the design only</button>
+        <button type="button" class="btn ghost" id="btn-cancel-upload" style="color:var(--warn);">Clear</button>
       </div>
-      <div id="extract-status"></div>
+      <div id="extract-status" style="margin-top:12px;"></div>
     </div>
-
-    <div id="review-panel" hidden></div>
-  </section>
-
-  <section class="view" id="view-quotes" hidden>
-    <div class="sheet-head">
-      <div><h1>Quotes</h1><div class="sub" id="quotes-count"></div></div>
-      <button class="btn" id="btn-open-sage-send">Send to Sage</button>
-    </div>
-    <div id="quotes-list"></div>
   </section>
 
   <section class="view" id="view-rates" hidden>
@@ -1248,7 +1294,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js"></script>
+<script src="batten-drawings.js?v=2026-12-28.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1265,11 +1311,9 @@
   var API_URL = "https://cswxhdjnpnnfidouhcpd.supabase.co/functions/v1/batten";
 
   var rates = [];
-  var catalogue = [];
   var jobsCache = [];
   var pdfImages = [];
-  var job = null;
-  var view = 'new';
+  var view = '';
   var settings = { markupPct: 35, labourRate: 220, defaultWastePct: 0, cylinderWastePct: 0, finishCoats: 2, drawerSideClearanceMm: 10, drawerHeightDeductionMm: 40, drawerRunnerMarginMm: 25, labourMinutesPerComponent: 25, labourMinutesPerHardwareItem: 8, labourBaseHoursPerJob: 3, carcassSpeciesName: 'Solid Oak', carcassThicknessMm: 25, materialSubcategories: ['Wood','Steel','Veneer','Glass','Laminate'],
     payrollDepartments: ['Management','Production','Admin'], joiners: [], companyInfo: { name:'', payeNumber:'', uifNumber:'', sdlNumber:'', address:'', contactFirstName:'', contactSurname:'', contactBusTel:'', contactCellNo:'', contactEmail:'' } };
   var currentFileName = null;
@@ -1350,7 +1394,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-27.3';
+  var BATTEN_VERSION = '2026-12-28.1';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1569,29 +1613,30 @@
   // The checkboxes shown in Admin when "Employee" is selected — key must match Code.gs's
   // PERMISSION_KEYS exactly. 'tickProgress' only does anything alongside 'production'.
   var EMPLOYEE_PERMISSIONS = [
-    { key:'design', label:'Design', hint:'New designs and the Designs list: draw the client approval and workshop sheets from sizes and materials, and print them. Sending a design to costing also needs Costing.' },
-    { key:'costing', label:'Costing', hint:'New quotes, the Quotes list, the Rate Card and Costing settings.' },
-    { key:'rateCard', label:'Rate Card only', hint:'View and edit the Rate Card, without New Quote, Quotes or Costing settings. Not needed if Costing is ticked.' },
+    { key:'design', label:'Design', hint:'Jobs, without prices: draw the client approval and workshop sheets from sizes and materials, and print them. Making the quote also needs Costing.' },
+    { key:'costing', label:'Costing', hint:'Jobs with their quotes and the customer range, the Rate card and Costing settings. Tick Design as well to see and change Batten\'s own drawings.' },
+    { key:'rateCard', label:'Rate Card only', hint:'View and edit the Rate card, without Jobs or Costing settings. Not needed if Costing is ticked.' },
     { key:'production', label:'Production board', hint:'View the workshop production board.' },
     { key:'tickProgress', label:'Tick off production progress', hint:'Mark a job’s checklist sections done on the production board (needs Production board too).' },
     { key:'payroll', label:'Payroll', hint:'Salaries, payslips and payroll runs — sensitive, only tick this for someone who should see it.' },
     { key:'attendance', label:'Attendance', hint:'Daily attendance, shifts, public holidays, leave, manual clock-ins and BioTime link-up (no pay amounts). Automatic for anyone linked to a Management employee. Signing off leave and manual clock-ins stays with Management.' }
   ];
   function allowedModesFor_(user){
-    if(!user || user.role==='owner') return ['costing','design','payroll','roster','production','attendance','admin','financials'];
+    if(!user || user.role==='owner') return ['jobs','rates','payroll','roster','production','attendance','admin','financials'];
     var perms = user.permissions||[];
     // 'attendance' isn't a tick box: Code.gs grants it to logins linked to a Management
     // employee (withDerivedPermissions_), and it arrives in user.permissions like the rest.
-    return ['costing','design','payroll','roster','production','attendance'].filter(function(m){
-      // 'rateCard' (Rate Card only) still opens the Costing section, just with only the
-      // Rate Card screen in it — see allowedCostingViews_. Roster comes with Payroll.
-      return perms.indexOf(m)!==-1 || (m==='costing' && perms.indexOf('rateCard')!==-1) || (m==='roster' && perms.indexOf('payroll')!==-1);
+    return ['jobs','rates','payroll','roster','production','attendance'].filter(function(m){
+      // Jobs comes with Design or Costing; the Rate card with Costing or 'rateCard' (that one screen only, see
+      // allowedCostingViews_); Roster with Payroll.
+      if(m==='jobs') return perms.indexOf('design')!==-1 || perms.indexOf('costing')!==-1;
+      if(m==='rates') return allowedCostingViews_(user).length>0;
+      return perms.indexOf(m)!==-1 || (m==='roster' && perms.indexOf('payroll')!==-1);
     });
   }
-  // Which screens inside the Costing section this user gets. Full Costing = all four;
-  // 'rateCard' on its own = just the Rate Card. Code.gs enforces the same split on the
-  // server (quote/settings actions need 'costing'; rate edits accept either).
-  var COSTING_VIEWS_ = ['new','quotes','rates','settings'];
+  // Which screens under Rate card this user gets: full Costing = both, 'rateCard' on its own = just the Rate card.
+  // Code.gs enforces the same split (quote/settings actions need 'costing'; rate edits accept either).
+  var COSTING_VIEWS_ = ['rates','settings'];
   function allowedCostingViews_(user){
     if(!user || user.role==='owner') return COSTING_VIEWS_.slice();
     var perms = user.permissions||[];
@@ -1614,11 +1659,11 @@
     Array.prototype.forEach.call(document.querySelectorAll('.navbtn[data-owner-only]'), function(b){ b.hidden = !isOwner; });
     if(!isOwner && payrollTab==='bonus'){ payrollTab='dashboard'; lastPayrollTab_='dashboard'; }
     var costingViews = allowedCostingViews_(currentUser);
-    Array.prototype.forEach.call(document.querySelectorAll('.nav-section-body[data-mode-group="costing"] .navbtn'), function(b){
+    Array.prototype.forEach.call(document.querySelectorAll('.nav-section-body[data-mode-group="rates"] .navbtn'), function(b){
       b.hidden = costingViews.indexOf(b.dataset.view) === -1;
     });
     if(COSTING_VIEWS_.indexOf(view) !== -1 && costingViews.indexOf(view) === -1 && costingViews.length) showView(costingViews[0]);
-    if(allowed.indexOf(appMode) === -1) setAppMode(allowed[0] || 'costing');
+    if(allowed.indexOf(appMode) === -1) setAppMode(allowed[0] || 'jobs');
     var userEl = document.getElementById('sidebar-user');
     if(userEl) userEl.textContent = currentUser ? (currentUser.name || '') : '';
   }
@@ -1759,7 +1804,7 @@
   // sub-screens (Roster, Pay Adjustments, Run Payroll, Reports) are real sidebar nav
   // buttons rather than an in-page tab strip — each just sets payrollTab and shows the
   // one 'payroll' view.
-  var appMode = 'costing';
+  var appMode = 'jobs';
   // Sets whether an accordion mode's submenu is shown (independent of which mode's
   // *page* is currently open — see the click handler below, which lets the active
   // mode's own header fold its submenu away without navigating off the page). A mode
@@ -1773,19 +1818,20 @@
     btn.classList.toggle('expanded', open);
   }
   function setAppMode(mode){
+    if(view==='job' && !leaveJobOk_()) return;
     appMode = mode;
     Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function(b){
       b.classList.toggle('active', b.dataset.mode===mode);
     });
-    ['design','costing','payroll','attendance','financials'].forEach(function(m){ setAccordionOpen_(m, m===mode); });
+    ['rates','payroll','attendance','financials'].forEach(function(m){ setAccordionOpen_(m, m===mode); });
     if(mode==='payroll'){ payrollTab = lastPayrollTab_; showView('payroll'); }
     else if(mode==='roster'){ payrollTab = 'roster'; showView('payroll'); }
-    else if(mode==='design') showView('design-list');
+    else if(mode==='jobs') showView('jobs');
     else if(mode==='production') showView('production');
     else if(mode==='admin') showView('admin');
     else if(mode==='attendance') showView('att-daily');
     else if(mode==='financials') showView('fin-profit');
-    else showView(allowedCostingViews_(currentUser)[0] || 'new');
+    else showView(allowedCostingViews_(currentUser)[0] || 'rates');
   }
   // One delegated listener off .sidebar covers mode headers (incl. the separate
   // #mode-switch-business box — see the markup comment above it) and the nested
@@ -1810,8 +1856,6 @@
     if(navBtn.dataset.tab){ payrollTab = navBtn.dataset.tab; lastPayrollTab_ = payrollTab; showView('payroll'); return; }
     showView(navBtn.dataset.view);
   });
-  document.querySelector('.mode-btn[data-mode="costing"]').classList.add('active');
-  setAccordionOpen_('costing', true);
   function showView(v){
     // Never open a Costing screen this login isn't allowed (e.g. after saving a quote,
     // or a stale nav state) — fall back to the first one it is allowed.
@@ -1819,11 +1863,11 @@
       var okViews = allowedCostingViews_(currentUser);
       if(okViews.indexOf(v) === -1 && okViews.length) v = okViews[0];
     }
+    if(view==='job' && v!=='job' && !leaveJobOk_()) return;
     view = v;
-    if(view==='design-edit' && v!=='design-edit' && designDirty_ && !confirm('Leave without saving your changes to this design?')) return;
-    if(/^design-/.test(v)){ appMode='design'; Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function(b){ b.classList.toggle('active', b.dataset.mode==='design'); }); ['design','costing','payroll','attendance','financials'].forEach(function(m){ setAccordionOpen_(m, m==='design'); }); }
-    if(view==='design-edit' && v!=='design-edit') designDirty_=false;
-    ['design-new','design-list','design-edit','new','quotes','rates','payroll','payroll-settings','settings','production','att-daily','att-shifts','att-holidays','att-leave','att-missed','attendance','att-push','admin','fin-profit','fin-workshop','fin-check','fin-income','fin-costs'].forEach(function(name){
+    var inMode = /^(jobs|job|design-new)$/.test(v) ? 'jobs' : COSTING_VIEWS_.indexOf(v)!==-1 ? 'rates' : '';
+    if(inMode){ appMode=inMode; Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function(b){ b.classList.toggle('active', b.dataset.mode===inMode); }); ['rates','payroll','attendance','financials'].forEach(function(m){ setAccordionOpen_(m, m===inMode); }); }
+    ['jobs','job','design-new','rates','payroll','payroll-settings','settings','production','att-daily','att-shifts','att-holidays','att-leave','att-missed','attendance','att-push','admin','fin-profit','fin-workshop','fin-check','fin-income','fin-costs'].forEach(function(name){
       document.getElementById('view-'+name).hidden = (name!==v);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.navbtn'), function(b){
@@ -1833,10 +1877,9 @@
     // set up this screen's tabs every time it opens (safety net besides the one at page load)
     var secEl=document.getElementById('view-'+v);
     if(secEl) secEl.querySelectorAll('.subtabs[data-group]').forEach(function(b){ applyTabs_(b.dataset.group); });
-    if(v==='design-list') loadDesigns_();
+    if(v==='jobs') loadJobs_();
     if(v==='design-new') renderDesignNew_();
-    if(v==='design-edit') renderDesignEditor_();
-    if(v==='quotes') loadQuotes();
+    if(v==='job') renderJob_();
     if(v==='rates') renderRatesTables();
     if(v==='payroll') initPayrollView();
     if(v==='settings') fillSettingsForm();
@@ -2154,16 +2197,6 @@
     }).catch(function(e){
       if(view==='rates') document.getElementById('rates-tables').innerHTML = '<div class="status-msg error">'+esc(backendErrorMsg(e))+'</div>';
     });
-  }
-
-  // Catalogue — saved reusable products (see CATALOGUE_SHEET's own comment in Code.gs).
-  // Loaded once at boot, same as rates/settings; re-fetched whenever the New Quote
-  // catalogue picker is opened so a product saved moments ago (from another tab, or
-  // just now in this one) always shows up.
-  function loadCatalogue(){
-    return apiRead('getCatalogue').then(function(res){
-      catalogue = (res && res.catalogue) || [];
-    }).catch(function(){});
   }
 
   // One row of a rate card table. Description is always editable (wording drifts —
@@ -2712,7 +2745,7 @@
           document.getElementById('extract-row').hidden = false;
         }).catch(function(e){
           console.error(e);
-          document.getElementById('thumbs').innerHTML = '<div class="status-msg error">Couldn\'t read that PDF (' + esc(e.message||'unknown error') + '). Try a different file or start a blank quote.</div>';
+          document.getElementById('thumbs').innerHTML = '<div class="status-msg error">Couldn\'t read that PDF (' + esc(e.message||'unknown error') + '). Try a different file.</div>';
         });
       };
       reader.readAsArrayBuffer(file);
@@ -2724,7 +2757,7 @@
         document.getElementById('extract-row').hidden = false;
       }).catch(function(e){
         console.error(e);
-        document.getElementById('thumbs').innerHTML = '<div class="status-msg error">Couldn\'t read that photo (' + esc(e.message||'unknown error') + '). Try a different file or start a blank quote.</div>';
+        document.getElementById('thumbs').innerHTML = '<div class="status-msg error">Couldn\'t read that photo (' + esc(e.message||'unknown error') + '). Try a different file.</div>';
       });
     } else {
       document.getElementById('thumbs').innerHTML = '<div class="status-msg error">That file type isn\'t supported — use a PDF drawing or a JPEG/PNG photo.</div>';
@@ -2734,8 +2767,7 @@
   // Draws pdfImages as removable thumbnails — each gets a page-number label and an ×
   // button so a multi-page export can be trimmed down to just the sheet(s) that actually
   // matter (e.g. page 1 of an 8-page PDF) before extracting or saving, without having to
-  // re-upload. The last remaining page can't be removed this way — drop a new file, or
-  // use "start a blank quote instead", to clear the drawing entirely.
+  // re-upload. The last remaining page can't be removed this way — drop a new file, or Clear.
   function renderThumbs(totalIfTruncated){
     var thumbs = document.getElementById('thumbs');
     thumbs.innerHTML = '';
@@ -2759,7 +2791,7 @@
         var rm = document.createElement('button');
         rm.type = 'button';
         rm.className = 'thumb-remove';
-        rm.title = 'Remove this page from the quote';
+        rm.title = 'Remove this page';
         rm.textContent = '×';
         rm.addEventListener('click', function(e){
           e.stopPropagation();
@@ -2903,60 +2935,15 @@
     });
   }
 
-  document.getElementById('btn-extract').addEventListener('click', function(){
-    if(!pdfImages.length) return;
-    var statusEl = document.getElementById('extract-status');
-    var btn = document.getElementById('btn-extract');
-    var notes = document.getElementById('drawing-notes').value.trim();
-    btn.disabled = true;
-    var hasDetail = pdfImages.some(function(p){ return p.detailBlobs && p.detailBlobs.length; });
-    statusEl.innerHTML = '<div class="status-msg thinking" id="think-msg">Reading the drawing… (usually '+(hasDetail?'30–90':'10–30')+' seconds)</div>';
-    // Every page's own blob, PLUS any higher-res quadrant crops renderPage made for a
-    // dense sheet (see renderPageDetailCrops_) — flattened into one list so extraction
-    // sees the same detail a person zooming into the PDF themselves would. Order doesn't
-    // matter to the model (see EXTRACTION_PROMPT's note on overview-vs-crop images).
-    var allBlobs = [];
-    pdfImages.forEach(function(p){ allBlobs.push(p.blob); (p.detailBlobs||[]).forEach(function(b){ allBlobs.push(b); }); });
-    Promise.all(allBlobs.map(blobToBase64)).then(function(b64s){
-      var token = uid();
-      // Notes travel with the images so the drawing is read taking them into account
-      // (see EXTRACTION_PROMPT in Code.gs) — not just tacked onto the quote afterwards.
-      return apiWrite('extractDrawing', { token: token, images: b64s, notes: notes }).then(function(){
-        return pollExtraction(token, function(secs){
-          var t = document.getElementById('think-msg');
-          if(t) t.textContent = 'Reading the drawing… (' + secs + 's)';
-        });
-      });
-    }).then(function(data){
-      btn.disabled = false;
-      statusEl.innerHTML = '';
-      startJobFromExtraction(data || {}, notes);
-    }).catch(function(e){
-      btn.disabled = false;
-      statusEl.innerHTML = '<div class="status-msg error">'+esc(extractErrorMessage(e))+'</div>';
-    });
-  });
-
   function extractErrorMessage(e){
     if(e && e.message==='timeout') return 'This is taking unusually long — the backend may be stuck, or Claude is taking longer than usual. Try again in a moment.';
     if(e && e.message==='not_configured') return backendErrorMsg(e);
     return (e && e.message) ? e.message : 'Something went wrong reading the drawing. Try again in a moment.';
   }
 
-  document.getElementById('btn-manual').addEventListener('click', function(){
-    startJobFromExtraction({}, document.getElementById('drawing-notes').value.trim());
-  });
-
-  document.getElementById('btn-cancel-upload').addEventListener('click', function(){
-    resetNewQuoteForm_();
-  });
-
   // ================= JOB / LINE ITEMS =================
-  // Pure: turns an extraction result into {lineItems, flags} against the CURRENT rate
-  // card — no reference to the New Quote screen's globals (job/currentFileName), so
-  // it's reusable both for a brand new quote (startJobFromExtraction below) and for
-  // re-building just the BOM on an already-saved quote after the rate card changes
-  // (see the "Re-analyze drawing" button in renderJobCard).
+  // Pure: turns an extraction (a read drawing, or a design through designToExtraction_) into {lineItems, flags}
+  // against the CURRENT rate card, for ONE piece; designLines_ makes it the whole quantity.
   function buildBomFromExtraction_(data){
     data = data || {};
     var lineItems = [];
@@ -3449,65 +3436,6 @@
     return { lineItems: lineItems, flags: (data.flags || []).concat(volumeFlags).concat(labourFlags) };
   }
 
-  function startJobFromExtraction(data, notes){
-    data = data || {};
-    var bom = buildBomFromExtraction_(data);
-    job = {
-      customerName: '',
-      notes: notes || '',
-      drawingNumber: data.drawingNumber || null,
-      productName: data.productName || (currentFileName ? currentFileName.replace(/\.(pdf|jpe?g|png)$/i,'') : 'Untitled quote'),
-      revision: data.revision || null,
-      quantity: data.quantity || 1,
-      colour: data.colour || null,
-      overallDimensions: data.overallDimensions || {},
-      sourceFileName: currentFileName,
-      flags: bom.flags,
-      lineItems: bom.lineItems,
-      markupPct: settings.markupPct,
-      // Client-side only (never sent to apiWrite/the backend, never saved to the sheet) —
-      // the model's own JSON reply before buildBomFromExtraction_ turned it into line
-      // items, kept around purely so a wrong-looking BOM number can be traced back to
-      // exactly what the model actually said (component sizes/quantities/shapes) rather
-      // than guessed backward from the final costed figure. See the "Raw AI reading"
-      // disclosure in jobEditorParts below.
-      _rawExtraction: data
-    };
-    renderReview();
-  }
-
-  // Starts a new quote from a saved Catalogue product instead of a drawing — no
-  // extraction, no AI call. `item.lineItems` is stored PER SINGLE UNIT (see
-  // CATALOGUE_HEADERS's own comment in Code.gs), so every line's qty just multiplies up
-  // by the order quantity typed in the picker. Same `job`/renderReview() path as
-  // startJobFromExtraction above, so everything downstream (editing, saving, approving)
-  // works identically regardless of where the quote started from.
-  function startJobFromCatalogue_(item, qty){
-    qty = Math.max(1, Number(qty)||1);
-    var scaledItems = (item.lineItems||[]).map(function(li){
-      var copy = {};
-      for(var k in li) copy[k] = li[k];
-      copy.id = uid();
-      copy.qty = Math.round((Number(li.qty)||0) * qty * 100000) / 100000;
-      return copy;
-    });
-    job = {
-      customerName: '',
-      notes: '',
-      drawingNumber: null,
-      productName: item.productName || 'Untitled quote',
-      revision: null,
-      quantity: qty,
-      colour: item.colour || null,
-      overallDimensions: item.overallDimensions || {},
-      sourceFileName: null,
-      flags: [],
-      lineItems: scaledItems,
-      markupPct: (item.markupPct != null ? item.markupPct : settings.markupPct)
-    };
-    renderReview();
-  }
-
   // Wastage % inflates the quantity actually charged for, to cover offcuts,
   // over-cutting, breakage etc. — the qty column stays the net amount the job
   // needs, and wastage is layered on top only when working out cost.
@@ -3609,7 +3537,7 @@
 
   // GP % = what is left of the sell price after every cost on the quote (Shane, 27 Dec 2026). 80% markup = 44,4% GP.
   function gpPct_(t){ return t.total>0 ? (t.markup/t.total*100).toLocaleString('en-ZA', {minimumFractionDigits:1, maximumFractionDigits:1})+'%' : '–'; }
-  // Quote warnings (Shane, 27 Dec 2026): lines without a price, and a markup below the default in Costing > Settings.
+  // Quote warnings (Shane, 27 Dec 2026): lines without a price, and a markup below the default in Rate card > Costing settings.
   function quoteWarnings_(j){
     var min=Number(settings.markupPct)||0, mk=Number(j.markupPct)||0, L=j.lineItems||[];
     return { zero:L.filter(noPrice_).map(function(i){ return i.description || 'a line without a description'; }), low:mk<min && L.length>0, mk:mk, min:min };
@@ -3638,16 +3566,11 @@
       '<div class="stat total"><span class="label">Total (sell price, excl. VAT)</span><div class="value num">'+money(t.total)+'</div></div>';
   }
 
-  // Builds the three editable sections (header fields / bill of materials / markup)
-  // shared by the New Quote draft and by re-opening a saved quote. Callers wrap these
-  // in whatever container markup suits their context and call wireJobEditor() on it.
-  // a quote started from a Batten design carries the design's job number (Shane, 28 Nov: shown, not editable)
-  function quoteFromDesign_(j){ return (j.flags||[]).some(function(f){ return /^From design /.test(String(f)); }) && !!j.drawingNumber; }
+  // The bill of materials and the markup of a quote; renderJobQuote_ puts the rest around them and wireJobEditor
+  // makes them work.
   function jobNoText_(j){ return j.drawingNumber ? 'Job '+j.drawingNumber : ''; }
   function jobEditorParts(j){
     var t = computeTotals(j);
-    var dims = j.overallDimensions || {};
-    var dimStr = [dims.width_mm, dims.height_mm, dims.depth_mm].filter(function(v){return v!=null;}).join(' × ');
     var groups = [['material','Materials'],['hardware','Hardware'],['finish','Finish'],['labour','Labour'],['packaging','Packaging']];
 
     var rowsHtml = '';
@@ -3657,37 +3580,6 @@
       if(!items.length) rowsHtml += '<tr><td colspan="8" class="empty">No '+g[1].toLowerCase()+' lines yet.</td></tr>';
       items.forEach(function(i){ rowsHtml += lineRow(i); });
     });
-
-    var flagsHtml = (j.flags && j.flags.length) ? j.flags.map(function(f){ return '<div class="flag">⚠ '+esc(f)+'</div>'; }).join('') : '';
-
-    var header =
-      '<div class="field-row">' +
-        '<div class="field"><span class="label">Customer *</span><input type="text" data-f="customerName" value="'+esc(j.customerName||'')+'"></div>' +
-        '<div class="field"><span class="label">Product</span><input type="text" data-f="productName" value="'+esc(j.productName||'')+'"></div>' +
-        '<div class="field"><span class="label">Job no</span><input type="text" data-f="drawingNumber" value="'+esc(j.drawingNumber||'')+'"'+(quoteFromDesign_(j)?' readonly class="dsg-from-mat" title="The job number of the design this quote came from"':'')+'></div>' +
-        '<div class="field"><span class="label">Quantity</span><input type="number" data-f="quantity" min="1" value="'+(j.quantity||1)+'"></div>' +
-        '<div class="field"><span class="label">Colour / finish</span><input type="text" data-f="colour" value="'+esc(j.colour||'')+'"></div>' +
-      '</div>' +
-      (dimStr ? '<div class="sub" style="margin-top:10px;color:var(--ink-soft);">Overall (mm): <span class="num">'+esc(dimStr)+'</span></div>' : '') +
-      ((j.drawingFileUrls && j.drawingFileUrls.length) ? '<div class="sub" style="margin-top:10px;">' +
-        j.drawingFileUrls.map(function(u, i){
-          return '<a class="view-drawing-link" href="'+esc(u)+'" target="_blank" rel="noopener" style="margin-right:14px;">View drawing'+(j.drawingFileUrls.length>1 ? ' — page '+(i+1) : '')+'</a>';
-        }).join('') +
-      '</div>' : '') +
-      '<div class="field" style="margin-top:14px;"><span class="label">Notes about this drawing</span><textarea data-f="notes" rows="2" placeholder="Anything the drawing doesn\'t show, or that should override it.">'+esc(j.notes||'')+'</textarea></div>' +
-      // Only shown once a quote's actually saved (j.id only exists then) — meaningless
-      // on a draft that hasn't been through a real job yet. The Labour line above is
-      // the estimate; this is what to compare it against once the job's built, so the
-      // per-component/per-hardware/base-hours rates in Settings can be tuned to match
-      // Natalie's shop specifically rather than staying a generic placeholder forever.
-      (j.id ? '<div class="field" style="margin-top:14px;max-width:280px;"><span class="label">Actual hours worked (once built)</span><input type="number" data-f="actualHours" step="0.5" min="0" value="'+(j.actualHours!=null? j.actualHours : '')+'" placeholder="e.g. 14"></div>' : '') +
-      (flagsHtml ? '<div style="margin-top:14px;">'+flagsHtml+'</div>' : '') +
-      // Client-side only (see _rawExtraction's own comment in startJobFromExtraction) —
-      // not saved, so this is blank again after a page reload until the drawing is
-      // (re-)extracted again in this same session. Collapsed by default so it never gets
-      // in the way; exists purely so a BOM number that looks wrong can be checked against
-      // exactly what the model actually said, instead of guessed backward from the total.
-      (j._rawExtraction ? '<details style="margin-top:14px;"><summary class="sub" style="cursor:pointer;">Raw AI reading (debug)</summary><pre style="white-space:pre-wrap;font-size:11px;background:var(--paper);border:1px solid var(--line);padding:10px;margin-top:6px;max-height:320px;overflow:auto;">'+esc(JSON.stringify(j._rawExtraction, null, 2))+'</pre></details>' : '');
 
     var bom =
       '<div class="table-wrap"><table class="bom-table"><thead><tr>' +
@@ -3701,13 +3593,11 @@
       '<div class="field-row"><div class="field"><span class="label">Markup %</span><input type="number" class="markup-input" step="1" min="0" value="'+j.markupPct+'"></div></div>' +
       '<div class="stats job-stats">'+statsHtml(t)+'</div><div class="job-warn" role="status">'+quoteWarnHtml_(j)+'</div>';
 
-    return { header: header, bom: bom, markup: markup };
+    return { bom: bom, markup: markup };
   }
 
-  // Wires every interactive bit of jobEditorParts() output, scoped to `container` so
-  // the same code drives the New Quote draft and any number of expanded saved quotes
-  // at once without their ids or listeners colliding. `jobRef` is mutated in place;
-  // `opts.rerender` re-renders the whole editor (simplest way to reflect add/delete).
+  // `jobRef` is mutated in place; `opts.rerender` re-renders the whole editor (simplest way to reflect add/delete).
+  // The [data-f] boxes around it are wired by wireJobFields_.
   function wireJobEditor(jobRef, container, opts){
     opts = opts || {};
     function rerender(){ if(opts.rerender) opts.rerender(); }
@@ -3718,15 +3608,6 @@
       if(warnEl && warnEl._html!==warnHtml){ warnEl.innerHTML = warnHtml; warnEl._html = warnHtml; }
       (jobRef.lineItems||[]).forEach(function(i){ var tr = container.querySelector('.li-body tr[data-id="'+i.id+'"]'); if(tr) tr.classList.toggle('li-noprice', noPrice_(i)); });
     }
-
-    container.querySelectorAll('[data-f]').forEach(function(inp){
-      inp.addEventListener('input', function(){
-        var f = inp.dataset.f;
-        if(f==='quantity') jobRef[f] = Number(inp.value)||1;
-        else if(f==='actualHours') jobRef[f] = inp.value===''? null : (Number(inp.value)||0);
-        else jobRef[f] = inp.value;
-      });
-    });
 
     var markupInput = container.querySelector('.markup-input');
     if(markupInput) markupInput.addEventListener('input', function(){
@@ -3827,78 +3708,6 @@
     });
   }
 
-  function renderReview(){
-    var panel = document.getElementById('review-panel');
-    panel.hidden = false;
-    var parts = jobEditorParts(job);
-    panel.innerHTML =
-      '<div class="panel"><h2>2 · Drawing details</h2>' + parts.header + '</div>' +
-      '<div class="panel"><h2>3 · Bill of materials</h2>' + parts.bom + '</div>' +
-      '<div class="panel"><h2>4 · Markup &amp; total</h2>' + parts.markup +
-        '<div class="field-row" style="margin-top:18px;"><button class="btn primary btn-save-new">Save quote</button>' +
-        '<button class="btn ghost btn-discard-new" style="color:var(--warn);">Discard this quote</button>' +
-        '<span class="save-confirm sub" style="align-self:center;"></span></div>' +
-      '</div>';
-    wireJobEditor(job, panel, { rerender: renderReview });
-    panel.querySelector('.btn-save-new').addEventListener('click', saveJob);
-    panel.querySelector('.btn-discard-new').addEventListener('click', function(){
-      if(confirm('Discard this quote? Nothing has been saved yet.')) resetNewQuoteForm_();
-    });
-  }
-
-  function saveJob(){
-    var el = document.querySelector('#review-panel .save-confirm');
-    // Customer is required before a quote can be saved — Shane: force a customer name
-    // to be entered before creating a new quote. Checked here (not just left to the
-    // Sage-send step) so it's caught right when the quote is first created, not only
-    // once someone later tries to bundle it off to Sage.
-    if(!(job.customerName||'').trim()){
-      if(el) el.innerHTML = '<span style="color:var(--warn);">Enter a customer name above before saving.</span>';
-      var custInput = document.querySelector('#review-panel [data-f="customerName"]');
-      if(custInput) custInput.focus();
-      return;
-    }
-    var newId = 'j_' + uid();
-    var payload = {
-      id: newId, customerName: job.customerName, notes: job.notes,
-      drawingNumber: job.drawingNumber, productName: job.productName, revision: job.revision,
-      quantity: job.quantity, colour: job.colour, overallDimensions: job.overallDimensions,
-      sourceFileName: job.sourceFileName, flags: job.flags, lineItems: job.lineItems,
-      markupPct: job.markupPct
-    };
-    // The page images already rendered for AI extraction (or just uploaded, if "Enter
-    // manually" was used instead) travel with the save so the drawing stays viewable
-    // from the saved quote — see saveDrawingImages_ in Code.gs. Sent only on this first
-    // save; editing an existing quote later doesn't re-send it (no re-upload control yet).
-    // detailImages (the higher-res quadrant crops — see renderPageDetailCrops_) go up
-    // separately from images: Code.gs keeps them in their own drawingDetailUrls column
-    // specifically so they never show up as extra "View drawing" pages, only getting
-    // pulled back in if this quote's drawing is ever Re-analyzed later.
-    var imagesPromise = pdfImages.length
-      ? Promise.all(pdfImages.map(function(p){ return blobToBase64(p.blob); }))
-      : Promise.resolve([]);
-    var detailImagesPromise = pdfImages.length
-      ? Promise.all([].concat.apply([], pdfImages.map(function(p){ return p.detailBlobs||[]; })).map(blobToBase64))
-      : Promise.resolve([]);
-    if(el) el.textContent = 'Saving…';
-    Promise.all([imagesPromise, detailImagesPromise]).then(function(both){
-      return apiWrite('addJob', { job: payload, images: both[0], detailImages: both[1] });
-    }).then(function(){
-      // addJob now also saves the drawing to Drive, a real network round trip the
-      // hidden-iframe POST can't report back on directly — so wait for the actual
-      // result (pollAddJobResult_) rather than guessing a fixed delay before showing
-      // the Quotes list, which used to race and sometimes show a list missing the
-      // quote you just saved until you manually refreshed.
-      return pollAddJobResult_(newId);
-    }).then(function(){
-      if(el) el.textContent = 'Saved.';
-      resetNewQuoteForm_();
-      setTimeout(function(){ showView('quotes'); }, 400);
-    }).catch(function(e){
-      if(el) el.textContent = 'Something went wrong saving (' + ((e&&e.message)||'try again') + ') — your BOM/pricing is still here, try Save quote again.';
-    });
-  }
-
   // Polls getAddJobResult until the save has actually finished server-side (including
   // any Drive upload), up to ~20s. If it's still "pending" after that, we give up
   // waiting but resolve anyway rather than blocking forever — appendRow itself is fast,
@@ -3921,23 +3730,6 @@
       }
       tick();
     });
-  }
-
-  // Clears the New Quote form back to a blank slate after a successful save — without
-  // this, the uploaded drawing (and the rest of the draft) would silently carry over
-  // into the next quote if you start one without dropping a fresh file first.
-  function resetNewQuoteForm_(){
-    job = null;
-    pdfImages = [];
-    currentFileName = null;
-    renderUploadArea();
-    document.getElementById('thumbs').innerHTML = '';
-    document.getElementById('extract-row').hidden = true;
-    document.getElementById('drawing-notes').value = '';
-    document.getElementById('extract-status').innerHTML = '';
-    var panel = document.getElementById('review-panel');
-    panel.hidden = true;
-    panel.innerHTML = '';
   }
 
   // ================= SAGE QUOTE SEND =================
@@ -3965,7 +3757,8 @@
     });
   }
 
-  function renderSageSendPanel_(){
+  function renderSageSendPanel_(ids, customer){
+    ids = ids || [];
     var panel = document.getElementById('sage-send-modal-body');
     // Every customer name any quote currently has, as typing suggestions for the
     // "Customer to send under" field below — doesn't mean they're actually in Sage or
@@ -4039,14 +3832,17 @@
     function renderQuotePicks_(){
       var query = normalize(filterInput.value||'');
       var showSent = !!showSentChk.checked;
+      var spare={}; jobEntries_().forEach(function(e){ e.quotes.forEach(function(q){ if(e.choose || q.id!==e.quote.id) spare[q.id]=1; }); });   // a design's other quotes
       var list = (jobsCache||[]).filter(function(j){
-        if(j.example) return false;
+        if(j.example || j.range || spare[j.id] || !hasLines_(j)) return false;
+        if(ids.indexOf(j.id)!==-1) return true;                            // the ones it was opened for always show
         if(!showSent && j.sageQuoteId) return false;
         if(!query) return true;
         return normalize(j.customerName||'').indexOf(query)!==-1 ||
           normalize(j.productName||'').indexOf(query)!==-1 ||
           normalize(j.drawingNumber||'').indexOf(query)!==-1;
       }).sort(function(a,b){
+        var ia=ids.indexOf(a.id)===-1?1:0, ib=ids.indexOf(b.id)===-1?1:0; if(ia!==ib) return ia-ib;
         var an=(a.customerName||'').toLowerCase(), bn=(b.customerName||'').toLowerCase();
         if(an!==bn) return an<bn?-1:1;
         return (b.createdAt||'').localeCompare(a.createdAt||'');
@@ -4069,7 +3865,7 @@
         // auto-ticking everything (safe back when it was pre-filtered to one customer's
         // unsent quotes) would risk silently bundling someone else's quote in too.
         html += '<label class="chk-label" style="display:flex;margin-top:4px;" data-id="'+esc(j.id)+'">' +
-          '<input type="checkbox" class="sage-pick"> ' +
+          '<input type="checkbox" class="sage-pick"'+(ids.indexOf(j.id)!==-1?' checked':'')+'> ' +
           esc(j.productName||'Untitled')+(j.drawingNumber?' (Job '+esc(j.drawingNumber)+')':'') +
           (alreadySent ? ' <span class="chip" style="margin-left:6px;" title="Sending again creates a NEW Sage quote — the old one stays as it was">already sent — '+esc(j.sageQuoteNumber||j.sageQuoteId)+'</span>' : '') +
           quoteWarnChips_(j) +
@@ -4080,7 +3876,10 @@
       updateSendEnabled();
     }
     picksEl.addEventListener('change', function(e){
-      if(e.target.classList.contains('sage-pick')) updateSendEnabled();
+      if(!e.target.classList.contains('sage-pick')) return;
+      var id=e.target.closest('label').dataset.id;                          // ticks survive a search
+      ids = ids.filter(function(x){ return x!==id; }); if(e.target.checked) ids.push(id);
+      updateSendEnabled();
     });
     filterInput.addEventListener('input', renderQuotePicks_);
     showSentChk.addEventListener('change', renderQuotePicks_);
@@ -4149,6 +3948,7 @@
     });
 
     panel.querySelector('#btn-sage-send-cancel').addEventListener('click', closeSageSendModal_);
+    if(customer){ customerInput.value = customer; panel.querySelector('#btn-sage-check-customer').click(); }
 
     sendBtn.addEventListener('click', function(){
       // Always the exact Sage name "Check Sage" resolved to, NOT whatever's currently
@@ -4176,7 +3976,7 @@
         sendStatus.textContent = 'Sent — Sage quote '+(res.sageQuoteNumber || res.sageQuoteId || '')+'.';
         setTimeout(function(){
           closeSageSendModal_();
-          loadQuotes();
+          jobsChanged_();
         }, 1200);
       }).catch(function(e){
         sendBtn.disabled = false;
@@ -4186,77 +3986,14 @@
     });
   }
 
-  function renderCataloguePickPanel_(){
-    var panel = document.getElementById('catalogue-pick-modal-body');
-    function draw(){
-      var query = normalize((panel.querySelector('#catalogue-pick-search')||{}).value || '');
-      var items = catalogue.filter(function(c){ return !query || normalize(c.productName||'').indexOf(query)!==-1; });
-      panel.innerHTML =
-        '<div class="approve-box">' +
-          '<div class="label" style="margin-bottom:6px;">Pick from the catalogue</div>' +
-          '<div class="sub" style="margin-bottom:10px;">Starts a new quote from a saved product\'s bill of materials, scaled to the quantity you set — no drawing needed.</div>' +
-          '<div class="field" style="max-width:320px;"><input type="text" id="catalogue-pick-search" placeholder="Search products…" value="'+esc((panel.querySelector('#catalogue-pick-search')||{}).value||'')+'"></div>' +
-          '<div id="catalogue-pick-list" style="margin-top:12px;">' +
-            (!items.length ? '<div class="sub">'+(catalogue.length ? 'No catalogue products match that search.' : 'No catalogue products saved yet — open a saved quote and click "Save as catalogue product".')+'</div>' :
-              items.map(function(c){
-                return '<div class="field-row" style="align-items:center;margin-top:8px;" data-id="'+esc(c.id)+'">' +
-                  '<div style="flex:1;min-width:160px;">'+esc(c.productName||'Untitled')+(c.colour?' <span class="sub">'+esc(c.colour)+'</span>':'')+'</div>' +
-                  '<div class="field" style="max-width:90px;"><span class="label">Qty</span><input type="number" class="catalogue-pick-qty" min="1" value="1"></div>' +
-                  '<button type="button" class="btn small catalogue-pick-use">Use this</button>' +
-                  '<button type="button" class="btn small ghost catalogue-pick-remove" style="color:var(--warn);">Remove</button>' +
-                '</div>';
-              }).join('')) +
-          '</div>' +
-          '<div class="field-row" style="margin-top:14px;"><button type="button" class="btn ghost" id="btn-catalogue-pick-cancel">Cancel</button></div>' +
-        '</div>';
-      panel.querySelector('#catalogue-pick-search').addEventListener('input', draw);
-      panel.querySelector('#catalogue-pick-search').focus();
-      panel.querySelector('#btn-catalogue-pick-cancel').addEventListener('click', closeCataloguePickModal_);
-      panel.querySelectorAll('.catalogue-pick-use').forEach(function(btn){
-        btn.addEventListener('click', function(){
-          var row = btn.closest('[data-id]');
-          var item = catalogue.find(function(c){ return c.id===row.dataset.id; });
-          if(!item) return;
-          var qty = Number(row.querySelector('.catalogue-pick-qty').value) || 1;
-          closeCataloguePickModal_();
-          startJobFromCatalogue_(item, qty);
-        });
-      });
-      panel.querySelectorAll('.catalogue-pick-remove').forEach(function(btn){
-        btn.addEventListener('click', function(){
-          var row = btn.closest('[data-id]');
-          var item = catalogue.find(function(c){ return c.id===row.dataset.id; });
-          if(!item) return;
-          if(!confirm('Remove "'+item.productName+'" from the catalogue? This won\'t affect any quotes already made from it.')) return;
-          apiWrite('deleteCatalogueItem', { id: item.id }).then(function(){
-            catalogue = catalogue.filter(function(c){ return c.id!==item.id; });
-            draw();
-          });
-        });
-      });
-    }
-    draw();
-  }
-
-  function openCataloguePickModal_(){
-    document.getElementById('catalogue-pick-modal').hidden = false;
-    loadCatalogue().then(renderCataloguePickPanel_);
-  }
-  function closeCataloguePickModal_(){
-    document.getElementById('catalogue-pick-modal').hidden = true;
-    document.getElementById('catalogue-pick-modal-body').innerHTML = '';
-  }
-  document.getElementById('btn-catalogue-pick').addEventListener('click', openCataloguePickModal_);
-
-  function openSageSendModal_(){
+  function openSageSendModal_(ids, customer){
     document.getElementById('sage-send-panel').hidden = false;
-    renderSageSendPanel_();
+    renderSageSendPanel_(ids, customer);
   }
   function closeSageSendModal_(){
     document.getElementById('sage-send-panel').hidden = true;
     document.getElementById('sage-send-modal-body').innerHTML = '';
   }
-  document.getElementById('btn-open-sage-send').addEventListener('click', openSageSendModal_);
 
   // One rule for every .modal-overlay (currently: add production drawing, send to Sage)
   // instead of each one inventing its own close behaviour — a backdrop click or Escape
@@ -4265,8 +4002,8 @@
     if(overlay.id === 'prod-drawing-modal') closeProdDrawingModal_();
     else if(overlay.id === 'sage-send-panel') closeSageSendModal_();
     else if(overlay.id === 'approve-modal') closeApproveModal_();
-    else if(overlay.id === 'catalogue-pick-modal') closeCataloguePickModal_();
-    else overlay.hidden = true;
+    else if(overlay.id === 'job-modal') closeJobModal_();
+    else { overlay.hidden = true; if(overlay.onclosed) overlay.onclosed(); }
   }
   document.addEventListener('click', function(e){
     if(e.target.classList && e.target.classList.contains('modal-overlay')) closeAnyModal_(e.target);
@@ -4277,163 +4014,672 @@
     if(open) closeAnyModal_(open);
   });
 
-  // ================= QUOTES LIST =================
-  function loadQuotes(){
-    var list = document.getElementById('quotes-list');
-    list.innerHTML = '<div class="empty">Loading…</div>';
-    apiRead('getJobs').then(function(res){
-      jobsCache = (res && res.jobs) || [];
-      jobsCache.sort(function(a,b){ return (b.createdAt||'').localeCompare(a.createdAt||''); });
-      document.getElementById('quotes-count').textContent = jobsCache.length + (jobsCache.length===1?' quote':' quotes');
-      if(!jobsCache.length){ list.innerHTML = '<div class="empty">No quotes yet — create one from New Quote.</div>'; return; }
-      list.innerHTML = '';
-      jobsCache.forEach(function(j){ list.appendChild(renderJobCard(j)); });
-    }).catch(function(e){ list.innerHTML = '<div class="status-msg error">'+esc(backendErrorMsg(e))+'</div>'; });
-  }
+  // ================= JOBS =================
+  // One list and one page per job (Shane, 28 Dec 2026: "everything must start in design and then quote afterwards").
+  // A job = a design (drawn in Batten, or the client's own drawing) + the quote made from it + its production card, all on
+  // one job number. The server keeps designs and quotes apart (Designs / Jobs); jobEntries_ joins them (Code.gs "One job:
+  // design, quote, production"). The customer range is the same pair of rows with range = 1 and quantity 1; New order
+  // copies it, so the original never changes. Lines on a quote are always for the WHOLE quantity.
+  var JOB_STAGES_ = ['', '1 · Design', '2 · Quote', '3 · With client', '4 · In production', 'Finished'];
+  var JOB_STAGE_CHIP_ = ['', '', 'example', 'amber', 'good', 'good'];
+  var jobsStage_ = 0, jobsQuery_ = '', job_ = null, newRange_ = false, newWay_ = '';
+  function canCost_(){ return !!currentUser && (currentUser.role==='owner' || (currentUser.permissions||[]).indexOf('costing')!==-1); }
+  function isOwner_(){ return !!currentUser && currentUser.role==='owner'; }
+  function $id_(id){ return document.getElementById(id); }
+  function hasLines_(j){ return !!(j && (j.lineItems||[]).length); }
 
-  function renderJobCard(j){
-    var t = computeTotals(j);
-    var card = el('<div class="job-card"></div>');
-    var date = j.createdAt ? new Date(j.createdAt).toLocaleDateString('en-ZA', {year:'numeric',month:'short',day:'numeric'}) : '';
-    var title = (j.drawingNumber ? 'Job '+j.drawingNumber+' · ' : '') + (j.customerName ? j.customerName+' - ' : '') + (j.productName||'Untitled');
-    var statusChip = j.approved ? (j.completedAt ? ' <span class="chip good">completed</span>' : ' <span class="chip amber">in production</span>') : '';
-    if(j.sageQuoteId) statusChip += ' <span class="chip good" title="Sent to Sage">Sage '+esc(j.sageQuoteNumber||j.sageQuoteId)+'</span>';
-    if(!j.approved) statusChip += quoteWarnChips_(j);
-    card.innerHTML =
-      '<div class="row1"><strong>'+esc(title)+(j.example?' <span class="chip example">example</span>':'')+statusChip+'</strong><span class="num" style="font-size:16px;">'+money(t.total)+' <span style="font-size:10px;font-weight:400;font-family:\'IBM Plex Sans\',sans-serif;color:var(--ink-soft);">excl. VAT</span></span></div>' +
-      '<div class="meta">Job no '+esc(j.drawingNumber||'—')+' · qty '+esc(j.quantity||1)+' · '+esc(date)+
-        ((j.drawingFileUrls && j.drawingFileUrls.length) ? ' · <a class="view-drawing-link" href="'+esc(j.drawingFileUrls[0])+'" target="_blank" rel="noopener">view drawing</a>' : '') +
-        ' · <span style="text-decoration:underline;">edit</span></div>' +
-      '<div class="job-detail" hidden></div>';
-
-    var detail = card.querySelector('.job-detail');
-    var editingJob = null;
-
-    function renderEditor(){
-      var parts = jobEditorParts(editingJob);
-      var hasDrawing = editingJob.drawingFileUrls && editingJob.drawingFileUrls.length;
-      // Same visibility rule the inline Approve box used to gate itself with — approving
-      // is Natalie-only (Shane confirmed), so no point showing the button to anyone else,
-      // and only while the quote isn't already approved.
-      var canApprove = !editingJob.approved && currentUser && currentUser.role==='owner';
-      detail.innerHTML =
-        '<div class="label" style="margin-bottom:8px;">Drawing details</div>' + parts.header +
-        '<div class="label" style="margin:18px 0 8px;">Bill of materials</div>' + parts.bom +
-        '<div class="label" style="margin:18px 0 8px;">Markup &amp; total</div>' + parts.markup +
-        '<div class="field-row" style="margin-top:16px;">' +
-          '<button class="btn primary btn-save-existing">Save changes</button>' +
-          (canApprove ? '<button class="btn primary btn-open-approve">Approve &amp; create job card</button>' : '') +
-          '<button class="btn ghost btn-save-catalogue">Save as catalogue product</button>' +
-          '<button class="btn danger job-del">Delete this quote</button>' +
-          (hasDrawing ? '<button class="btn ghost btn-reanalyze">Re-analyze drawing</button>' : '') +
-          '<span class="save-confirm sub" style="align-self:center;"></span>' +
-        '</div>' +
-        '<div class="reanalyze-status"></div>' +
-        productionStatusHtml_(editingJob);
-      wireJobEditor(editingJob, detail, { rerender: renderEditor });
-      if(canApprove){
-        detail.querySelector('.btn-open-approve').addEventListener('click', function(e){
-          e.stopPropagation();
-          openApproveModal_(editingJob);
-        });
-      }
-      detail.querySelector('.btn-save-existing').addEventListener('click', function(e){
-        e.stopPropagation();
-        apiWrite('updateJob', { job: editingJob }).then(function(){
-          var el = detail.querySelector('.save-confirm');
-          if(el) el.textContent = 'Saved.';
-          Object.assign(j, editingJob);
-          setTimeout(loadQuotes, 900);
-        });
-      });
-      detail.querySelector('.job-del').addEventListener('click', function(e){
-        e.stopPropagation();
-        if(confirm('Delete this quote?')) apiWrite('deleteJob', { id:j.id }).then(function(){ setTimeout(loadQuotes, 900); });
-      });
-      // Saves this quote's current BOM as a reusable Catalogue product — Shane: "products
-      // that are catalogue products that get made frequently... we don't need to do an
-      // extraction of a drawing every time". Line-item quantities are stored PER SINGLE
-      // UNIT (divided by this quote's own quantity) so starting a future quote from it at
-      // any order quantity is a plain multiply — see startJobFromCatalogue_. Saving to the
-      // catalogue never changes or removes this quote itself.
-      detail.querySelector('.btn-save-catalogue').addEventListener('click', function(e){
-        e.stopPropagation();
-        var name = prompt('Save this as a catalogue product — name it:', editingJob.productName||'');
-        if(name===null) return;
-        name = name.trim();
-        if(!name) return;
-        var baseQty = Math.max(1, Number(editingJob.quantity)||1);
-        var perUnitItems = (editingJob.lineItems||[]).map(function(li){
-          var copy = {};
-          for(var k in li) copy[k] = li[k];
-          copy.qty = Math.round((Number(li.qty)||0) / baseQty * 100000) / 100000;
-          return copy;
-        });
-        var statusEl = detail.querySelector('.save-confirm');
-        if(statusEl) statusEl.textContent = 'Saving to catalogue…';
-        apiWrite('addCatalogueItem', { item: {
-          productName: name, colour: editingJob.colour||'', overallDimensions: editingJob.overallDimensions||{},
-          lineItems: perUnitItems, markupPct: editingJob.markupPct, savedFromJobId: editingJob.id||''
-        }, byName: currentUser ? currentUser.name : '' }).then(function(){
-          if(statusEl) statusEl.textContent = 'Saved to the catalogue — pick it from New Quote next time.';
-          loadCatalogue();
-        }).catch(function(err){
-          if(statusEl) statusEl.textContent = 'Could not save to catalogue ('+((err&&err.message)||'try again')+').';
-        });
-      });
-      // Re-reads the quote's own saved drawing (from Drive) and rebuilds only the bill
-      // of materials / warnings against the CURRENT rate card — the point being you've
-      // just updated prices or stock thicknesses and want this quote to pick them up,
-      // without re-uploading the file. Customer, product name, drawing number etc. are
-      // left exactly as they are; this is a local draft edit, same as any other change
-      // in this panel — nothing is written to the sheet until "Save changes".
-      var reanalyzeBtn = detail.querySelector('.btn-reanalyze');
-      if(reanalyzeBtn){
-        reanalyzeBtn.addEventListener('click', function(e){
-          e.stopPropagation();
-          if(!confirm('Re-read the drawing and rebuild the bill of materials using the current rate card?\n\nThis replaces the line items and warnings below with a fresh read. Customer, product name, drawing number and other details stay as they are. Any manual edits you\'ve made to individual line items will be lost — click Save changes afterwards once you\'re happy with it.')) return;
-          var statusEl = detail.querySelector('.reanalyze-status');
-          reanalyzeBtn.disabled = true;
-          // See renderPageDetailCrops_'s comment — a dense multi-view sheet's saved
-          // drawingDetailUrls get pulled in automatically (runReExtraction_ in Code.gs),
-          // which takes Claude noticeably longer to read than a single overview image.
-          var hasDetail = (editingJob.drawingDetailUrls||[]).length>0;
-          statusEl.innerHTML = '<div class="status-msg thinking">Reading the drawing… (usually '+(hasDetail?'30–90':'10–30')+' seconds)</div>';
-          var token = uid();
-          apiWrite('reExtractJob', { token: token, jobId: editingJob.id, notes: editingJob.notes || '' }).then(function(){
-            return pollExtraction(token, function(secs){
-              var s = detail.querySelector('.reanalyze-status');
-              if(s) s.innerHTML = '<div class="status-msg thinking">Reading the drawing… ('+secs+'s)</div>';
-            });
-          }).then(function(data){
-            var bom = buildBomFromExtraction_(data || {});
-            editingJob.lineItems = bom.lineItems;
-            editingJob.flags = bom.flags;
-            editingJob._rawExtraction = data || {}; // see the field's own comment in startJobFromExtraction
-            renderEditor();
-          }).catch(function(err){
-            reanalyzeBtn.disabled = false;
-            statusEl.innerHTML = '<div class="status-msg error">'+esc(extractErrorMessage(err))+'</div>';
-          });
-        });
-      }
-    }
-
-    card.addEventListener('click', function(e){
-      if(e.target.closest('.job-detail')) return; // clicks inside the editor manage themselves
-      if(e.target.closest('.view-drawing-link')) return; // let the drawing link open, don't also toggle
-      if(detail.hidden){
-        detail.hidden = false;
-        card.classList.add('active-row'); // which card you're on is never ambiguous
-        editingJob = JSON.parse(JSON.stringify(j)); // edit a working copy until "Save changes"
-        renderEditor();
-      } else {
-        detail.hidden = true;
-        card.classList.remove('active-row');
-      }
+  function loadJobData_(){
+    return Promise.all([apiRead('getJobs'), canDesign_() ? apiRead('getDesigns') : Promise.resolve({ designs:[] })]).then(function(r){
+      if(!r[0] || r[0].error) throw new Error((r[0]&&r[0].error)||'no answer');
+      if(!r[1] || r[1].error) throw new Error((r[1]&&r[1].error)||'no answer');
+      jobsCache = (r[0].jobs||[]).slice().sort(function(a,b){ return (b.createdAt||'').localeCompare(a.createdAt||''); });
+      productionJobsCache = jobsCache; designList_ = r[1].designs||[];
     });
-    return card;
   }
+  // A change was saved: refresh whichever Jobs screen is open.
+  function jobsChanged_(){ return view==='job' ? reloadJob_() : loadJobs_(); }
+  // Sends a change and waits for the server's answer.
+  function jobAction_(action, body){
+    var token=uid();
+    return apiWrite(action, Object.assign({}, body, { token:token })).then(function(){ return pollTokenResult_('getJobActionResult', token); }).then(function(res){
+      var r=(res && res.result)||{};
+      if(r.error) throw new Error(r.error==='Timed out.' ? 'The server did not confirm in time. Look at the job again before trying once more.' : r.error);
+      return r;
+    });
+  }
+
+  function jobEntry_(d, qs){
+    var inUse = d && d.jobId ? qs.filter(function(x){ return x.id===d.jobId; })[0] : null, approved = qs.filter(function(x){ return x.approved; })[0];
+    var q = approved || inUse || qs[0] || null, stage = 1;
+    if(hasLines_(q)) stage = 2;
+    if(q && (q.sageQuoteId || q.clientSentAt)) stage = 3;
+    if(q && q.approved) stage = q.completedAt ? 5 : 4;
+    return { key:d?d.id:q.id, design:d, quotes:qs, quote:q, choose:qs.length>1 && !approved && !inUse, stage:stage,
+      range:d?!!d.range:!!q.range, no:d?d.job:(q.drawingNumber||''), product:((d?d.product:q.productName)||'').trim()||'Untitled', client:((d?d.client:q.customerName)||'').trim(),
+      qty:q?Number(q.quantity)||1:1, price:hasLines_(q)?computeTotals(q).total:null, at:(q&&q.createdAt)||(d&&d.updatedAt)||'' };
+  }
+  function jobEntries_(){
+    var by={}, seen={}, out=[];
+    jobsCache.forEach(function(j){ if(j.designId) (by[j.designId]=by[j.designId]||[]).push(j); });
+    designList_.forEach(function(d){ seen[d.id]=1; out.push(jobEntry_(d, by[d.id]||[])); });
+    jobsCache.forEach(function(j){ if(!j.designId || !seen[j.designId]) out.push(jobEntry_(null, [j])); });
+    return out;
+  }
+  function entryByKey_(key){ return jobEntries_().filter(function(e){ return e.key===key; })[0] || null; }
+  function clientKey_(c){ return normalize(c).replace(/ /g,''); }
+  function groupByClient_(list){
+    var g={};
+    list.forEach(function(e){ var k=clientKey_(e.client); (g[k]=g[k]||{ name:e.client||'No client yet', list:[] }).list.push(e); });
+    return Object.keys(g).sort(function(a,b){ return a===''?1:b===''?-1:a.localeCompare(b); }).map(function(k){
+      g[k].list.sort(function(a,b){ return String(a.no).localeCompare(String(b.no), undefined, { numeric:true }) || a.at.localeCompare(b.at); });
+      return g[k];
+    });
+  }
+  function shortDate_(iso){ return iso ? new Date(iso).toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }) : ''; }
+  // A range product is priced at today's rate card, like the order made from it (Code.gs scaleLines_).
+  function atTodaysRates_(j){
+    return Object.assign({}, j, { lineItems:(j.lineItems||[]).map(function(li){
+      var r=li.rateId ? rates.find(function(x){ return x.id===li.rateId; }) : null;
+      return r ? Object.assign({}, li, { unitPrice:Number(r.price)||0 }) : li;
+    }) });
+  }
+  function rangeOrders_(e){ return e.quote ? jobsCache.filter(function(j){ return j.fromRangeId===e.quote.id; }) : []; }
+
+  // ---- the list ----
+  function loadJobs_(){
+    if(!jobsCache.length && !designList_.length) $id_('jobs-body').innerHTML='<div class="status-msg thinking">Loading jobs…</div>';
+    else { $id_('jobs-loading').textContent='Refreshing…'; renderJobs_(); }
+    return loadJobData_().then(function(){ if(view==='jobs') renderJobs_(); }).catch(function(e){
+      $id_('jobs-body').innerHTML='<div class="status-msg error">'+esc(e.message==='forbidden' ? 'Your login doesn\'t have permission to see jobs.' : backendErrorMsg(e))+'</div>';
+    }).then(function(){ $id_('jobs-loading').textContent=''; });
+  }
+  function jobNext_(e){
+    if(e.stage===1) return hasLines_(e.quote)||!canCost_()||e.design ? ['open','Finish the design'] : ['quote','Make the quote'];
+    if(!canCost_()) return ['open','Open'];
+    if(e.choose) return ['quote','Choose the quote'];
+    if(e.stage===2) return ['send','Send to client'];
+    if(e.stage===3) return isOwner_() ? ['approve','Approve'] : ['open','Open'];
+    if(e.stage===4) return ['production','See progress'];
+    return ['open','Open'];
+  }
+  function jobsMatch_(e){ return !jobsQuery_ || normalize([e.no,e.product,e.client,(e.quote&&e.quote.clientRef)||'',(e.quote&&e.quote.sageQuoteNumber)||''].join(' ')).indexOf(normalize(jobsQuery_))!==-1; }
+  function renderJobs_(){
+    var tab=TAB_STATE_.jobs||'current', all=jobEntries_(), box=$id_('jobs-body'), h=''; applyTabs_('jobs','current');
+    $id_('jobs-new').hidden=!canDesign_() && !canCost_();
+    $id_('jobs-new').textContent = tab==='range' ? '+ Add a product' : '+ New design';
+    $id_('jobs-sub').textContent = tab==='range' ? 'Products you make again and again for the same customer. The original never changes when you order from it.'
+      : tab==='finished' ? 'Every job that is completed in production.' : 'Every piece starts with its design; the quote and production follow on the same job number.';
+    if(tab==='range') h=rangeListHtml_(all.filter(function(e){ return e.range; }));
+    else {
+      var list=all.filter(function(e){ return !e.range && (tab==='finished' ? e.stage===5 : e.stage<5); });
+      if(tab==='current') h+='<div class="job-tiles">'+[1,2,3,4].map(function(s){ var n=list.filter(function(e){ return e.stage===s; }).length; return '<button type="button" class="job-tile'+(jobsStage_===s?' on':'')+'" data-stage="'+s+'" aria-pressed="'+(jobsStage_===s)+'"><b>'+n+'</b>'+JOB_STAGES_[s]+'</button>'; }).join('')+'</div>';
+      var shown=list.filter(function(e){ return jobsMatch_(e) && (tab!=='current' || !jobsStage_ || e.stage===jobsStage_); });
+      if(!list.length) h+='<div class="empty">'+(tab==='finished'?'Nothing is finished yet.':'No jobs yet. Click "+ New design" to start the first one.')+'</div>';
+      else if(!shown.length) h+='<div class="empty">Nothing matches'+(jobsStage_?' in '+JOB_STAGES_[jobsStage_]:'')+'. <button type="button" class="btn small" id="jobs-clear">Show all</button></div>';
+      else h+=jobTableHtml_(shown);
+    }
+    box.innerHTML=h;
+  }
+  function jobTableHtml_(list){
+    var money_=canCost_();
+    return '<table class="dsg-table jobs-table"><thead><tr><th>Job no</th><th>Product</th><th>Stage</th>'+(money_?'<th class="num">Price excl. VAT</th>':'')+'<th>Next step</th></tr></thead><tbody>'+
+      groupByClient_(list).map(function(g){
+        var open=g.list.filter(function(e){ return e.stage===2 && !e.choose; });
+        return '<tr class="grp"><td colspan="'+(money_?4:3)+'">'+esc(g.name)+' <span class="sub">· '+plural_(g.list.length,'piece')+'</span></td><td>'+
+          (money_ && open.length>1 ? '<button type="button" class="btn small ghost" data-act="sendall" data-client="'+esc(clientKey_(g.name))+'">Send all to Sage</button>' : '')+'</td></tr>'+
+          g.list.map(function(e){
+            var q=e.quote, nx=jobNext_(e), extra='';
+            if(e.qty>1) extra+=' <span class="sub">× '+e.qty+'</span>';
+            if(q && q.example) extra+=' <span class="chip example">example</span>';
+            if(q && q.fromRangeId) extra+=' <span class="chip" title="Ordered from the customer range">from the range</span>';
+            var st='<span class="chip '+JOB_STAGE_CHIP_[e.stage]+'">'+JOB_STAGES_[e.stage]+'</span>';
+            if(e.stage===3) st+=' <span class="sub">'+(q.sageQuoteNumber?'Sage '+esc(q.sageQuoteNumber):'sent '+esc(shortDate_(q.clientSentAt)))+'</span>';
+            if(e.stage===4 && q.dueDate) st+=' <span class="sub">due '+esc(q.dueDate)+'</span>';
+            if(money_ && (e.stage===2||e.stage===3) && !e.choose) st+=quoteWarnChips_(q);
+            return '<tr data-key="'+esc(e.key)+'" class="job-row"><td data-l="Job no"><b>'+esc(e.no||'—')+'</b></td><td data-l="Product"><button type="button" class="job-link" data-act="open">'+esc(e.product)+'</button>'+extra+'</td><td data-l="Stage">'+st+'</td>'+
+              (money_?'<td class="num" data-l="Price">'+(e.choose?plural_(e.quotes.length,'quote'):e.price==null?'–':money(e.price))+'</td>':'')+
+              '<td><button type="button" class="btn small" data-act="'+nx[0]+'">'+nx[1]+'</button></td></tr>';
+          }).join('');
+      }).join('')+'</tbody></table>';
+  }
+  function sizeText_(q){ var d=(q&&q.overallDimensions)||{}; return [d.width_mm,d.depth_mm,d.height_mm].filter(function(v){ return v!=null && v!==''; }).join(' × '); }
+  function rangeListHtml_(list){
+    var shown=list.filter(jobsMatch_), money_=canCost_();
+    if(!list.length) return '<div class="panel"><h2>Nothing in the range yet</h2><div class="sub">Open a job you make often and click <b>Add to customer range</b>, or click <b>+ Add a product</b>. After that an order is: how many, what colour, when, who makes it.</div></div>';
+    if(!shown.length) return '<div class="empty">Nothing matches. <button type="button" class="btn small" id="jobs-clear">Show all</button></div>';
+    return '<table class="dsg-table jobs-table"><thead><tr><th>Product</th><th>Size and colour</th><th>Last ordered</th>'+(money_?'<th class="num">Price each</th>':'')+'<th></th></tr></thead><tbody>'+groupByClient_(shown).map(function(g){
+      return '<tr class="grp"><td colspan="'+(money_?5:4)+'">'+esc(g.name)+' <span class="sub">· '+plural_(g.list.length,'product')+'</span></td></tr>'+g.list.map(function(e){
+        var q=e.quote, o=rangeOrders_(e);
+        return '<tr data-key="'+esc(e.key)+'" class="job-row"><td data-l="Product"><button type="button" class="job-link" data-act="open">'+esc(e.product)+'</button> <span class="sub">'+esc(e.no)+'</span></td>'+
+          '<td data-l="Size and colour">'+esc([sizeText_(q), q&&q.colour].filter(Boolean).join(' · ')||'–')+'</td>'+
+          '<td data-l="Last ordered">'+(o.length?'<button type="button" class="job-link" data-act="orders">'+esc(shortDate_(o[0].createdAt))+' · '+esc(o[0].quantity||1)+' off</button>':'Not yet')+'</td>'+
+          (money_?'<td class="num" data-l="Price each">'+(hasLines_(q)?money(computeTotals(atTodaysRates_(q)).total):'–')+'</td>':'')+
+          '<td style="white-space:nowrap;">'+(money_?(hasLines_(q)?'<button type="button" class="btn small primary" data-act="order">New order</button> ':'<button type="button" class="btn small" data-act="quote">Make its price</button> '):'')+'<button type="button" class="btn small ghost" data-act="open">Open</button></td></tr>';
+      }).join('');
+    }).join('')+'</tbody></table>';
+  }
+  $id_('jobs-body').addEventListener('click', function(ev){
+    var t=ev.target.closest('[data-stage]');
+    if(t){ jobsStage_ = jobsStage_===+t.dataset.stage ? 0 : +t.dataset.stage; renderJobs_(); return; }
+    if(ev.target.id==='jobs-clear'){ jobsStage_=0; jobsQuery_=''; $id_('jobs-search').value=''; renderJobs_(); return; }
+    var b=ev.target.closest('[data-act]'), row=ev.target.closest('tr.job-row'); if(!b && !row) return;
+    var act=b?b.dataset.act:'open';
+    if(act==='sendall'){
+      var g=jobEntries_().filter(function(e){ return !e.range && e.stage===2 && !e.choose && clientKey_(e.client||'No client yet')===b.dataset.client; });
+      openSageSendModal_(g.map(function(e){ return e.quote.id; }), g[0]&&g[0].client); return;
+    }
+    var e=entryByKey_(row.dataset.key); if(!e) return;
+    if(act==='send') openSendClient_(e);
+    else if(act==='approve') approveEntry_(e, e.quote);
+    else if(act==='order') openNewOrder_(e);
+    else openJob_(e.key, act==='quote'?'quote':act==='production'?'production':act==='orders'?'orders':e.stage===4||e.stage===5?'production':e.stage>=2&&canCost_()&&!e.range?'quote':'design');
+  });
+  $id_('jobs-search').addEventListener('input', function(){ jobsQuery_=this.value; renderJobs_(); });
+  $id_('jobs-tabs').addEventListener('click', function(){ setTimeout(function(){ jobsStage_=0; renderJobs_(); }, 0); });
+  $id_('jobs-new').addEventListener('click', function(){ if((TAB_STATE_.jobs||'current')==='range') openAddProduct_(); else openNewDesign_(false, {}); });
+
+  // ---- small windows ----
+  function jobModal_(html, wide){ $id_('job-modal-panel').style.maxWidth=wide?'1200px':'760px'; $id_('job-modal-body').innerHTML=html; $id_('job-modal').hidden=false; return $id_('job-modal-body'); }
+  function closeJobModal_(){ $id_('job-modal').hidden=true; $id_('job-modal-body').innerHTML=''; }
+  $id_('job-modal').addEventListener('click', function(e){ if(e.target.closest('.job-modal-close')) closeJobModal_(); });
+  function modalError_(box, e){ var s=box.querySelector('.job-modal-status'); if(s) s.innerHTML='<div class="status-msg error" style="margin:12px 0 0;">'+esc((e&&e.message)||e)+'</div>'; }
+  function clientListHtml_(id){ var n={}; jobEntries_().forEach(function(e){ if(e.client) n[clientKey_(e.client)]=e.client; }); return '<datalist id="'+id+'">'+Object.keys(n).sort().map(function(k){ return '<option value="'+esc(n[k])+'">'; }).join('')+'</datalist>'; }
+
+  function openSendClient_(e){
+    var q=e.quote, warn=quoteWarnHtml_(q), old=quoteOutdated_(e);
+    var box=jobModal_('<h2 style="margin:0 0 6px;">Send to '+esc(e.client||'the client')+'</h2><div class="sub" style="margin-bottom:12px;">'+esc(e.no+' · '+e.product)+(e.qty>1?' × '+e.qty:'')+' · '+money(e.price)+' excl. VAT</div>'+
+      (old?'<div class="flag">⚠ The design changed after this was quoted. Update the quote first, or it goes out with the old quantities.</div>':'')+(warn?'<div class="job-warn">'+warn+'</div>':'')+
+      '<div class="dsg-cards" style="margin-top:14px;"><div class="panel dsg-card"><h2>As a Sage quote</h2><div class="sub" style="margin-bottom:12px;">Batten makes the quote in Sage. More pieces for this client can go on the same one.</div><button type="button" class="btn primary" id="snd-sage">Send as a Sage quote</button></div>'+
+      '<div class="panel dsg-card"><h2>I sent it myself</h2><div class="sub" style="margin-bottom:12px;">You e-mailed or gave the price another way. Batten only marks it as sent.</div><button type="button" class="btn" id="snd-self">Mark as sent</button></div></div>'+
+      '<div class="job-modal-status"></div><button type="button" class="btn ghost job-modal-close">Cancel</button>');
+    $id_('snd-sage').addEventListener('click', function(){ closeJobModal_(); openSageSendModal_([q.id], e.client); });
+    $id_('snd-self').addEventListener('click', function(){
+      withBusy_(this, jobAction_('markQuoteSent', { jobId:q.id, on:true }), 'Saving…').then(function(){ closeJobModal_(); jobsChanged_(); }, function(err){ modalError_(box, err); });
+    });
+  }
+  function approveEntry_(e, q){
+    openApproveModal_(clone_(q));
+    if(quoteOutdated_(e)) $id_('approve-modal-body').insertAdjacentHTML('afterbegin', '<div class="flag" style="margin-bottom:14px;">⚠ The design changed after this was quoted. The workshop will see the new drawing with the old material list. Update the quote first.</div>');
+  }
+  function openAddProduct_(){
+    var list=jobEntries_().filter(function(e){ return !e.range && !e.choose; });
+    var box=jobModal_('<h2 style="margin:0 0 6px;">Add a product to the customer range</h2><div class="dsg-cards" style="margin-top:14px;">'+
+      '<div class="panel dsg-card"><h2>From a job</h2><div class="sub" style="margin-bottom:12px;">Copies a job you already have, with its price. The job itself stays as it is.</div><select id="adp-job" style="width:100%;margin-bottom:12px;"><option value="">Choose the job…</option>'+
+        list.map(function(e){ return '<option value="'+esc(e.key)+'">'+esc((e.client?e.client+' · ':'')+e.no+' '+e.product)+'</option>'; }).join('')+'</select><button type="button" class="btn primary" id="adp-from">Next</button></div>'+
+      '<div class="panel dsg-card"><h2>A new product</h2><div class="sub" style="margin-bottom:12px;">Draw it in Batten or upload the drawing, straight into the range.</div><button type="button" class="btn" id="adp-new">Start the design</button></div></div>'+
+      '<div class="job-modal-status"></div><button type="button" class="btn ghost job-modal-close">Cancel</button>');
+    $id_('adp-from').addEventListener('click', function(){ var e=entryByKey_($id_('adp-job').value); if(!e) return modalError_(box, 'Choose the job first.'); openAddToRange_(e); });
+    $id_('adp-new').addEventListener('click', function(){ closeJobModal_(); openNewDesign_(true, {}); });
+  }
+  function openAddToRange_(e){
+    var box=jobModal_('<h2 style="margin:0 0 6px;">Add to customer range</h2><div class="sub" style="margin-bottom:12px;">Saves a copy of job '+esc(e.no)+(hasLines_(e.quote)?', with its price for one piece':' (no price yet)')+'. This job stays as it is.</div>'+clientListHtml_('rng-clients')+
+      '<div class="field-row"><div class="field" style="flex:1;"><span class="label">Customer *</span><input type="text" id="rng-client" list="rng-clients" value="'+esc(e.client)+'"></div><div class="field" style="flex:1;"><span class="label">Product name *</span><input type="text" id="rng-product" value="'+esc(e.product)+'"></div></div>'+
+      '<div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="rng-save">Add to the range</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
+    $id_('rng-save').addEventListener('click', function(){
+      withBusy_(this, jobAction_('addToRange', { jobId:e.quote?e.quote.id:'', designId:e.design?e.design.id:'', customerName:$id_('rng-client').value, productName:$id_('rng-product').value }).then(function(r){
+        return loadJobData_().then(function(){ closeJobModal_(); openJob_(r.designId||r.jobId, 'design'); });
+      }), 'Adding…').catch(function(err){ modalError_(box, err); });
+    });
+  }
+  function openNewOrder_(e){
+    var q=e.quote, one=computeTotals(atTodaysRates_(q)).total, sug=suggestProductionSections_(q), ps=q.productionSections||[];
+    if(ps.length){ sug={ woodwork:ps.indexOf('woodwork')!==-1, steel:ps.indexOf('steel')!==-1, upholstery:ps.indexOf('upholstery')!==-1, finish:ps.indexOf('spray')!==-1?'spray':'oil_varnish' }; }
+    var chk=function(k,l){ return '<label class="chk-label"><input type="checkbox" class="ord-sec" value="'+k+'"'+(sug[k]?' checked':'')+'> '+l+'</label>'; };
+    var rad=function(k,l){ return '<label class="chk-label"><input type="radio" name="ord-finish" class="ord-fin" value="'+k+'"'+(sug.finish===k?' checked':'')+'> '+l+'</label>'; };
+    var warn=quoteWarnHtml_(atTodaysRates_(q));
+    var box=jobModal_('<h2 style="margin:0 0 6px;">New order: '+esc(e.product)+'</h2><div class="sub" style="margin-bottom:12px;">'+esc(e.client)+' · '+esc([sizeText_(q),q.colour].filter(Boolean).join(' · '))+'. The original in the range stays as it is.</div>'+(warn?'<div class="job-warn">'+warn+'</div>':'')+
+      '<div class="field-row"><div class="field" style="min-width:90px;width:90px;"><span class="label">Quantity *</span><input type="number" id="ord-qty" min="1" step="1" value="1"></div><div class="field" style="flex:1;"><span class="label">Colour</span><input type="text" id="ord-colour" value="'+esc(q.colour||'')+'"></div></div>'+
+      '<div class="field" style="margin-top:14px;"><span class="label">What is different on this order</span><textarea id="ord-changes" rows="2" placeholder="e.g. black handles, 50 mm shorter. Printed on the drawing and shown on the production card."></textarea></div>'+
+      '<div class="ord-price"><span class="label">Price excl. VAT, today\'s rate card</span><b id="ord-total"></b></div>'+
+      (isOwner_()?'<div class="ord-prod"><div class="label" style="margin-bottom:8px;">For production</div><div class="field-row" style="margin-top:0;"><div class="field"><span class="label">Due date</span><input type="date" id="ord-due" min="'+todayYmd_()+'"></div><div class="field"><span class="label">Made by</span><select id="ord-joiner">'+joinerOptionsHtml_()+'</select></div></div>'+
+        '<div class="field-row" style="margin-top:10px;">'+chk('woodwork','Woodwork')+chk('steel','Steel shop')+chk('upholstery','Upholstery')+'</div><div class="field-row" style="margin-top:4px;">'+rad('spray','Spraying')+rad('oil_varnish','Oiling &amp; varnish')+'</div></div>':'')+
+      '<div class="job-modal-status"></div><div class="field-row">'+(isOwner_()?'<button type="button" class="btn primary" data-mode="production">Put into production</button>':'')+'<button type="button" class="btn'+(isOwner_()?'':' primary')+'" data-mode="quote">Send a quote first</button>'+
+        (e.design?'<button type="button" class="btn" data-mode="design">Change the design first</button>':'')+'<button type="button" class="btn ghost job-modal-close">Cancel</button></div>'+
+      (isOwner_()?'<div class="sub" style="margin-top:10px;">Straight into production makes nothing in Sage. For a Sage quote, and the invoice that follows it, use "Send a quote first".</div>':''));
+    function show(){ var n=Math.round(Number($id_('ord-qty').value)||0); $id_('ord-total').textContent = n>0 ? money(one*n)+(n>1?'  ('+money(one)+' each)':'') : '–'; }
+    $id_('ord-qty').addEventListener('input', show); show();
+    box.querySelectorAll('[data-mode]').forEach(function(btn){ btn.addEventListener('click', function(){
+      var mode=btn.dataset.mode, n=Number($id_('ord-qty').value), b={ jobId:q.id, quantity:n, colour:$id_('ord-colour').value, changes:$id_('ord-changes').value, mode:mode };
+      if(!(n>=1) || n!==Math.round(n)) return modalError_(box, 'Fill in how many, as a whole number.');
+      if(mode==='production'){
+        b.customDueDate=$id_('ord-due').value; b.assignedJoiner=$id_('ord-joiner').value;
+        if(!b.customDueDate) return modalError_(box, 'Pick the due date.');
+        if(!b.assignedJoiner) return modalError_(box, (settings.joiners||[]).length ? 'Pick who makes it.' : 'Add a joiner in Admin first, then pick who makes it.');
+        var secs=[]; box.querySelectorAll('.ord-sec:checked').forEach(function(x){ secs.push(x.value); }); var f=box.querySelector('.ord-fin:checked'); if(f) secs.push(f.value); b.sections=secs.join(',');
+      }
+      box.querySelectorAll('[data-mode]').forEach(function(x){ if(x!==btn) x.disabled=true; });
+      withBusy_(btn, jobAction_('orderFromRange', b).then(function(r){
+        return loadJobData_().then(function(){
+          closeJobModal_(); TAB_STATE_.jobs='current';
+          return openJob_(r.designId||r.jobId, mode).then(function(){ var x=entryByKey_(r.designId||r.jobId); jobMsg_(mode==='production'?'Job '+r.number+' is in production.':'Order '+r.number+' made. Change what is needed, then send it.'); if(mode==='quote' && x) openSendClient_(x); });
+        });
+      }), 'Making the order…').catch(function(err){ box.querySelectorAll('[data-mode]').forEach(function(x){ x.disabled=false; }); modalError_(box, err); });
+    }); });
+  }
+
+  // ---- one job ----
+  function openJob_(key, tab){
+    var e=entryByKey_(key); if(!e){ showView('jobs'); return Promise.resolve(); }
+    if(view==='job' && !leaveJobOk_()) return Promise.resolve();
+    designDirty_=false; design_=null; job_={ key:key, loading:!!e.design, look:'', tab:tab||'design' };
+    showView('job');
+    return (e.design ? fetchDesign_(e.design.id) : Promise.resolve()).then(function(){ if(job_ && job_.key===key){ job_.loading=false; renderJob_(); } }).catch(function(err){
+      if(job_ && job_.key===key){ job_.loading=false; job_.error=(err&&err.message)||String(err); renderJob_(); }
+    });
+  }
+  function fetchDesign_(id){
+    return apiRead('getDesign', { id:id }).then(function(res){
+      if(!res || !res.design || !res.design.spec) throw new Error('Couldn\'t open the design'+(res&&res.error?' ('+res.error+')':'')+'.');
+      var d=res.design; design_={ id:d.id, spec:d.spec, status:d.status||'Draft', jobId:d.jobId||'', range:!!d.range, isNew:false, updatedAt:d.updatedAt, updatedBy:d.updatedBy }; designDirty_=false;
+    });
+  }
+  function openNewDesignPage_(spec, range){       // a design that is not saved yet
+    if(range) spec.quantity=1;
+    design_={ id:'dsg_'+uid().slice(0,14), spec:spec, status:'Draft', jobId:'', range:!!range, isNew:true };
+    designDirty_=true; job_={ key:design_.id, isNew:true, look:'', tab:'design' }; showView('job');
+  }
+  function reloadJob_(tab){
+    var key=job_ && job_.key; if(tab && job_) job_.tab=tab;
+    return loadJobData_().then(function(){
+      if(view!=='job' || !job_ || job_.key!==key) return;
+      var e=entryByKey_(key); if(!e){ showView('jobs'); return; }
+      job_.isNew=false; job_.look=''; job_.q=null; renderJob_();
+    }).catch(function(err){ jobMsg_(backendErrorMsg(err), 'error'); });
+  }
+  function quoteDirty_(){ return !!(job_ && job_.q && JSON.stringify(job_.q)!==job_.snap); }
+  function leaveJobOk_(){
+    if((designDirty_ || quoteDirty_()) && !confirm('Leave without saving your changes to this '+(designDirty_?'design':'quote')+'?')) return false;
+    designDirty_=false; if(job_) job_.q=null; return true;
+  }
+  function jobMsg_(t, kind){ var el=$id_('job-msg'); if(!el) return; el.textContent=t||''; el.className='status-msg'+(kind?' '+kind:''); el.hidden=!t; }
+  // The design has other materials or quantities than the ones this quote was made from.
+  function quoteOutdated_(e){
+    var d=e && e.design, q=e && e.quote; if(!d || !hasLines_(q)) return false;
+    return !!(d.costKey && q.costKey && d.costKey!==q.costKey);
+  }
+  function renderJob_(){
+    var e=job_.isNew ? null : entryByKey_(job_.key); job_.e=e; jobMsg_('');
+    var q=e && (e.quotes.filter(function(x){ return x.id===job_.look; })[0] || e.quote);
+    if(q && (!job_.q || job_.q.id!==q.id)){ job_.q=clone_(q); job_.snap=JSON.stringify(job_.q); }
+    if(!q) job_.q=null;
+    var range=e?e.range:!!(design_&&design_.range), cost=canCost_();
+    var show={ design:true, quote:cost, production:!range, orders:range };
+    $id_('job-tabs').querySelectorAll('.subtab').forEach(function(b){ b.hidden=!show[b.dataset.tab]; if(b.dataset.tab==='quote') b.textContent=range?'Price':'Quote'; });
+    renderJobHead_();
+    if(job_.loading) $id_('dsg-editor').innerHTML='<div class="status-msg thinking">Opening the design…</div>';
+    else if(job_.error) $id_('dsg-editor').innerHTML='<div class="status-msg error">'+esc(job_.error)+'</div>';
+    else if(design_) renderDesignEditor_();
+    else renderUploadedDesign_();
+    renderJobQuote_(); renderJobProduction_(); renderJobOrders_();
+    if(job_.tab){ TAB_STATE_.job=job_.tab; job_.tab=''; }          // set here: only now are the right tabs showing
+    applyTabs_('job','design');
+  }
+  function renderJobHead_(){
+    var e=job_.e, s=design_&&design_.spec, q=job_.q, range=e?e.range:!!(design_&&design_.range), cost=canCost_();
+    var no=e?e.no:'', name=(e?e.product:(s&&s.product)||'New design'), qty=s?Number(s.quantity)||1:e?e.qty:1;
+    var sub=[e?e.client||'No client yet':(s&&s.client)||'', range?'Customer range':'', e&&e.design?'revision '+e.design.revision:'', range?'':'quantity '+qty, q&&q.clientRef?'client\'s drawing '+q.clientRef:'', q&&q.fromRangeId?'ordered from the customer range':''].filter(Boolean).join(' · ');
+    var btn=[], b=function(act,l,cls){ btn.push('<button type="button" class="btn '+(cls||'')+'" data-jact="'+act+'">'+l+'</button>'); };
+    if(e){
+      if(range && cost){ if(hasLines_(e.quote)) b('order','New order','primary'); else b('make','Make its price','primary'); }
+      else if(cost){
+        if(e.stage===1) b('make','Make the quote','primary');
+        else if(e.choose) b('tab-quote','Choose the quote','primary');
+        else if(e.stage===2){ b('send','Send to client','primary'); if(isOwner_()) b('approve','Approve for production'); }
+        else if(e.stage===3){ if(isOwner_()) b('approve','Approve for production','primary'); if(e.quote.clientSentAt && !e.quote.sageQuoteId) b('unsend','Not sent after all','ghost'); }
+        if(!range && !e.choose) b('range','Add to customer range');
+      }
+      if(e.design && canDesign_()) b('copy','Copy the design','ghost');
+      if((e.design?canDesign_():cost) && (!e.quotes.length || cost)) b('delete','Delete','ghost job-del-btn');
+    }
+    var strip='';
+    if(!range){
+      var st=e?e.stage:1, L=[['Design', e?(e.design?'Revision '+e.design.revision:'The client\'s drawing'):'Not saved yet'], ['Quote', e&&e.choose?plural_(e.quotes.length,'quote')+', choose one':e&&e.price!=null&&cost?money(e.price):'Not made yet'],
+        ['With client', e&&e.quote&&(e.quote.sageQuoteNumber||e.quote.clientSentAt)?(e.quote.sageQuoteNumber?'Sage '+e.quote.sageQuoteNumber:'Sent '+shortDate_(e.quote.clientSentAt)):st>3?'Not needed':'Not sent yet'],
+        ['Production', st===5?'Completed '+(e.quote.completedAt||'').slice(0,10):st===4?'Due '+(e.quote.dueDate||''):'Not approved']];
+      strip='<div class="job-strip">'+L.map(function(x,i){ var n=i+1; return '<button type="button" class="'+(st===n?'on':'')+'" data-jact="tab-'+['design','quote','quote','production'][i]+'"><b>'+(st>n?'✓ ':'')+n+' · '+x[0]+'</b>'+esc(x[1])+'</button>'; }).join('')+'</div>';
+    }
+    var hq=q && q.orderChanges ? '<div class="ord-diff"><b>Different on this order:</b> '+esc(q.orderChanges)+'</div>' : '';
+    $id_('job-head').innerHTML='<div class="dsg-bar" style="margin-bottom:12px;"><div><div class="dsg-title">'+esc((no?no+' · ':'')+name)+'</div><div class="sub">'+esc(sub)+'</div></div><div class="dsg-actions">'+btn.join('')+'<button type="button" class="btn ghost" data-jact="back">Back to jobs</button></div></div>'+strip+hq;
+  }
+  $id_('job-head').addEventListener('click', function(ev){
+    var b=ev.target.closest('[data-jact]'); if(!b) return; var act=b.dataset.jact, e=job_.e;
+    if(/^tab-/.test(act)){ applyJobTab_(act.slice(4)); return; }
+    if(act==='back'){ showView('jobs'); return; }
+    if(act==='make'){ makeQuote_(b); return; }
+    if(act==='copy'){ if(!leaveJobOk_()) return; copyDesign_(b); return; }
+    if(act==='delete'){ deleteJobAll_(b); return; }
+    // these use the saved quote: save what was typed first
+    withBusy_(b, saveIfDirty_(), 'Saving…').then(function(ok){
+      if(!ok) return; e=job_.e;
+      if(act==='send') openSendClient_(e);
+      else if(act==='approve') approveEntry_(e, e.quote);
+      else if(act==='range') openAddToRange_(e);
+      else if(act==='order') openNewOrder_(e);
+      else if(act==='unsend') jobAction_('markQuoteSent', { jobId:e.quote.id, on:false }).then(function(){ reloadJob_(); }, function(err){ jobMsg_(err.message,'error'); });
+    });
+  });
+  function applyJobTab_(t){ setTab_('job', t); applyTabs_('job','design'); }
+  function saveIfDirty_(){
+    var p=Promise.resolve(true);
+    if(designDirty_ && design_) p=saveDesign_(function(){}).then(function(ok){ if(!ok){ applyJobTab_('design'); return false; } return loadJobData_().then(function(){ job_.e=entryByKey_(job_.key); return true; }); });
+    return p.then(function(ok){
+      if(!ok || !quoteDirty_()) return ok;
+      return saveQuote_().then(function(){ return true; }, function(err){ jobMsg_(err.message,'error'); return false; });
+    });
+  }
+  function copyDesign_(btn){
+    withBusy_(btn, fetchDesign_(job_.e.design.id), 'Copying…').then(function(){
+      var spec=clone_(design_.spec), range=job_.e.range; spec.job=''; spec.product=(spec.product||'').trim()+' (copy)';
+      spec.notes=(spec.notes||[]).filter(function(n){ return !/^THIS ORDER: /.test(n); });
+      spec.revisions=[{ rev:'A', date:todayYmd_(), note:'First issue for client approval' }];
+      openNewDesignPage_(spec, range); designStatus_('A copy, not saved yet. Change what is needed and click Save.');
+    }, function(err){ jobMsg_(err.message,'error'); });
+  }
+  function deleteJobAll_(btn){
+    var e=job_.e, n=e.quotes.length;
+    var what=[e.design?'its design':'its drawing', n?(n>1?'its '+n+' quotes':'its '+(e.range?'price':'quote')):''].filter(Boolean).join(' and ');
+    if(!confirm('Delete '+(e.no?e.no+' ':'')+e.product+' with '+what+'?'+(e.stage===4?'\n\nThis job is IN PRODUCTION: it disappears from the workshop\'s board as well.':'')+(e.range?'\n\nOrders already made from it stay.':'')+'\n\nThis can\'t be undone.')) return;
+    btn.disabled=true; btn.textContent='Deleting…';
+    var ps=e.quotes.map(function(x){ return apiWrite('deleteJob', { id:x.id }); }); if(e.design) ps.push(apiWrite('deleteDesign', { id:e.design.id }));
+    Promise.all(ps).then(function(){ designDirty_=false; job_.q=null; var tries=0, key=e.key;
+      (function wait(){ tries++; setTimeout(function(){ loadJobData_().then(function(){ if(entryByKey_(key) && tries<6) return wait(); showView('jobs'); if(entryByKey_(key)) alert('The delete was not confirmed. Look at the list again in a moment.'); }, function(){ showView('jobs'); }); }, 700); })();
+    });
+  }
+
+  // ---- design tab: the client's own drawing ----
+  function renderUploadedDesign_(){
+    var j=job_.q, box=$id_('dsg-editor'), ro=canCost_()?'':' readonly'; if(!j){ box.innerHTML=''; return; }
+    var urls=j.drawingFileUrls||[];
+    var f=function(k,l,type,v){ return '<label class="field dsg-field"><span class="label">'+l+'</span><input type="'+type+'" data-f="'+k+'"'+(type==='number'?' min="1" step="1"':'')+' value="'+esc(v==null?'':v)+'"'+ro+'></label>'; };
+    box.innerHTML='<div class="dsg-split"><div class="dsg-form"><div class="dsg-sec"><h3>Job</h3>'+f('productName','Product','text',j.productName)+f('customerName','Client','text',j.customerName)+(j.range?'':f('quantity','Quantity','number',j.quantity||1))+f('colour','Colour / finish','text',j.colour)+f('clientRef','Client\'s drawing number','text',j.clientRef)+
+      '<label class="field dsg-field"><span class="label">Notes about the drawing</span><textarea data-f="notes" rows="4"'+ro+' placeholder="Anything the drawing doesn\'t show, or that should override it.">'+esc(j.notes||'')+'</textarea></label></div>'+
+      (canCost_()?'<button type="button" class="btn primary" id="upl-save">Save</button> <span class="sub" id="upl-status"></span>':'')+'</div>'+
+      '<div class="dsg-preview">'+(urls.length?urls.map(function(u,i){ return '<div class="dsg-sheet"><div class="dsg-sheet-label">The client\'s drawing'+(urls.length>1?', page '+(i+1):'')+' · <a class="view-drawing-link" href="'+esc(u)+'" target="_blank" rel="noopener">open full size</a></div><img src="'+esc(u)+'" alt="Drawing page '+(i+1)+'" loading="lazy" style="display:block;width:100%;"></div>'; }).join(''):'<div class="empty">No drawing was saved with this job.</div>')+'</div></div>';
+    wireJobFields_(box);
+    var sv=$id_('upl-save'); if(sv) sv.addEventListener('click', function(){ withBusy_(sv, saveQuote_(), 'Saving…').then(function(){ $id_('upl-status').textContent='Saved.'; }, function(err){ $id_('upl-status').textContent=err.message; }); });
+  }
+  function wireJobFields_(box){
+    box.querySelectorAll('[data-f]').forEach(function(inp){ inp.addEventListener('input', function(){
+      var k=inp.dataset.f; job_.q[k] = k==='actualHours' ? (inp.value===''?null:Number(inp.value)||0) : k==='quantity' ? (job_.q[k]) : inp.value;
+    }); });
+    var qf=box.querySelector('[data-f="quantity"]'); if(!qf) return;
+    qf.addEventListener('change', function(){                         // lines are for the whole quantity: they follow it
+      var was=Number(job_.q.quantity)||1, n=Math.max(1, Math.round(Number(qf.value)||1)); qf.value=n; if(n===was) return;
+      job_.q.quantity=n; (job_.q.lineItems||[]).forEach(function(li){ li.qty=round5_((Number(li.qty)||0)/was*n); }); renderJobQuote_();
+      if(hasLines_(job_.q)){ var s=$id_('upl-status'); if(s) s.textContent='The quote lines were changed from '+was+' to '+n+' pieces. Save to keep it.'; }
+    });
+  }
+  function round5_(n){ return Math.round(n*100000)/100000; }
+
+  // ---- quote tab ----
+  function saveQuote_(){
+    var q=job_.q; if(!q) return Promise.resolve();
+    if(!(q.customerName||'').trim() && !q.designId) return Promise.reject(new Error('Fill in the client first.'));
+    var sent=JSON.stringify(q);
+    return jobAction_('updateJob', { job:q }).then(function(){
+      jobsCache.forEach(function(j){ if(j.id===q.id) Object.assign(j, JSON.parse(sent)); });
+      if(job_ && job_.q===q){ job_.snap=sent; job_.e=entryByKey_(job_.key); renderJobHead_(); }
+    });
+  }
+  function otherQuotesHtml_(e, showing){
+    if(e.quotes.length<2) return '';
+    var rows='<table class="dsg-table jobs-table"><thead><tr><th>Made</th><th class="num">Price excl. VAT</th><th>Lines</th><th></th></tr></thead><tbody>'+e.quotes.map(function(x){
+      var used=!e.choose && x.id===e.quote.id;
+      return '<tr data-q="'+esc(x.id)+'"'+(x.id===showing.id?' class="active-row"':'')+'><td data-l="Made">'+esc(saWhen_(x.createdAt))+((x.productName||'').trim() && x.productName.trim()!==e.product?' <span class="sub">as "'+esc(x.productName.trim())+'"</span>':'')+(x.sageQuoteNumber?' <span class="chip good">Sage '+esc(x.sageQuoteNumber)+'</span>':'')+(used?' <span class="chip good">in use</span>':'')+'</td><td class="num" data-l="Price">'+money(computeTotals(x).total)+'</td><td data-l="Lines">'+(x.lineItems||[]).length+'</td>'+
+        '<td style="white-space:nowrap;">'+(x.id===showing.id?'<span class="sub">shown below</span> ':'<button type="button" class="btn small ghost" data-qact="look">Show</button> ')+(used||e.quote.approved?'':'<button type="button" class="btn small" data-qact="use">Use this one</button> ')+(used?'':'<button type="button" class="btn small ghost job-del-btn" data-qact="del">Delete</button>')+'</td></tr>';
+    }).join('')+'</tbody></table>';
+    return e.choose ? '<div class="panel"><h2>'+plural_(e.quotes.length,'quote')+' for this design: which one counts?</h2><div class="sub" style="margin-bottom:10px;">The other stays saved here until you delete it.</div>'+rows+'</div>'
+      : '<details class="job-other"'+(showing.id!==e.quote.id?' open':'')+'><summary>Other quotes of this design ('+(e.quotes.length-1)+')</summary>'+rows+'</details>';
+  }
+  function renderJobQuote_(){
+    var box=$id_('job-quote'), e=job_.e, q=job_.q, word=e&&e.range?'price':'quote';
+    if(!canCost_()){ box.innerHTML=''; return; }
+    if(!e){ box.innerHTML='<div class="empty">Save the design first, then make its '+word+' here.</div>'; return; }
+    var up=!e.design, pic=up && q && (q.drawingFileUrls||[]).length;
+    if(!hasLines_(q)){
+      box.innerHTML='<div class="panel"><h2>No '+word+' yet</h2><div class="sub" style="margin-bottom:12px;">'+(up?(pic?'Batten reads the materials and sizes off the drawing (about a minute), then you check the lines.':'There is no drawing to read, so fill in the lines by hand.'):'Batten takes the materials, edging and hardware from the design and prices them with your rate card.')+'</div>'+
+        '<div class="field-row" style="margin-top:0;">'+(up&&!pic?'':'<button type="button" class="btn primary" id="jq-make">Make the '+word+'</button>')+'<button type="button" class="btn'+(up&&!pic?' primary':' ghost')+'" id="jq-blank">Fill in the lines by hand</button></div><div id="jq-status" style="margin-top:12px;"></div></div>';
+      var mk=$id_('jq-make'); if(mk) mk.addEventListener('click', function(){ makeQuote_(mk); });
+      $id_('jq-blank').addEventListener('click', function(){ var b=this; withBusy_(b, blankQuote_(), 'Starting…').catch(function(err){ quoteStatus_(err.message,'error'); }); });
+      return;
+    }
+    var parts=jobEditorParts(q), old=q.id===e.quote.id && quoteOutdated_(e), flags=(q.flags||[]).map(function(f){ return '<div class="flag">⚠ '+esc(f)+'</div>'; }).join('');
+    box.innerHTML=otherQuotesHtml_(e, q)+
+      (old?'<div class="status-msg job-old"><b>The design changed after this was '+(e.range?'priced':'quoted')+'.</b> Update it? Your markup, prices, labour and any lines you added stay. <button type="button" class="btn small" data-qact="update">Update the '+word+'</button></div>':'')+
+      '<div class="field-row" style="margin:0 0 14px;"><div class="field"><span class="label">Colour / finish</span><input type="text" data-f="colour" value="'+esc(q.colour||'')+'"></div>'+
+        (q.fromRangeId?'<div class="field" style="flex:1;"><span class="label">Different on this order (the workshop sees this)</span><input type="text" data-f="orderChanges" value="'+esc(q.orderChanges||'')+'"></div>':'')+
+        (e.range?'':'<div class="field" style="max-width:220px;"><span class="label">Actual hours worked (once built)</span><input type="number" data-f="actualHours" step="0.5" min="0" value="'+(q.actualHours!=null?q.actualHours:'')+'"></div>')+'</div>'+
+      '<div class="sub" style="margin-bottom:8px;">'+(e.range?'Lines and price are for one piece.':Number(q.quantity)>1?'Lines and total are for all '+q.quantity+' pieces.':'')+'</div>'+
+      parts.bom+'<div style="margin-top:16px;">'+parts.markup+'</div>'+
+      '<div class="field-row" style="margin-top:16px;"><button type="button" class="btn primary" data-qact="save">Save changes</button>'+
+        (e.design?(old?'':'<button type="button" class="btn" data-qact="update">Update from the design</button>')+'<button type="button" class="btn ghost job-del-btn" data-qact="delquote">Delete this '+word+'</button>':pic?'<button type="button" class="btn" data-qact="reread">Read the drawing again</button>':'')+
+        '<span class="sub" id="jq-saved" style="align-self:center;"></span></div><div id="jq-status" style="margin-top:12px;"></div>'+
+      (flags?'<details class="job-other" style="margin-top:14px;"'+(q.flags.length<4?' open':'')+'><summary>Check these ('+q.flags.length+')</summary>'+flags+'</details>':'')+
+      (q._rawExtraction?'<details class="job-other"><summary>Raw AI reading (debug)</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:320px;overflow:auto;">'+esc(JSON.stringify(q._rawExtraction,null,2))+'</pre></details>':'');
+    wireJobEditor(q, box, { rerender:renderJobQuote_ }); wireJobFields_(box);
+  }
+  function quoteStatus_(t, kind){ var el=$id_('jq-status'); if(el) el.innerHTML=t?'<div class="status-msg '+(kind||'')+'">'+esc(t)+'</div>':''; else if(t) jobMsg_(t, kind); }
+  $id_('job-quote').addEventListener('click', function(ev){
+    var b=ev.target.closest('[data-qact]'); if(!b) return; var act=b.dataset.qact, row=b.closest('tr[data-q]'), id=row&&row.dataset.q;
+    if(act==='save') withBusy_(b, saveQuote_(), 'Saving…').then(function(){ var s=$id_('jq-saved'); if(s) s.textContent='Saved.'; }, function(err){ quoteStatus_(err.message,'error'); });
+    else if(act==='look'){ if(quoteDirty_() && !confirm('Leave the changes to this quote unsaved?')) return; job_.look=id; job_.q=null; renderJob_(); }
+    else if(act==='use') withBusy_(b, jobAction_('useQuote', { designId:job_.e.design.id, jobId:id }).then(function(){ return reloadJob_(); }), 'Saving…').catch(function(err){ quoteStatus_(err.message,'error'); });
+    else if(act==='del' || act==='delquote'){
+      if(!confirm('Delete this '+(job_.e.range?'price':'quote')+'? The design stays.')) return;
+      withBusy_(b, apiWrite('deleteJob', { id:id||job_.q.id }).then(function(){ job_.q=null; return new Promise(function(r){ setTimeout(r, 900); }); }).then(function(){ return reloadJob_(); }), 'Deleting…');
+    }
+    else if(act==='update') updateQuoteFromDesign_(b);
+    else if(act==='reread') readDrawing_(b);
+  });
+  function makeQuote_(btn){ applyJobTab_('quote'); if(job_.e.design) quoteFromDesignNow_(btn); else if((job_.q.drawingFileUrls||[]).length) readDrawing_(btn); }
+
+  // Reads the saved drawing of an uploaded job into quote lines. The first time it is saved straight away; later it
+  // replaces the lines on screen and waits for Save changes.
+  function readDrawing_(btn){
+    var q=job_.q, first=!hasLines_(q), key=job_.key;
+    if(!first && !confirm('Read the drawing again and replace all the lines with a fresh read at today\'s rate card?\n\nLines and prices you changed by hand are lost. Nothing is saved until you click Save changes.')) return;
+    var slow=(q.drawingDetailUrls||[]).length, token=uid();
+    quoteStatus_('Reading the drawing… (usually '+(slow?'30–90':'10–30')+' seconds)', 'thinking');
+    withBusy_(btn, (first && quoteDirty_() ? saveQuote_() : Promise.resolve()).then(function(){ return rates.length ? null : loadRates(); }).then(function(){ return apiWrite('reExtractJob', { token:token, jobId:q.id, notes:q.notes||'' }); }).then(function(){
+      return pollExtraction(token, function(s){ if(job_ && job_.key===key) quoteStatus_('Reading the drawing… ('+s+'s)', 'thinking'); });
+    }).then(function(data){
+      data=data||{}; var bom=designLines_(data, Number(q.quantity)||1); bom.lineItems.forEach(function(li){ delete li.srcKey; delete li.srcQty; delete li.srcDesc; });
+      q.lineItems=bom.lineItems; q.flags=bom.flags; q._rawExtraction=data;
+      if(!q.colour) q.colour=data.colour||''; if(!q.clientRef) q.clientRef=data.drawingNumber||''; if(!q.revision) q.revision=data.revision||'';
+      if(data.overallDimensions) q.overallDimensions=data.overallDimensions;
+      if(!first) return;
+      return jobAction_('updateJob', { job:q }).then(function(){ jobsCache.forEach(function(j){ if(j.id===q.id) Object.assign(j, clone_(q)); }); if(job_ && job_.q===q) job_.snap=JSON.stringify(q); });
+    }), 'Reading…').then(function(){
+      if(!job_ || job_.key!==key || view!=='job') return;
+      renderJob_(); quoteStatus_(first?'Quote made and saved. Check the lines, then send it to the client.':'Read again. Check the lines and click Save changes to keep them.');
+    }, function(err){ if(job_ && job_.key===key) quoteStatus_(extractErrorMessage(err), 'error'); });
+  }
+  function blankQuote_(){
+    var e=job_.e, m=matchRate('labour','Labour',null);
+    var line={ id:uid(), type:'labour', description:'Workshop labour', qty:0, unit:'hour', rateId:m?m.id:null, unitPrice:m?Number(m.price)||0:settings.labourRate };
+    if(!e.design){ job_.q.lineItems=[line]; return saveQuote_().then(renderJob_); }
+    return addDesignQuote_({ quantity:e.range?1:Number(design_.spec.quantity)||1, colour:'', overallDimensions:{}, flags:[], lineItems:[line], costKey:'' }).then(function(){ return reloadJob_('quote'); });
+  }
+  function addDesignQuote_(o){
+    var s=design_.spec, id='j_'+uid();
+    return apiWrite('addJob', { job:Object.assign({ id:id, designId:design_.id, productName:(s.product||'').trim(), customerName:(s.client||'').trim(), markupPct:settings.markupPct, notes:'' }, o) }).then(function(){ return pollAddJobResult_(id); });
+  }
+
+  // ---- design -> quote ----
+  // What the design costs, as a fingerprint: materials, sizes and hardware, then the quantity ("<hash>|q4"; the server swaps
+  // the quantity part when an order is made from the range). Colours and wording don't count.
+  function designCostKey_(spec, model, range){
+    var x=designToExtraction_(spec, model), t=JSON.stringify([x.materials.map(function(m){ return [m.description, m.components.map(function(c){ return [c.shape,c.length_mm,c.width_mm,c.thickness_mm,c.diameter_mm,c.height_mm,c.quantity]; })]; }), x.hardware.map(function(h){ return [h.description,h.quantity]; })]);
+    var a=5381, b=52711; for(var i=0;i<t.length;i++){ var c=t.charCodeAt(i); a=((a*33)^c)>>>0; b=((b*31)+c)>>>0; }
+    return a.toString(36)+b.toString(36)+'|q'+(range?1:Number(spec.quantity)||1);
+  }
+  // What a line is, without its colour ("17mm Oak Veneer — Bone, stained" -> "17mm Oak Veneer"), so a new colour is the same line.
+  function lineKey_(type, d){ return type+'|'+normalize(String(d||'').split(' — ')[0]); }
+  // Quote lines for `qty` pieces, each remembering what it came from (srcKey) and how much the design needed (srcQty).
+  function designLines_(data, qty){
+    var bom=buildBomFromExtraction_(data), seen={};
+    bom.lineItems.forEach(function(li){
+      li.qty=round5_((Number(li.qty)||0)*qty); if(li.type==='labour') return;
+      var k=lineKey_(li.type, li.description); seen[k]=(seen[k]||0)+1;
+      li.srcKey=k+(seen[k]>1?'#'+seen[k]:''); li.srcQty=li.qty; li.srcDesc=li.description;
+    });
+    if(qty>1) bom.flags=bom.flags.map(function(f){ return f.replace(/^Labour line estimated at /,'Labour line (per piece, times '+qty+') estimated at '); });
+    return bom;
+  }
+  // Checks the design, links it to the rate card, saves it, then hands over { lines, extraction, model, key, qty }.
+  function costDesign_(btn, inQuote){
+    return new Promise(function(resolve, reject){
+      var s=design_.spec, out;
+      try { out=window.BattenDrawings.sheets(s, {}); } catch(e){ return reject(new Error('Fix this in the design first: '+((e&&e.message)||e))); }
+      (rates.length ? Promise.resolve() : loadRates()).then(function(){
+        var data=designToExtraction_(s, out.model), off=designOffCard_(data);
+        if(off.length){ applyJobTab_('design'); designStatus_('Not on the rate card: '+off.join(', ')+'. Pick a rate card material for each (the boxes in red), or add it to the rate card first.', 'error');
+          var red=document.querySelector('#dsg-form select.dsg-mat-off, #dsg-mats select.dsg-mat-off'); if(red){ red.scrollIntoView({ block:'center' }); red.focus(); } return reject(null); }
+        var finish=function(d){
+          saveDesign_(function(){}).then(function(ok){
+            if(!ok){ applyJobTab_('design'); return reject(null); }
+            var qty=design_.range?1:Number(s.quantity)||1;
+            resolve({ bom:designLines_(d, qty), data:d, qty:qty, key:designCostKey_(s, out.model, design_.range),
+              notes:'Finishes: '+out.model.materials.map(function(x){ return x.code+' '+x.material+' — '+[x.colour, x.finish||'finish to confirm'].filter(Boolean).join(', '); }).join('; ')+'.' });
+          });
+        };
+        var rows=designRateRows_(data, out.model);
+        if(inQuote && !rows.some(function(r){ return !r.guess.value && !inQuote[lineKey_(r.kind, r.name)]; })){           // nothing new to link: no need to ask
+          rows.forEach(function(r){ (r.kind==='material'?data.materials:data.hardware)[r.idx].rateId = r.guess.value==='__none__' ? '' : r.guess.value; });
+          return finish(data);
+        }
+        designRateLinkStep_(s, data, out.model, finish, function(){ reject(null); });
+      }, reject);
+    });
+  }
+  function quoteFromDesignNow_(btn){
+    if(!((design_.spec.client||'').trim())){ applyJobTab_('design'); designStatus_('Fill in the client first.', 'error'); return; }
+    quoteStatus_('Working out the materials…', 'thinking');
+    withBusy_(btn, costDesign_(btn, null).then(function(c){
+      quoteStatus_('Saving the quote…', 'thinking');
+      return addDesignQuote_({ quantity:c.qty, colour:c.data.colour||'', overallDimensions:c.data.overallDimensions, revision:c.data.revision, flags:c.bom.flags, lineItems:c.bom.lineItems, costKey:c.key, notes:c.notes });
+    }).then(function(){ return reloadJob_('quote'); }), 'Working…').then(function(){ quoteStatus_('Made and saved. Check the lines and the markup.'); }, function(err){ quoteStatus_(err?err.message:'', 'error'); });
+  }
+  // Puts the design's new quantities into the quote. Prices, waste, wording, markup, labour and lines added by hand stay.
+  function mergeQuote_(q, fresh){
+    var pool={}, r={ lines:[], changed:[], added:[], removed:[], kept:[], hand:[] };
+    fresh.forEach(function(f){ if(f.srcKey) pool[f.srcKey]=f; });
+    (q.lineItems||[]).forEach(function(li){
+      var c=clone_(li), key=li.srcKey, byName=lineKey_(li.type, li.description);
+      if(!key && li.type!=='labour' && pool[byName]) key=byName;           // quotes made before 28 Dec 2026: same name = same line
+      if(!key){ r.kept.push(li); r.hand.push(c); r.lines.push(c); return; }
+      var f=pool[key]; if(!f){ r.removed.push(li); return; }
+      delete pool[key];
+      var was=li.srcQty!=null ? Number(li.srcQty) : Number(li.qty)||0;
+      if(Math.abs(f.srcQty-was)>0.005){ r.changed.push({ d:li.description, unit:li.unit, from:Number(li.qty)||0, to:f.qty }); c.qty=f.qty; c.sizeMissing=f.sizeMissing; }
+      if(!li.srcDesc || li.srcDesc===li.description) c.description=f.description;      // wording nobody changed follows the design's colour
+      c.srcKey=key; c.srcQty=f.srcQty; c.srcDesc=f.description; r.lines.push(c);
+    });
+    Object.keys(pool).forEach(function(k){ r.added.push(pool[k]); r.lines.push(pool[k]); });
+    return r;
+  }
+  function updateQuoteFromDesign_(btn){
+    var word=job_.e.range?'price':'quote'; quoteStatus_('Comparing with the design…', 'thinking');
+    var have={}; (job_.q.lineItems||[]).forEach(function(li){ have[lineKey_(li.type, li.srcDesc||li.description)]=1; });
+    withBusy_(btn, costDesign_(btn, have), 'Comparing…').then(function(c){
+      quoteStatus_('');
+      var q=job_.q, m=mergeQuote_(q, c.bom.lineItems), was=Number(q.quantity)||1, times=c.qty/was, n2=function(v){ return String(Math.round(v*100)/100); };
+      var list=function(t, a, f){ return a.length?'<div class="label" style="margin:12px 0 4px;">'+t+' ('+a.length+')</div><ul class="job-diff">'+a.map(function(x){ return '<li>'+f(x)+'</li>'; }).join('')+'</ul>':''; };
+      var same=!m.changed.length && !m.added.length && !m.removed.length && times===1;
+      var before=computeTotals(q).total, lab=c.bom.lineItems.filter(function(x){ return x.type==='labour'; })[0], labQ=(q.lineItems||[]).filter(function(x){ return x.type==='labour'; }).reduce(function(a,x){ return a+(Number(x.qty)||0); },0);
+      var box=jobModal_('<h2 style="margin:0 0 6px;">Update the '+word+'</h2>'+(q.approved?'<div class="flag">⚠ This job is already approved. The workshop\'s material list changes too.</div>':q.sageQuoteId||q.clientSentAt?'<div class="flag">⚠ The client already has this quote. Send it again if the price changes.</div>':'')+
+        (same?'<div class="sub">Nothing to change: the '+word+' already has the design\'s materials and quantities.</div>':'')+
+        (times!==1?'<label class="chk-label" style="margin:8px 0;"><input type="checkbox" id="upd-times" checked> The quantity goes from '+was+' to '+c.qty+': also change labour and the lines you added to match</label>':'')+
+        list('Quantity changes', m.changed, function(x){ return esc(x.d)+': '+n2(x.from)+' → <b>'+n2(x.to)+' '+esc(x.unit||'')+'</b>'; })+
+        list('Added', m.added, function(x){ return esc(x.description)+': '+n2(x.qty)+' '+esc(x.unit||'')+(noPrice_(x)?' <span class="chip warn">no price</span>':''); })+
+        list('Taken off, no longer in the design', m.removed, function(x){ return esc(x.description)+' ('+money(lineTotal(x))+')'; })+
+        list('Stays as it is', m.kept, function(x){ return esc(x.description||'a line without a description')+': '+n2(Number(x.qty)||0)+' '+esc(x.unit||''); })+
+        (lab?'<div class="sub" style="margin-top:8px;">Batten\'s own labour estimate for this design is '+n2(lab.qty)+' hours; the '+word+' has '+n2(labQ)+'.</div>':'')+
+        '<div class="ord-price"><span class="label">Price excl. VAT</span><b id="upd-total"></b></div><div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="upd-go">'+(same?'OK':'Update the '+word)+'</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
+      var tick=$id_('upd-times'), hand0=m.hand.map(function(x){ return Number(x.qty)||0; });
+      var show=function(){ m.hand.forEach(function(x,i){ x.qty=round5_(hand0[i]*(tick && tick.checked ? times : 1)); }); $id_('upd-total').textContent=money(before)+' → '+money(computeTotals({ lineItems:m.lines, markupPct:q.markupPct }).total); };
+      if(tick) tick.addEventListener('change', show); show();
+      $id_('upd-go').addEventListener('click', function(){
+        q.lineItems=m.lines; q.quantity=c.qty; q.costKey=c.key; q.revision=c.data.revision; q.overallDimensions=c.data.overallDimensions; if(!q.colour) q.colour=c.data.colour||'';
+        q.flags=c.bom.flags.filter(function(f){ return !/^Labour line/.test(f); });
+        withBusy_(this, saveQuote_().then(function(){ closeJobModal_(); return reloadJob_('quote'); }), 'Updating…').then(function(){ quoteStatus_('Updated and saved.'); }, function(err){ modalError_(box, err); });
+      });
+    }, function(err){ quoteStatus_(err?err.message:'', 'error'); });
+  }
+
+  // ---- production tab, and the orders of a range product ----
+  function renderJobProduction_(){
+    var box=$id_('job-production'), e=job_.e, q=e&&e.quote;
+    if(!q || !q.approved){
+      box.innerHTML='<div class="panel"><h2>Not in production yet</h2><div class="sub">'+(e&&e.stage>1&&!e.choose&&isOwner_()?'When the client says yes, approve it here. It then shows on the workshop\'s Production board.':isOwner_()?'It needs a quote first; then you can approve it here.':'An owner approves the job once the client says yes.')+'</div>'+(e&&e.stage>1&&!e.choose&&isOwner_()?'<button type="button" class="btn primary" id="jp-approve" style="margin-top:12px;">Approve for production</button>':'')+'</div>';
+      var a=$id_('jp-approve'); if(a) a.addEventListener('click', function(){ withBusy_(a, saveIfDirty_(), 'Saving…').then(function(ok){ if(ok) approveEntry_(job_.e, job_.e.quote); }); });
+      return;
+    }
+    var tick=canTickProgress_(currentUser); expandedProdJobs_[q.id]=true;
+    box.innerHTML=productionStatusHtml_(q)+'<div class="prod-board" style="margin-top:12px;">'+(q.completedAt?prodCompletedCardHtml_(q, tick):prodCardHtml_(q, tick))+'</div>';
+    wireProdChecklists_(box, tick); wireProdDrawingUploads_(box);
+  }
+  function renderJobOrders_(){
+    var box=$id_('job-orders'), e=job_.e; if(!e || !e.range){ box.innerHTML=''; return; }
+    var o=rangeOrders_(e);
+    box.innerHTML=o.length?'<table class="dsg-table jobs-table"><thead><tr><th>Job no</th><th>Ordered</th><th>Quantity</th><th>Different</th><th>Stage</th></tr></thead><tbody>'+o.map(function(j){ var x=jobEntries_().filter(function(y){ return y.quotes.some(function(z){ return z.id===j.id; }); })[0];
+      return '<tr class="job-row" data-key="'+esc(x.key)+'"><td data-l="Job no"><button type="button" class="job-link"><b>'+esc(j.drawingNumber)+'</b></button></td><td data-l="Ordered">'+esc(shortDate_(j.createdAt))+'</td><td data-l="Quantity">'+esc(j.quantity||1)+'</td><td data-l="Different">'+esc(j.orderChanges||'–')+'</td><td data-l="Stage"><span class="chip '+JOB_STAGE_CHIP_[x.stage]+'">'+JOB_STAGES_[x.stage]+'</span></td></tr>'; }).join('')+'</tbody></table>'
+      :'<div class="empty">Not ordered yet.</div>';
+  }
+  $id_('job-orders').addEventListener('click', function(ev){ var r=ev.target.closest('tr[data-key]'); if(r) openJob_(r.dataset.key, 'production'); });
+  // The workshop sheets of a job's Batten drawing (the workshop has no Design permission).
+  document.addEventListener('click', function(ev){
+    var b=ev.target.closest && ev.target.closest('.btn-workshop-drawing'); if(!b) return;
+    withBusy_(b, Promise.all([apiRead('getWorkshopDrawing', { jobId:b.dataset.job }), designLogo__()]), 'Opening…').then(function(r){
+      if(!r[0] || !r[0].spec) throw new Error((r[0]&&r[0].error)||'The drawing could not be opened.');
+      var spec=r[0].spec, out=window.BattenDrawings.sheets(spec, { logo:r[1] });
+      jobModal_('<div class="dsg-bar"><h2 style="margin:0;">Workshop drawing '+esc((spec.job||'')+' · '+(spec.product||''))+'</h2><div><button type="button" class="btn" id="dsg-pdf-shop">PDF</button> <button type="button" class="btn ghost job-modal-close">Close</button></div></div>'+
+        out.svgs.slice(1).map(function(s){ return '<div class="dsg-sheet"><div style="overflow-x:auto;"><div style="min-width:900px;">'+s.replace('width="420mm" height="297mm"','width="100%"')+'</div></div></div>'; }).join(''), true);
+      $id_('dsg-pdf-shop').addEventListener('click', function(){ var keep=design_, dirty=designDirty_, t=this; t.disabled=true; t.textContent='Making PDF…'; design_={ id:'', spec:spec, status:'' }; printDesign_([1], function(){ design_=keep; designDirty_=dirty; t.disabled=false; t.textContent='PDF'; }); });
+    }).catch(function(e){ alert((e&&e.message)||e); });
+  });
+
+  // ---- new design: the only way to start a job ----
+  function openNewDesign_(range, o){ newRange_=!!range; newWay_=''; o=o||{}; resetUpload_(); $id_('nd-client').value=o.client||''; $id_('nd-product').value=o.product||''; $id_('nd-qty').value=1; $id_('nd-status').innerHTML=''; showView('design-new'); }
+  function renderDesignNew_(){
+    $id_('nd-title').textContent = newRange_ ? 'New product for the customer range' : 'New design';
+    $id_('nd-sub').textContent = newRange_ ? 'Made for one piece; how many comes with each order.' : 'Every job starts here, whichever way the design comes in.';
+    $id_('nd-clients-box').innerHTML=clientListHtml_('nd-clients'); $id_('nd-qty-box').hidden=newRange_;
+    $id_('nd-card-draw').hidden=!canDesign_(); $id_('nd-card-upload').hidden=!canCost_(); $id_('nd-card-range').hidden=newRange_ || !canCost_();
+    $id_('nd-ways').hidden=!!newWay_; $id_('nd-draw').hidden=newWay_!=='draw'; $id_('nd-upload').hidden=newWay_!=='upload'; $id_('nd-other').hidden=!newWay_;
+    if(newWay_==='draw') renderDesignTemplates_();
+    if(!jobsCache.length && !designList_.length) loadJobData_().then(function(){ if(view==='design-new') $id_('nd-clients-box').innerHTML=clientListHtml_('nd-clients'); }).catch(function(){});
+  }
+  function newWayPick_(w){
+    var miss=!$id_('nd-client').value.trim()?'nd-client':!$id_('nd-product').value.trim()?'nd-product':'';
+    if(miss && w!=='range'){ $id_('nd-status').innerHTML='<div class="status-msg error">Fill in the client and the product first.</div>'; $id_(miss).focus(); return; }
+    $id_('nd-status').innerHTML='';
+    if(w==='range'){ TAB_STATE_.jobs='range'; jobsQuery_=$id_('nd-client').value.trim(); $id_('jobs-search').value=jobsQuery_; if(jobsQuery_ && !jobEntries_().some(function(e){ return e.range && jobsMatch_(e); })){ jobsQuery_=''; $id_('jobs-search').value=''; } showView('jobs'); return; }
+    newWay_=w; renderDesignNew_();
+  }
+  $id_('nd-ways').addEventListener('click', function(e){ var b=e.target.closest('[data-way]'); if(b) newWayPick_(b.dataset.way); });
+  $id_('nd-other').addEventListener('click', function(){ newWay_=''; renderDesignNew_(); });
+  function saveUpload_(btn, andQuote){
+    if(!pdfImages.length) return;
+    var client=$id_('nd-client').value.trim(), product=$id_('nd-product').value.trim(), st=$id_('extract-status'), id='j_'+uid();
+    if(!client || !product){ st.innerHTML='<div class="status-msg error">Fill in the client and the product at the top first.</div>'; return; }
+    st.innerHTML='<div class="status-msg thinking">Saving the drawing…</div>'; $id_('btn-upload-only').disabled=$id_('btn-upload-quote').disabled=true;
+    var b64=function(l){ return Promise.all(l.map(blobToBase64)); };
+    withBusy_(btn, Promise.all([b64(pdfImages.map(function(p){ return p.blob; })), b64([].concat.apply([], pdfImages.map(function(p){ return p.detailBlobs||[]; })))]).then(function(b){
+      return apiWrite('addJob', { job:{ id:id, range:newRange_, customerName:client, productName:product, quantity:newRange_?1:Math.max(1, Math.round(Number($id_('nd-qty').value)||1)), notes:$id_('drawing-notes').value.trim(), sourceFileName:currentFileName, overallDimensions:{}, flags:[], lineItems:[], markupPct:settings.markupPct }, images:b[0], detailImages:b[1] });
+    }).then(function(){ return pollAddJobResult_(id); }).then(loadJobData_), 'Saving…').then(function(){
+      if(!entryByKey_(id)) throw new Error('The server did not confirm the save. Look in the Jobs list before trying again.');
+      resetUpload_(); openJob_(id, andQuote?'quote':'design').then(function(){ if(andQuote) makeQuote_($id_('jq-make')); });
+    }).catch(function(e){ st.innerHTML='<div class="status-msg error">'+esc((e&&e.message)||'Couldn\'t save the drawing. Try again.')+'</div>'; $id_('btn-upload-only').disabled=$id_('btn-upload-quote').disabled=false; });
+  }
+  function resetUpload_(){
+    pdfImages=[]; currentFileName=null; renderUploadArea(); $id_('thumbs').innerHTML=''; $id_('extract-row').hidden=true; $id_('drawing-notes').value=''; $id_('extract-status').innerHTML='';
+    $id_('btn-upload-only').disabled=$id_('btn-upload-quote').disabled=false;
+  }
+  $id_('btn-upload-quote').addEventListener('click', function(){ saveUpload_(this, true); });
+  $id_('btn-upload-only').addEventListener('click', function(){ saveUpload_(this, false); });
+  $id_('btn-cancel-upload').addEventListener('click', resetUpload_);
+
 
   // ================= PRODUCTION (approve -> job card -> board) =================
   // Phase 1 of turning Batten into a workshop management tool (see the header comment in
@@ -4643,17 +4889,17 @@
               } else {
                 statusEl.textContent = 'Approved, but the Sage invoice push failed: ' + ((result && result.error) || 'something went wrong.');
               }
-              setTimeout(function(){ loadQuotes(); closeApproveModal_(); }, result && result.dryRun ? 2200 : 1400);
+              setTimeout(function(){ jobsChanged_(); closeApproveModal_(); }, result && result.dryRun ? 2200 : 1400);
             }).catch(function(){
               statusEl.textContent = 'Approved, but couldn\'t reach the backend to push the Sage invoice.';
-              setTimeout(function(){ loadQuotes(); closeApproveModal_(); }, 1400);
+              setTimeout(function(){ jobsChanged_(); closeApproveModal_(); }, 1400);
             });
           } else {
             statusEl.textContent = 'Approved.';
-            setTimeout(function(){ loadQuotes(); closeApproveModal_(); }, 600);
+            setTimeout(function(){ jobsChanged_(); closeApproveModal_(); }, 600);
           }
         } else if(res && res.error==='forbidden'){
-          statusEl.textContent = 'Only Natalie\'s login can approve a quote.';
+          statusEl.textContent = 'Only an owner login can approve a quote.';
         } else {
           statusEl.textContent = (res && res.error) || 'Something went wrong — try again.';
         }
@@ -4713,16 +4959,7 @@
     '</div>';
   }
 
-  // Shows the original costing drawing (reusing the same drawingFileUrls link the Quotes
-  // list already shows) plus any production drawings added since, and the control to add
-  // more — Shane: "have the costing drawing available and the ability to upload new
-  // production drawings". Only the production drawings get a "remove" link — the costing
-  // drawing stays the permanent record of what the quote itself was costed against (see
-  // removeProductionDrawing_'s own comment in Code.gs).
-  function prodDrawingsHtml_(j){
-    var costing = (j.drawingFileUrls && j.drawingFileUrls.length)
-      ? '<a class="drawing-link" href="'+esc(j.drawingFileUrls[0])+'" target="_blank" rel="noopener">view costing drawing</a>'
-      : '<span class="sub" style="color:var(--ink-soft);display:block;">No costing drawing saved.</span>';
+  function prodExtraDrawingsHtml_(j){
     var extra = (j.productionDrawingUrls||[]).length
       ? j.productionDrawingUrls.map(function(d){
           return '<div class="drawing-row">' +
@@ -4731,12 +4968,24 @@
           '</div>';
         }).join('')
       : '<span class="sub" style="color:var(--ink-soft);display:block;">None uploaded yet.</span>';
+    return '<div class="label" style="margin:12px 0 4px;">Extra production drawings</div>' + extra +
+      '<button type="button" class="btn small ghost btn-add-drawing" data-job="'+esc(j.id)+'" style="margin-top:6px;">+ Add drawing</button>';
+  }
+  // Shows the original costing drawing (reusing the same drawingFileUrls link the Quotes
+  // list already shows) plus any production drawings added since, and the control to add
+  // more — Shane: "have the costing drawing available and the ability to upload new
+  // production drawings". Only the production drawings get a "remove" link — the costing
+  // drawing stays the permanent record of what the quote itself was costed against (see
+  // removeProductionDrawing_'s own comment in Code.gs).
+  function prodDrawingsHtml_(j){
+    if(j.designId) return '<div class="prod-drawings"><div class="label" style="margin-bottom:4px;">Drawing</div>'+
+      '<button type="button" class="btn small btn-workshop-drawing" data-job="'+esc(j.id)+'">Open the workshop drawing</button>'+ prodExtraDrawingsHtml_(j)+'</div>';
+    var costing = (j.drawingFileUrls && j.drawingFileUrls.length)
+      ? '<a class="drawing-link" href="'+esc(j.drawingFileUrls[0])+'" target="_blank" rel="noopener">view costing drawing</a>'
+      : '<span class="sub" style="color:var(--ink-soft);display:block;">No costing drawing saved.</span>';
     return '<div class="prod-drawings">' +
       '<div class="label" style="margin-bottom:4px;">Costing drawing</div>' +
-      costing +
-      '<div class="label" style="margin:12px 0 4px;">Production drawings</div>' +
-      extra +
-      '<button type="button" class="btn small ghost btn-add-drawing" data-job="'+esc(j.id)+'" style="margin-top:6px;">+ Add drawing</button>' +
+      costing + prodExtraDrawingsHtml_(j) +
     '</div>';
   }
 
@@ -4785,7 +5034,7 @@
   // at approval, see wireApproveBox_/approveJob_). "Unassigned" only shows for a job
   // approved before this feature existed; every job approved since requires a pick.
   function prodMetaHtml_(j){
-    return 'Job '+esc(j.drawingNumber||'—')+(j.customerName?' · '+esc(j.customerName):'')+
+    return 'Job '+esc(j.drawingNumber||'—')+(j.customerName?' · '+esc(j.customerName):'')+(Number(j.quantity)>1?' · <b>× '+esc(j.quantity)+'</b>':'')+
       ' · '+(j.assignedJoiner?esc(j.assignedJoiner):'<span style="color:var(--warn);">Unassigned</span>');
   }
 
@@ -4807,6 +5056,7 @@
       '<div class="prod-card-summary-main">' +
         '<div class="prod-title">'+(j.drawingNumber?'<span class="job-no">'+esc(j.drawingNumber)+'</span> · ':'')+esc(j.productName||'Untitled')+(j.example?' <span class="chip example">example</span>':'')+'</div>' +
         '<div class="prod-meta">'+prodMetaHtml_(j)+'</div>' +
+        (j.orderChanges ? '<div class="ord-diff" style="margin:6px 0 0;"><b>Different on this order:</b> '+esc(j.orderChanges)+'</div>' : '') +
       '</div>' +
       '<div class="prod-card-summary-side">' +
         sideHtml +
@@ -4863,6 +5113,7 @@
   var productionJobsCache = [];
 
   function loadProduction(){
+    if(view==='job'){ reloadJob_(); return; }          // ticked or changed on the job's own page
     var container = document.getElementById('production-board');
     container.innerHTML = '<div class="empty">Loading…</div>';
     apiRead('getJobs').then(function(res){
@@ -4913,7 +5164,7 @@
     var allCompletedJobs = productionJobsCache.filter(function(j){ return j.approved && j.completedAt; });
 
     if(!allActiveJobs.length && !allCompletedJobs.length){
-      container.innerHTML = '<div class="empty">No jobs in production right now — approve a quote from the Quotes screen to add one.</div>';
+      container.innerHTML = '<div class="empty">No jobs in production right now — approve a job under Jobs to add one.</div>';
       return;
     }
 
@@ -5721,6 +5972,7 @@
     addUser:'Added a login', updateUser:'Changed a login',
     addRate:'Added a rate', updateRate:'Changed a rate', deleteRate:'Deleted a rate',
     addJob:'Saved a new quote', updateJob:'Changed a quote', deleteJob:'Deleted a quote', extractDrawing:'Read a drawing', reExtractJob:'Re-read a quote\'s drawing',
+    addToRange:'Added a product to the customer range', orderFromRange:'Made an order from the customer range', useQuote:'Chose which quote counts', markQuoteSent:'Marked a quote as sent',
     addCatalogueItem:'Saved a catalogue product', deleteCatalogueItem:'Deleted a catalogue product', saveSettings:'Changed costing settings',
     addSubcategory:'Added a subcategory', renameSubcategory:'Renamed a subcategory', deleteSubcategory:'Deleted a subcategory',
     approveJob:'Approved a job', updateJobProgress:'Ticked production progress', updateJobProgressNote:'Wrote a production note',
@@ -9504,11 +9756,10 @@
   };
   var PART_SHAPES_ = [['box','Board / solid / rail'],['taper','Tapered leg'],['round','Round (leg, rail or disc top)'],['cushion','Cushion'],['profile','Cut to an outline (from a family)']];
   var DESIGN_JOB_FIELDS_ = [['job','Job no','text'],['product','Product','text'],['client','Client / designer','text'],['project','Project / site','text'],['quantity','Quantity','number'],['drawnBy','Drawn by','text'],['checkedBy','Checked by','text']];
-  var DESIGN_STATUSES_ = ['Draft','Sent to client','Approved by client','Sent to costing'];
+  var DESIGN_STATUSES_ = ['Draft','Sent to client','Approved by client'];
   var designList_ = [], design_ = null, designDirty_ = false, designDrawTimer_ = null, designLogo_ = null;
 
   function canDesign_(){ return !!currentUser && (currentUser.role==='owner' || (currentUser.permissions||[]).indexOf('design')!==-1); }
-  function canCostDesign_(){ return allowedCostingViews_(currentUser).indexOf('new')!==-1; }
   function todayYmd_(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
   function clone_(o){ return JSON.parse(JSON.stringify(o)); }
   function getPath_(o, path){ return path.split('.').reduce(function(a,k){ return a==null?undefined:a[k]; }, o); }
@@ -9525,52 +9776,8 @@
     el.textContent = msg||''; el.className = 'status-msg'+(kind?' '+kind:''); el.style.display = msg ? '' : 'none';
   }
 
-  // ---- list ----
-  function loadDesigns_(){
-    var box=document.getElementById('dsg-list');
-    if(!box) return;
-    box.innerHTML='<div class="sub">Loading designs…</div>';
-    apiRead('getDesigns').then(function(res){
-      if(res && res.error){ box.innerHTML='<div class="status-msg error">'+esc(res.error==='forbidden'?'You don\'t have the Design permission.':(/Unknown action/.test(res.error)?'The backend needs updating before designs can be saved.':res.error))+'</div>'; return; }
-      designList_ = (res && res.designs) || [];
-      renderDesignList_();
-    }).catch(function(e){ box.innerHTML='<div class="status-msg error">'+esc(backendErrorMsg(e))+'</div>'; });
-  }
-  function renderDesignList_(){
-    var box=document.getElementById('dsg-list'); if(!box) return;
-    var q=((document.getElementById('dsg-search')||{}).value||'').toLowerCase();
-    var rows=designList_.filter(function(d){ return !q || (d.job+' '+d.product+' '+d.client+' '+d.status).toLowerCase().indexOf(q)!==-1; });
-    if(!designList_.length){ box.innerHTML='<div class="sub">No designs yet. Click <b>New design</b> to draw the first one.</div>'; return; }
-    box.innerHTML = '<table class="dsg-table"><thead><tr><th>Job no</th><th>Product</th><th>Client</th><th>Type</th><th>Rev</th><th>Status</th><th>Last saved</th><th></th></tr></thead><tbody>'+
-      rows.map(function(d){
-        var t=DESIGN_TEMPLATES_[d.template];
-        return '<tr data-id="'+esc(d.id)+'"><td><b>'+esc(d.job||'—')+'</b></td><td>'+esc(d.product)+'</td><td>'+esc(d.client)+'</td><td>'+esc(t?t.label:d.template)+'</td><td>'+esc(d.revision)+'</td>'+
-          '<td><span class="dsg-pill dsg-'+esc(d.status.replace(/\s+/g,'-').toLowerCase())+'">'+esc(d.status)+'</span></td><td>'+esc(saWhen_(d.updatedAt,10))+(d.updatedBy?' · '+esc(d.updatedBy):'')+'</td>'+
-          '<td style="white-space:nowrap;"><button type="button" class="btn small dsg-open">Open</button> <button type="button" class="btn small ghost dsg-dup">Duplicate</button></td></tr>';
-      }).join('')+'</tbody></table>'+(rows.length?'':'<div class="sub" style="margin-top:8px;">Nothing matches that search.</div>');
-    box.querySelectorAll('.dsg-open').forEach(function(b){ b.addEventListener('click', function(){ openDesign_(b.closest('tr').dataset.id, false); }); });
-    box.querySelectorAll('.dsg-dup').forEach(function(b){ b.addEventListener('click', function(){ openDesign_(b.closest('tr').dataset.id, true); }); });
-  }
-  function openDesign_(id, duplicate){
-    designStatus_('');
-    apiRead('getDesign', { id:id }).then(function(res){
-      if(!res || !res.design || !res.design.spec){ alert('Couldn\'t open that design'+(res&&res.error?' ('+res.error+')':'')+'.'); return; }
-      var d=res.design;
-      if(duplicate){
-        var spec=clone_(d.spec); spec.job=''; spec.product=(spec.product||'')+' (copy)';
-        spec.revisions=[{ rev:'A', date:todayYmd_(), note:'First issue for client approval' }];
-        design_={ id:'dsg_'+uid().slice(0,14), spec:spec, status:'Draft', jobId:'', isNew:true };
-        designDirty_=true;
-      } else {
-        design_={ id:d.id, spec:d.spec, status:d.status||'Draft', jobId:d.jobId||'', isNew:false, updatedAt:d.updatedAt, updatedBy:d.updatedBy };
-        designDirty_=false;
-      }
-      showView('design-edit');
-    }).catch(function(e){ alert(backendErrorMsg(e)); });
-  }
-
   // ---- new ----
-  function renderDesignNew_(){
+  function renderDesignTemplates_(){
     var box=document.getElementById('dsg-templates'); if(!box) return;
     var keys=DESIGN_ORDER_.filter(function(k){ return DESIGN_TEMPLATES_[k]; }).concat(Object.keys(DESIGN_TEMPLATES_).filter(function(k){ return DESIGN_ORDER_.indexOf(k)<0 && !DESIGN_TEMPLATES_[k].hidden; }));
     box.innerHTML = keys.map(function(k){
@@ -9585,9 +9792,9 @@
     spec.template=template; spec.job=''; spec.client=''; spec.project='';
     spec.drawnBy=(currentUser&&currentUser.name)||''; spec.checkedBy='Natalie';
     spec.revisions=[{ rev:'A', date:todayYmd_(), note:'First issue for client approval' }];
-    design_={ id:'dsg_'+uid().slice(0,14), spec:spec, status:'Draft', jobId:'', isNew:true };
-    designDirty_=true;
-    showView('design-edit');
+    var typed=function(id){ return document.getElementById(id).value.trim(); };
+    spec.client=typed('nd-client'); spec.product=typed('nd-product')||spec.product; spec.quantity=Math.max(1, Math.round(Number(typed('nd-qty'))||1));
+    openNewDesignPage_(spec, newRange_);
   }
 
   // ---- editor ----
@@ -9732,24 +9939,21 @@
     ['shelfBoard','innerBoard'].forEach(function(k){ if(s[k] && !s[k].own) s[k].own = String(s[k].material||'').trim() ? 'yes' : 'no'; });   // boards of their own (14 Dec)
     var rev=(s.revisions||[])[s.revisions.length-1]||{};
     var html = '<div class="dsg-bar">'+
-      '<div><div class="dsg-title">'+esc((s.job||'New design')+' · '+(s.product||t.label))+'</div><div class="sub">'+esc(t.label)+' · revision '+esc(rev.rev||'A')+(design_.updatedAt?' · last saved '+esc(saWhen_(design_.updatedAt))+(design_.updatedBy?' by '+esc(design_.updatedBy):''):'')+'</div></div>'+
+      '<div><div class="sub">'+esc(t.label)+' · revision '+esc(rev.rev||'A')+(design_.updatedAt?' · last saved '+esc(saWhen_(design_.updatedAt))+(design_.updatedBy?' by '+esc(design_.updatedBy):''):'')+'</div></div>'+
       '<div class="dsg-actions">'+
-        '<select id="dsg-state" title="Status">'+DESIGN_STATUSES_.map(function(x){ return '<option'+(x===design_.status?' selected':'')+'>'+esc(x)+'</option>'; }).join('')+'</select>'+
+        '<select id="dsg-state" title="Status">'+DESIGN_STATUSES_.concat(DESIGN_STATUSES_.indexOf(design_.status)===-1?[design_.status]:[]).map(function(x){ return '<option'+(x===design_.status?' selected':'')+'>'+esc(x)+'</option>'; }).join('')+'</select>'+
         '<button type="button" class="btn primary" id="dsg-save">Save</button>'+
         '<button type="button" class="btn" id="dsg-pdf-client">Client PDF</button>'+
         '<button type="button" class="btn" id="dsg-pdf-workshop">Workshop PDF</button>'+
         '<button type="button" class="btn ghost" id="dsg-newrev">New revision</button>'+
         '<button type="button" class="btn" id="dsg-instr">Apply instructions</button>'+
         (window.BattenDrawings && (window.BattenDrawings.families||[]).indexOf(s.template)>=0 ? '<button type="button" class="btn ghost" id="dsg-explode" title="Turn the piece into a list of parts you can change one by one">Edit every part</button>' : '')+
-        (canCostDesign_()?'<button type="button" class="btn" id="dsg-cost">Send to costing</button>':'')+
-        (design_.isNew?'':'<button type="button" class="btn ghost" id="dsg-delete" style="color:var(--warn);">Delete</button>')+
-        '<button type="button" class="btn ghost" id="dsg-back">Back to designs</button>'+
       '</div></div>'+
       '<div id="dsg-status" class="status-msg" style="display:none;margin-bottom:12px;"></div>'+
       '<div class="dsg-split"><div class="dsg-form" id="dsg-form"></div><div class="dsg-preview"><div id="dsg-preview-msg"></div><div id="dsg-sheets"></div></div></div>';
     host.innerHTML = html;
     var form='';
-    form += '<div class="dsg-sec"><h3>Job</h3>'+DESIGN_JOB_FIELDS_.map(function(f){ var h=fieldHtml_(f[0], f[1], f[2], getPath_(s,f[0])); return f[0]==='job' ? h.replace('<input ', '<input readonly class="dsg-from-mat" title="Given by Batten when the design is first saved; it never changes" placeholder="Given when you save" ') : h; }).join('')+'</div>';
+    form += '<div class="dsg-sec"><h3>Job</h3>'+DESIGN_JOB_FIELDS_.filter(function(f){ return !(design_.range && f[0]==='quantity'); }).map(function(f){ var h=fieldHtml_(f[0], f[1], f[2], getPath_(s,f[0])); return f[0]==='job' ? h.replace('<input ', '<input readonly class="dsg-from-mat" title="Given by Batten when the design is first saved; it never changes" placeholder="Given when you save" ') : h; }).join('')+'</div>';
     t.sections.forEach(function(sec){
       if(sec.show && !sec.show(s)) return;
       form += '<div class="dsg-sec"><h3>'+esc(sec.title)+'</h3>';
@@ -9838,15 +10042,6 @@
     document.getElementById('dsg-newrev').addEventListener('click', newDesignRevision_);
     document.getElementById('dsg-instr').addEventListener('click', openDesignInstructions_);
     var exBtn=document.getElementById('dsg-explode'); if(exBtn) exBtn.addEventListener('click', editEveryPart_);
-    document.getElementById('dsg-back').addEventListener('click', function(){
-      if(designDirty_ && !confirm('Leave without saving your changes to this design?')) return;
-      designDirty_=false; showView('design-list');
-    });
-    var costBtn=document.getElementById('dsg-cost'); if(costBtn) costBtn.addEventListener('click', sendDesignToCosting_);
-    var delBtn=document.getElementById('dsg-delete'); if(delBtn) delBtn.addEventListener('click', function(){
-      if(!confirm('Delete design '+(s.job||'')+' '+(s.product||'')+'? Quotes already made from it are not affected.')) return;
-      apiWrite('deleteDesign', { id:design_.id }).then(function(){ designDirty_=false; design_=null; setTimeout(function(){ showView('design-list'); }, 700); });
-    });
     drawDesign_();
   }
   function fillMatList_(){                 // the material dropdowns: rate card materials only (see matPool_)
@@ -10069,16 +10264,16 @@
   }
   // Client PDF / Workshop PDF: an A3 vector PDF made in the page and downloaded (Shane, 28 Nov:
   // download, not print). Workshop = every sheet after the client one (a long cutting list adds a 3rd).
-  function printDesign_(which){
+  function printDesign_(which, onDone){
     var btn=document.getElementById(which[0]===0?'dsg-pdf-client':'dsg-pdf-workshop'), label=btn?btn.textContent:'';
     if(!window.jspdf || !window.jspdf.jsPDF || !window.svg2pdf || !window.svg2pdf.svg2pdf){ alert('The PDF maker didn\'t load — refresh the page and try again.'); return; }
     if(!design_.spec.job){                     // no job number yet: save first, so the file carries it
-      saveDesign_(function(){ renderDesignEditor_(); designStatus_('Saved as job '+design_.spec.job+'.'); printDesign_(which); });
+      saveDesign_(function(){ designSaved_('Saved as job '+design_.spec.job+'.'); printDesign_(which); });
       return;
     }
     if(btn){ btn.disabled=true; btn.textContent='Making PDF…'; }
     var host=null;
-    function done(){ if(btn){ btn.disabled=false; btn.textContent=label; } if(host && host.parentNode) host.parentNode.removeChild(host); }
+    function done(){ if(onDone) onDone(); if(btn){ btn.disabled=false; btn.textContent=label; } if(host && host.parentNode) host.parentNode.removeChild(host); }
     designSheets_().then(function(out){
       var s=design_.spec, title=((s.job||'Design')+' - '+(s.product||'')+(which[0]===0?' - client':' - workshop')).replace(/[\\/:*?"<>|]+/g,'-');
       var idx = which[0]===0 ? [0] : out.svgs.map(function(x,i){ return i; }).slice(1);
@@ -10111,11 +10306,13 @@
   }
   function saveDesign_(after){
     var btn=document.getElementById('dsg-save');
-    try { window.BattenDrawings.sheets(design_.spec, {}); } catch(e){ designStatus_('Fix this before saving: '+((e&&e.message)||e), 'error'); return Promise.resolve(false); }
+    var costKey='';
+    if(design_.range) design_.spec.quantity=1;                 // a range product is made and priced as one piece
+    try { costKey=designCostKey_(design_.spec, window.BattenDrawings.sheets(design_.spec, {}).model, design_.range); } catch(e){ designStatus_('Fix this before saving: '+((e&&e.message)||e), 'error'); return Promise.resolve(false); }
     var token=uid();
     if(btn){ btn.disabled=true; btn.textContent='Saving…'; }
     designStatus_('Saving…', 'thinking');
-    return apiWrite('saveDesign', { design:{ id:design_.id, spec:design_.spec, status:design_.status, jobId:design_.jobId||null, saveToken:token } }).then(function(){
+    return apiWrite('saveDesign', { design:{ id:design_.id, spec:design_.spec, status:design_.status, jobId:design_.jobId||null, range:!!design_.range, costKey:costKey, saveToken:token } }).then(function(){
       return new Promise(function(resolve){
         var n=0;
         (function tick(){
@@ -10133,12 +10330,25 @@
       if(d && !d.error){
         if(d.spec && d.spec.job) design_.spec.job=d.spec.job;     // the job number is the server's
         design_.isNew=false; design_.updatedAt=d.updatedAt; design_.updatedBy=d.updatedBy; designDirty_=false;
-        if(after) after(); else { renderDesignEditor_(); designStatus_('Saved.'); }
+        if(after) after(); else designSaved_('Saved.');
         return true;
       }
-      designStatus_(d.error==='forbidden' ? 'You don\'t have the Design permission.' : d.error==='timeout' ? 'Saving didn\'t confirm in time. Check the Designs list, then try again (the backend may need updating).' : 'Couldn\'t save: '+d.error, 'error');
+      designStatus_(d.error==='forbidden' ? 'You don\'t have the Design permission.' : d.error==='timeout' ? 'Saving didn\'t confirm in time. Check the Jobs list, then try again.' : 'Couldn\'t save: '+d.error, 'error');
       return false;
     });
+  }
+
+  // After a save: the job's own page picks up the new number, stage and "the design changed" note.
+  function designSaved_(msg){
+    renderDesignEditor_(); designStatus_(msg);
+    if(view!=='job' || !job_ || job_.key!==design_.id) return;
+    loadJobData_().then(function(){
+      if(view!=='job' || !job_ || !design_ || job_.key!==design_.id) return;
+      job_.isNew=false; job_.e=entryByKey_(job_.key); if(!job_.e) return;
+      if(job_.q && !quoteDirty_()) job_.q=null;
+      var q=job_.e.quote; if(q && !job_.q){ job_.q=clone_(q); job_.snap=JSON.stringify(job_.q); }
+      renderJobHead_(); renderJobQuote_(); renderJobProduction_();
+    }).catch(function(){});
   }
 
   // ---- apply written instructions (Shane, 28 Nov 2026) ----
@@ -10315,7 +10525,7 @@
       .concat((data.hardware||[]).map(function(h, i){ return { kind:'hardware', idx:i, name:h.description, uses:'Hardware × '+(h.quantity||1) }; }))
       .map(function(r){ r.guess=designRateGuess_(r.kind, r.name); return r; });
   }
-  function designRateLinkStep_(s, data, model, go){
+  function designRateLinkStep_(s, data, model, go, cancelled){
     var rows=designRateRows_(data, model);
     var modal=document.getElementById('dsg-rate-modal'), body=document.getElementById('dsg-rate-body');
     var howTxt={ saved:'Picked before', exact:'Same name on the rate card', runner:'Runner of that length' };
@@ -10335,7 +10545,7 @@
     var open=rows.filter(function(r){ return !r.guess.value; }).length;
     body.innerHTML='<h2 style="margin:0 0 4px;">Link to the rate card</h2>'+
       '<div class="sub" style="margin-bottom:12px;">'+esc((s.job||'')+' '+(s.product||''))+'. Each material and item in the design, and the rate card item it is costed as. '+
-      'What you pick is remembered for that name, so the next design links by itself. Missing from the rate card? Add it under Costing &gt; Rate card first.</div>'+
+      'What you pick is remembered for that name, so the next design links by itself. Missing from the rate card? Add it under Rate card first.</div>'+
       '<div class="dsg-rate-summary" style="margin-bottom:10px;font-weight:600;">'+(open?open+' not linked yet':'Everything is linked')+'</div>'+
       rows.map(function(r, i){
         return '<div class="dsg-rate-row" data-i="'+i+'" style="border-top:1px solid var(--line);padding:10px 0;">'+
@@ -10344,9 +10554,9 @@
           '<div class="dsg-rate-status" style="font-size:12px;">'+statusFor(r, r.guess.value)+'</div></div>';
       }).join('')+
       '<div class="field-row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px;">'+
-        '<button type="button" class="btn primary" id="dsg-rate-go">Start the quote</button>'+
+        '<button type="button" class="btn primary" id="dsg-rate-go">Continue</button>'+
         '<button type="button" class="btn ghost" id="dsg-rate-cancel">Cancel</button>'+
-        '<span class="sub" style="align-self:center;">The design is saved first and marked "Sent to costing".</span></div>';
+        '<span class="sub" style="align-self:center;">The design is saved first.</span></div>';
     var refresh=function(){
       var n=0; body.querySelectorAll('.dsg-rate-row').forEach(function(el){
         var r=rows[+el.dataset.i], v=el.querySelector('.dsg-rate-pick').value; if(!v) n++;
@@ -10355,7 +10565,8 @@
       body.querySelector('.dsg-rate-summary').textContent = n ? n+' not linked yet (those lines come through unpriced)' : 'Everything is linked';
     };
     body.querySelectorAll('.dsg-rate-pick').forEach(function(sel){ sel.addEventListener('change', refresh); });
-    document.getElementById('dsg-rate-cancel').addEventListener('click', function(){ modal.hidden=true; });
+    document.getElementById('dsg-rate-cancel').addEventListener('click', function(){ modal.hidden=true; if(cancelled) cancelled(); });
+    modal.onclosed=function(){ if(cancelled) cancelled(); };
     document.getElementById('dsg-rate-go').addEventListener('click', function(){
       var btn=this, changes={}, n=0;
       settings.rateLinks = settings.rateLinks || {};
@@ -10373,39 +10584,11 @@
         changes[key]=store; n++;
         if(store===null) delete settings.rateLinks[key]; else settings.rateLinks[key]=store;
       });
-      btn.disabled=true; btn.textContent='Starting…';
+      btn.disabled=true; btn.textContent='Working…';
       (n ? apiWrite('saveRateLinks', { links:changes }) : Promise.resolve()).then(function(){ modal.hidden=true; go(data); }, function(){ modal.hidden=true; go(data); });
     });
     modal.hidden=false;
   }
-  function sendDesignToCosting_(){
-    var s=design_.spec, out;
-    try { out=window.BattenDrawings.sheets(s, {}); } catch(e){ designStatus_('Fix this before costing: '+((e&&e.message)||e), 'error'); return; }
-    var costBtn=document.getElementById('dsg-cost'), label=costBtn?costBtn.textContent:'';
-    if(costBtn){ costBtn.disabled=true; costBtn.textContent='Loading the rate card…'; }
-    ((rates && rates.length) ? Promise.resolve() : loadRates()).then(function(){
-      if(costBtn){ costBtn.disabled=false; costBtn.textContent=label; }
-      var first=designToExtraction_(s, out.model), off=designOffCard_(first);
-      if(off.length){
-        designStatus_('Not on the rate card: '+off.join(', ')+'. Pick a rate card material for each (the boxes in red), or add it to the rate card first, then send to costing.', 'error');
-        var red=document.querySelector('#dsg-form select.dsg-mat-off, #dsg-mats select.dsg-mat-off'); if(red){ red.scrollIntoView({ block:'center' }); red.focus(); }
-        return;
-      }
-      designRateLinkStep_(s, first, out.model, function(data){
-        design_.status='Sent to costing';
-        saveDesign_(function(){
-          var notes='From design '+(s.job||'')+'. Finishes: '+out.model.materials.map(function(x){ return x.code+' '+x.material+' — '+[x.colour, x.finish||'finish to confirm'].filter(Boolean).join(', '); }).join('; ')+'.';
-          designDirty_=false;
-          setAppMode('costing'); showView('new');
-          startJobFromExtraction(data, notes);
-          if(typeof job==='object' && job){ job.customerName=s.client||''; job.sourceFileName=null; renderReview(); }
-        });
-      });
-    });
-  }
-
-  document.getElementById('dsg-new-btn').addEventListener('click', function(){ showView('design-new'); });
-  document.getElementById('dsg-search').addEventListener('input', renderDesignList_);
   document.querySelectorAll('.subtabs[data-group]').forEach(function(b){ applyTabs_(b.dataset.group); });
   (function(){ var v=document.getElementById('batten-version'); if(v) v.textContent='Version '+BATTEN_VERSION; })();
   function boot(){
@@ -10416,7 +10599,6 @@
     applyRolePermissions_();
     renderUploadArea();
     loadRates();
-    loadCatalogue();
     apiRead('getSettings').then(function(res){
       if(res && res.settings) settings = res.settings;
       if(view==='settings') fillSettingsForm();
@@ -10426,7 +10608,7 @@
       if(view==='production') populateProdJoinerFilter_();
     }).catch(function(){});
     var allowed = allowedModesFor_(currentUser);
-    showView(allowed[0]==='design' ? 'design-list' : allowed[0]==='production' ? 'production' : (allowed[0]==='payroll' ? 'payroll' : (allowed[0]==='attendance' ? 'att-daily' : (allowed[0]==='admin' ? 'admin' : (allowedCostingViews_(currentUser)[0] || 'new')))));
+    showView(allowed[0]==='jobs' ? 'jobs' : allowed[0]==='production' ? 'production' : (allowed[0]==='payroll' ? 'payroll' : (allowed[0]==='attendance' ? 'att-daily' : (allowed[0]==='admin' ? 'admin' : (allowedCostingViews_(currentUser)[0] || 'jobs')))));
   }
 
   // ================= KIOSK (factory floor display) =================
@@ -10453,7 +10635,7 @@
       }).join('');
       return '<div class="kiosk-card">' +
         '<div class="kiosk-title">'+(j.drawingNumber?'<span class="job-no">'+esc(j.drawingNumber)+'</span> · ':'')+esc(j.productName||'Untitled')+'</div>' +
-        '<div class="kiosk-meta">Job '+esc(j.drawingNumber||'—')+(j.customerName?' · '+esc(j.customerName):'')+(j.assignedJoiner?' · '+esc(j.assignedJoiner):'')+'</div>' +
+        '<div class="kiosk-meta">Job '+esc(j.drawingNumber||'—')+(j.customerName?' · '+esc(j.customerName):'')+(Number(j.quantity)>1?' · × '+esc(j.quantity):'')+(j.assignedJoiner?' · '+esc(j.assignedJoiner):'')+'</div>' +
         kioskDueBadge_(j) +
         '<ul>'+items+'</ul>' +
       '</div>';

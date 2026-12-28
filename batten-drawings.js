@@ -832,6 +832,15 @@
       out += line(x, y + 5, x + w, y + 5, 0.12);
       y += 5.6;
     });
+    // What is different on an order from the customer range: THIS ORDER on every workshop sheet (the client sheet has it
+    // under Notes), because the workshop works from these sheets only.
+    var own = sheetNo > 1 ? (s.notes || []).filter(function (t) { return /^THIS ORDER: /.test(t); }).map(function (t) { return t.slice(12); }).join('; ') : '';
+    if (own) {
+      var ol = wrapLines(own, w - 5, 2.8), oh = 6.5 + ol.length * 3.8;
+      out += rect(x, y + 1, w, oh, 0.5, '#fbe9d0') + text(x + 2.5, y + 5, 'DIFFERENT ON THIS ORDER', 2.2, { weight: 'bold' });
+      ol.forEach(function (t, i) { out += text(x + 2.5, y + 9 + i * 3.8, t, 2.8, { weight: 'bold' }); });
+      y += oh + 2;
+    }
     y += 3;
     out += text(x, y, 'REVISIONS', 2.4, { weight: 'bold' }); y += 1.6;
     out += line(x, y, x + w, y, 0.2);
