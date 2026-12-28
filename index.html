@@ -900,7 +900,7 @@
     </div>
     <div class="subtabs" data-group="costsettings" role="tablist">
       <button type="button" class="subtab" data-tab="defaults" role="tab">Defaults</button>
-      <button type="button" class="subtab" data-tab="subcats" role="tab">Material subcategories</button>
+      <button type="button" class="subtab" data-tab="subcats" role="tab">Subcategories</button>
     </div>
     <div class="panel" style="max-width:440px;" data-tabgroup="costsettings" data-tabs="defaults">
       <div class="field-row" style="margin-top:0;">
@@ -935,12 +935,21 @@
     </div>
 
     <div class="panel" style="max-width:440px;" data-tabgroup="costsettings" data-tabs="subcats">
-      <h2 style="margin:0 0 4px;">Material subcategories</h2>
+      <h2 style="margin:0 0 4px;">Materials subcategories</h2>
       <div class="sub" style="margin-bottom:14px;">Groups the Materials rate card into sections (Wood, Steel, Veneer…). Renaming one updates every rate card item using it; deleting one leaves those items as Uncategorized rather than losing them.</div>
-      <div id="subcategory-list-mgr"></div>
+      <div class="sc-list" data-kind="material"></div>
       <div class="field-row" style="margin-top:16px;">
-        <div class="field"><span class="label">New subcategory</span><input type="text" id="sc-new-name" placeholder="e.g. Foam"></div>
-        <button class="btn primary" id="btn-add-subcategory" style="align-self:flex-end;">Add</button>
+        <div class="field"><span class="label">New subcategory</span><input type="text" class="sc-new-name" data-kind="material" placeholder="e.g. Foam"></div>
+        <button class="btn primary sc-add" data-kind="material" style="align-self:flex-end;">Add</button>
+      </div>
+    </div>
+    <div class="panel" style="max-width:440px;" data-tabgroup="costsettings" data-tabs="subcats">
+      <h2 style="margin:0 0 4px;">Hardware subcategories</h2>
+      <div class="sub" style="margin-bottom:14px;">Groups the Hardware rate card into sections (Runners, Hinges, Handles…). Renaming one updates every rate card item using it; deleting one leaves those items as Uncategorized rather than losing them.</div>
+      <div class="sc-list" data-kind="hardware"></div>
+      <div class="field-row" style="margin-top:16px;">
+        <div class="field"><span class="label">New subcategory</span><input type="text" class="sc-new-name" data-kind="hardware" placeholder="e.g. Castors"></div>
+        <button class="btn primary sc-add" data-kind="hardware" style="align-self:flex-end;">Add</button>
       </div>
     </div>
 
@@ -1395,7 +1404,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-28.11';
+  var BATTEN_VERSION = '2026-12-28.12';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -2227,12 +2236,14 @@
 
   // One row of a rate card table. Description is always editable (wording drifts —
   // different designers describe the same product differently, so being able to fix
-  // it in place beats deleting and re-adding). Subcategory is Materials-only: it's
-  // what groups the Materials block into Wood / Steel / Veneer / etc. sections below.
+  // it in place beats deleting and re-adding). Materials and Hardware have subcategories,
+  // each from its own list: they group the block into Wood / Steel or Runners / Hinges sections.
+  var SUBCAT_KINDS_ = { material:1, hardware:1 };
+  function subcatList_(kind){ var k=kind+'Subcategories'; return settings[k] || (settings[k]=[]); }
   function rateRow_(r, showSubcategory){
     return '<tr data-id="'+r.id+'">' +
       '<td><input type="text" class="rate-name" value="'+esc(r.name)+'">'+(r.example?' <span class="chip example">example</span>':'')+'</td>' +
-      (showSubcategory ? '<td><select class="rate-subcategory">'+subcategoryOptionsHtml_(r.subcategory||'')+'</select></td>' : '') +
+      (showSubcategory ? '<td><select class="rate-subcategory">'+subcategoryOptionsHtml_(r.category, r.subcategory||'')+'</select></td>' : '') +
       '<td>'+esc(r.unit||'')+'</td>' +
       '<td class="num"><div class="input-affix"><span class="affix">R</span><input type="number" class="num rate-price" step="0.01" min="0" value="'+(r.price!=null?r.price:0)+'"></div></td>' +
       '<td>'+esc(r.sku||'')+'</td>' +
@@ -2245,8 +2256,8 @@
   // If the row's current value has since been removed from that list (e.g. deleted
   // by someone else), it's still included so the field doesn't silently change what
   // it shows — it'll only disappear once actually re-saved to something else.
-  function subcategoryOptionsHtml_(selected){
-    var list = (settings.materialSubcategories || []).slice();
+  function subcategoryOptionsHtml_(kind, selected){
+    var list = subcatList_(kind).slice();
     if(selected && list.indexOf(selected)===-1) list.push(selected);
     list.sort();
     var html = '<option value=""'+(selected?'':' selected')+'>— none (Uncategorized) —</option>';
@@ -2261,19 +2272,19 @@
     var cats = [['material','Materials'],['hardware','Hardware'],['finish','Finish'],['labour','Labour'],['packaging','Packaging']];
     var html = '';
     cats.forEach(function(c){
-      var isMaterial = c[0]==='material';
-      var cols = isMaterial ? 7 : 6;
+      var grouped = !!SUBCAT_KINDS_[c[0]];
+      var cols = grouped ? 7 : 6;
       var rows = rates.filter(function(r){ return r.category===c[0]; });
       html += '<div class="table-wrap"><table><thead><tr class="section-row"><td colspan="'+cols+'">'+c[1]+'</td></tr>' +
-        '<tr><th>Description</th>'+(isMaterial?'<th>Subcategory</th>':'')+'<th>Unit</th><th class="num">Price (excl. VAT)</th><th>SKU</th><th></th><th></th></tr></thead><tbody>';
+        '<tr><th>Description</th>'+(grouped?'<th>Subcategory</th>':'')+'<th>Unit</th><th class="num">Price (excl. VAT)</th><th>SKU</th><th></th><th></th></tr></thead><tbody>';
       if(!rows.length){
         html += '<tr><td colspan="'+cols+'" class="empty">No '+c[1].toLowerCase()+' on the rate card yet.</td></tr>';
-      } else if(!isMaterial){
+      } else if(!grouped){
         rows.sort(function(a,b){ return (a.name||'').localeCompare(b.name||''); }).forEach(function(r){
           html += rateRow_(r, false);
         });
       } else {
-        // Group Materials by subcategory (Wood, Steel, Veneer, ...) so a growing rate
+        // Group Materials and Hardware by subcategory (Wood, Steel, Runners, ...) so a growing rate
         // card stays browsable; anything without one yet lands in "Uncategorized".
         var NO_SUBCATEGORY = 'zzz-uncategorized';
         var groups = {};
@@ -2310,7 +2321,7 @@
         var subInput = tr.querySelector('.rate-subcategory');
         var payload = { id:id, name:name, price:price };
         if(subInput) payload.subcategory = subInput.value.trim();
-        apiWrite('updateRate', payload).then(function(){
+        withBusy_(btn, apiWrite('updateRate', payload), 'Saving…').then(function(){
           var r = rates.find(function(x){ return x.id===id; });
           if(r){
             r.name = name; r.price = price; r.example = false;
@@ -2333,26 +2344,27 @@
   }
 
   // The "Add to rate card" form's Subcategory field only means anything for
-  // Materials — keep its options current and grey it out otherwise.
+  // Materials and Hardware — keep its options current and grey it out otherwise.
   function refreshAddRateSubcategoryField_(){
     var sel = document.getElementById('rf-subcategory');
     if(!sel) return;
-    var isMaterial = document.getElementById('rf-category').value==='material';
-    sel.innerHTML = subcategoryOptionsHtml_('');
-    sel.disabled = !isMaterial;
+    var kind = document.getElementById('rf-category').value, had = sel.value;
+    sel.innerHTML = subcategoryOptionsHtml_(kind, '');
+    if(SUBCAT_KINDS_[kind] && subcatList_(kind).indexOf(had)!==-1) sel.value = had;
+    sel.disabled = !SUBCAT_KINDS_[kind];
   }
   document.getElementById('rf-category').addEventListener('change', refreshAddRateSubcategoryField_);
 
   document.getElementById('btn-add-rate').addEventListener('click', function(){
     var name = document.getElementById('rf-name').value.trim();
     var category = document.getElementById('rf-category').value;
-    var subcategory = category==='material' ? document.getElementById('rf-subcategory').value.trim() : '';
+    var subcategory = SUBCAT_KINDS_[category] ? document.getElementById('rf-subcategory').value.trim() : '';
     var unit = document.getElementById('rf-unit').value.trim();
     var price = Number(document.getElementById('rf-price').value)||0;
     var sku = document.getElementById('rf-sku').value.trim();
     if(!name){ document.getElementById('rf-name').focus(); return; }
     var newId = 'r_' + uid();
-    apiWrite('addRate', { id:newId, name:name, category:category, subcategory:subcategory, unit:unit, price:price, sku:sku||null }).then(function(){
+    withBusy_(this, apiWrite('addRate', { id:newId, name:name, category:category, subcategory:subcategory, unit:unit, price:price, sku:sku||null }), 'Adding…').then(function(){
       rates.push({ id:newId, name:name, category:category, subcategory:subcategory, unit:unit, price:price, sku:sku||null, example:false });
       document.getElementById('rf-name').value='';
       document.getElementById('rf-subcategory').value='';
@@ -2405,55 +2417,52 @@
   // cascades onto every Rates row using it), so we mirror the change onto the local
   // `rates` array ourselves rather than waiting on a response that never comes back.
   function renderSubcategoryManager(){
-    var wrap = document.getElementById('subcategory-list-mgr');
-    if(!wrap) return;
-    var list = settings.materialSubcategories || [];
-    if(!list.length){
-      wrap.innerHTML = '<div class="empty">No subcategories set up yet — add one below.</div>';
-    } else {
-      wrap.innerHTML = list.slice().sort().map(function(name){
+    document.querySelectorAll('.sc-list').forEach(function(wrap){
+      var kind = wrap.dataset.kind, key = kind+'Subcategories', word = kind==='hardware' ? 'Hardware' : 'Materials';
+      var list = subcatList_(kind).slice().sort();
+      var count = function(name){ return rates.filter(function(r){ return r.category===kind && r.subcategory===name; }).length; };
+      wrap.innerHTML = !list.length ? '<div class="empty">No subcategories set up yet — add one below.</div>' : list.map(function(name){
         return '<div class="field-row sc-row" data-name="'+esc(name)+'" style="margin-top:8px;align-items:center;">' +
           '<input type="text" class="sc-rename-input" value="'+esc(name)+'" style="flex:1;min-width:120px;">' +
           '<button class="btn small sc-rename">Save</button>' +
           '<button class="btn small danger sc-delete">Delete</button>' +
           '</div>';
       }).join('');
-    }
-    wrap.querySelectorAll('.sc-rename').forEach(function(btn){
-      btn.addEventListener('click', function(){
-        var row = btn.closest('.sc-row'); var oldName = row.dataset.name;
-        var newName = row.querySelector('.sc-rename-input').value.trim();
-        if(!newName || newName===oldName) return;
-        apiWrite('renameSubcategory', { oldName:oldName, newName:newName }).then(function(){
-          settings.materialSubcategories = (settings.materialSubcategories||[]).filter(function(n){ return n!==oldName; });
-          if(settings.materialSubcategories.indexOf(newName)===-1) settings.materialSubcategories.push(newName);
-          rates.forEach(function(r){ if(r.category==='material' && r.subcategory===oldName) r.subcategory=newName; });
-          renderSubcategoryManager();
+      wrap.querySelectorAll('.sc-rename').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          var row = btn.closest('.sc-row'), oldName = row.dataset.name, newName = row.querySelector('.sc-rename-input').value.trim();
+          if(!newName || newName===oldName) return;
+          withBusy_(btn, apiWrite('renameSubcategory', { category:kind, oldName:oldName, newName:newName }), 'Saving…').then(function(){
+            settings[key] = subcatList_(kind).filter(function(n){ return n!==oldName; });
+            if(settings[key].indexOf(newName)===-1) settings[key].push(newName);
+            rates.forEach(function(r){ if(r.category===kind && r.subcategory===oldName) r.subcategory=newName; });
+            renderSubcategoryManager();
+          });
         });
       });
-    });
-    wrap.querySelectorAll('.sc-delete').forEach(function(btn){
-      btn.addEventListener('click', function(){
-        var row = btn.closest('.sc-row'); var name = row.dataset.name;
-        if(!confirm('Delete "'+name+'"? Materials using it will show as Uncategorized instead — they won\'t be removed.')) return;
-        apiWrite('deleteSubcategory', { name:name }).then(function(){
-          settings.materialSubcategories = (settings.materialSubcategories||[]).filter(function(n){ return n!==name; });
-          rates.forEach(function(r){ if(r.category==='material' && r.subcategory===name) r.subcategory=''; });
-          renderSubcategoryManager();
+      wrap.querySelectorAll('.sc-delete').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          var name = btn.closest('.sc-row').dataset.name, n = count(name);
+          if(!confirm('Delete "'+name+'"? '+(n ? word+' using it ('+n+') will show as Uncategorized instead — they won\'t be removed.' : 'Nothing on the rate card uses it.'))) return;
+          withBusy_(btn, apiWrite('deleteSubcategory', { category:kind, name:name }), 'Deleting…').then(function(){
+            settings[key] = subcatList_(kind).filter(function(x){ return x!==name; });
+            rates.forEach(function(r){ if(r.category===kind && r.subcategory===name) r.subcategory=''; });
+            renderSubcategoryManager();
+          });
         });
       });
     });
   }
-  document.getElementById('btn-add-subcategory').addEventListener('click', function(){
-    var input = document.getElementById('sc-new-name');
-    var name = input.value.trim();
-    if(!name){ input.focus(); return; }
-    if((settings.materialSubcategories||[]).indexOf(name)!==-1){ input.value=''; return; }
-    apiWrite('addSubcategory', { name:name }).then(function(){
-      settings.materialSubcategories = settings.materialSubcategories || [];
-      settings.materialSubcategories.push(name);
-      input.value = '';
-      renderSubcategoryManager();
+  document.querySelectorAll('.sc-add').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var kind = btn.dataset.kind, input = document.querySelector('.sc-new-name[data-kind="'+kind+'"]'), name = input.value.trim();
+      if(!name){ input.focus(); return; }
+      if(subcatList_(kind).indexOf(name)!==-1){ input.value=''; return; }
+      withBusy_(btn, apiWrite('addSubcategory', { category:kind, name:name }), 'Adding…').then(function(){
+        subcatList_(kind).push(name);
+        input.value = '';
+        renderSubcategoryManager();
+      });
     });
   });
 
@@ -3536,12 +3545,19 @@
   // sometimes differs enough from the rate card that even the "similar to" fuzzy
   // match misses it, so this lets the person costing the job just pick the right
   // existing rate directly instead of ending up with a duplicate "new" one.
+  // <option>s under the rate card's own headings (Runners, Hinges...), Uncategorized last; no headings when nothing has one.
+  function rateGroupedOptions_(pool, opt){
+    var g={}; pool.forEach(function(r){ var k=matGroupOf_(r); (g[k]=g[k]||[]).push(r); });
+    var keys=Object.keys(g).sort(function(a,b){ return a===MAT_NO_GROUP_ ? 1 : b===MAT_NO_GROUP_ ? -1 : a.localeCompare(b); });
+    if(keys.length<2 && (!keys.length || keys[0]===MAT_NO_GROUP_)) return pool.map(opt).join('');
+    return keys.map(function(k){ return '<optgroup label="'+esc(k)+'">'+g[k].map(opt).join('')+'</optgroup>'; }).join('');
+  }
   function ratePickerHtml(item){
     var pool = rates.filter(function(r){ return r.category===item.type; }).slice().sort(function(a,b){ return (a.name||'').localeCompare(b.name||''); });
     if(!pool.length) return '';
-    var opts = pool.map(function(r){
+    var opts = rateGroupedOptions_(pool, function(r){
       return '<option value="'+r.id+'"'+(item.rateId===r.id?' selected':'')+'>'+esc(r.name)+' ('+money(r.price)+')</option>';
-    }).join('');
+    });
     return '<div><select class="rate-pick li-pick-rate" data-id="'+item.id+'"><option value="">Choose from rate card…</option>'+opts+'</select></div>';
   }
 
@@ -10676,7 +10692,7 @@
       var o='<option value="">'+(g.suggestion?'Choose… (suggested: '+esc(g.suggestion.name)+')':'Choose from the rate card…')+'</option>'+
         '<option value="__none__"'+(g.value==='__none__'?' selected':'')+'>Not on the rate card (price it on the quote)</option>';
       if(g.suggestion) o+='<option value="'+esc(g.suggestion.id)+'">'+esc(g.suggestion.name)+' ('+money(g.suggestion.price)+' / '+esc(g.suggestion.unit||'')+') - suggested</option>';
-      return o+pool.map(function(x){ return '<option value="'+esc(x.id)+'"'+(g.value===x.id?' selected':'')+'>'+esc(x.name)+' ('+money(x.price)+' / '+esc(x.unit||'')+')</option>'; }).join('');
+      return o+rateGroupedOptions_(pool, function(x){ return '<option value="'+esc(x.id)+'"'+(g.value===x.id?' selected':'')+'>'+esc(x.name)+' ('+money(x.price)+' / '+esc(x.unit||'')+')</option>'; });
     };
     var statusFor=function(r, v){
       if(v==='__none__') return '<span class="sub">Not on the rate card: priced on the quote.</span>';
