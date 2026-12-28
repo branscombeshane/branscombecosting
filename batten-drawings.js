@@ -1604,42 +1604,61 @@
   // (from the outer edge: full thickness to `backing.inset`, then the backing's thickness deep
   // to `mirror.inset`, then the backing + mirror deep to the inner edge). The mirror sits in the
   // second step under the front lip, the backing over it in the first step, held with glass
-  // clips; wood inserts in the back take the hanging hardware. Every outline (outer, inner,
-  // backing, mirror) is the same wave shape drawn on a smaller rectangle.
-  function waveOutline(W, H, a, nx, ny, rc, steps) {     // points, origin = top-left of the overall size
-    var bw = W - 2 * a, bh = H - 2 * a;
-    rc = Math.max(1, Math.min(rc, bw / 2 - 0.5, bh / 2 - 0.5));
-    var C = [[a + rc, a + rc], [W - a - rc, a + rc], [W - a - rc, H - a - rc], [a + rc, H - a - rc]];
-    var pts = [];
-    for (var i = 0; i < 4; i++) {
-      var th0 = Math.PI * (1.25 + i / 2), straight = (i % 2 === 0 ? bw : bh) - 2 * rc, arc = rc * Math.PI / 4, len = 2 * arc + straight, cyc = i % 2 === 0 ? nx : ny;
-      var c0 = C[i], c1 = C[(i + 1) % 4], N = steps || 160;
-      for (var j = 0; j < N; j++) {
-        var sArc = j / N * len, px, py, nxv, nyv;
-        if (sArc < arc) { var th = th0 + sArc / rc; nxv = Math.cos(th); nyv = Math.sin(th); px = c0[0] + rc * nxv; py = c0[1] + rc * nyv; }
-        else if (sArc < arc + straight) { var thN = th0 + Math.PI / 4, d = sArc - arc; nxv = Math.cos(thN); nyv = Math.sin(thN); px = c0[0] + rc * nxv - nyv * d; py = c0[1] + rc * nyv + nxv * d; }
-        else { var th2 = th0 + Math.PI / 4 + (sArc - arc - straight) / rc; nxv = Math.cos(th2); nyv = Math.sin(th2); px = c1[0] + rc * nxv; py = c1[1] + rc * nyv; }
-        var off = a * (1 + Math.cos(2 * Math.PI * cyc * j / N)) / 2;
-        pts.push([px + nxv * off, py + nyv * off]);
-      }
+  // clips; wood inserts in the back take the hanging hardware. The outer edge is made of arcs that run
+  // into each other (corner, valley, crest, valley ...); the inner edge, backing and mirror use the SAME
+  // centres with other radii, so the frame is equally wide everywhere (Shane, 28 Dec 2026: before, the same
+  // wave was drawn on a smaller rectangle, which made the 40 mm frame 18 to 46 mm wide).
+  // circles of one side, u along it, v inwards: corner, valley, crest, ..., valley (the next corner belongs to the next side)
+  function waveSide(L, n, a, rc) {
+    var out = [{ u: rc, v: rc, r: rc, crest: 1, corner: 1 }], p = (L - 2 * rc) / n;
+    if (!(a > 0.5)) return out;                                                     // straight side
+    if (!(p > 0)) throw new Error('The corner radius is too big for this size');
+    function half(r1, r2) { return Math.sqrt(Math.max(0, 2 * a * (r1 + r2) - a * a)); } // along the side between two touching circles, valley a deep
+    var rw = (p * p / 4 + a * a) / (4 * a), lo = 0, hi = 1e5, re;                       // crests and valleys between crests
+    if (n === 1) re = (p * p / 4 + a * a) / (2 * a) - rc;
+    else { for (var q = 0; q < 80; q++) { re = (lo + hi) / 2; if (half(rc, re) + half(rw, re) > p) hi = re; else lo = re; } } // the valley next to a corner
+    if (!(re > 1)) throw new Error('These waves do not fit between the corners: fewer waves, a smaller corner radius or less deep');
+    for (var i = 0; i < n; i++) {
+      var first = i === 0, last = i === n - 1, rv = first || last ? re : rw;
+      out.push({ u: n === 1 ? L / 2 : first ? rc + half(rc, re) : last ? L - rc - half(rc, re) : rc + p * (i + 0.5), v: a - rv, r: rv, crest: 0 });
+      if (!last) out.push({ u: rc + p * (i + 1), v: rw, r: rw, crest: 1 });
     }
+    return out;
+  }
+  function waveCircles(W, H, nx, ny, ax, ay, rc) {      // all round, clockwise from the top left corner; origin = top-left of the overall size
+    var top = waveSide(W, nx, ax, rc), side = waveSide(H, ny, ay, rc), at = function (f) { return function (c) { var o = f(c.u, c.v); return { x: o[0], y: o[1], r: c.r, crest: c.crest, corner: c.corner }; }; };
+    return top.map(at(function (u, v) { return [u, v]; })).concat(side.map(at(function (u, v) { return [W - v, u]; })), top.map(at(function (u, v) { return [W - u, H - v]; })), side.map(at(function (u, v) { return [v, H - u]; })));
+  }
+  function waveOutline(cs, inset) {                      // points of the outline `inset` in from the outer edge
+    var N = cs.length, pts = [];
+    function touch(a, b) {                               // direction in which circle a meets circle b
+      if (a.crest && b.crest) { var d = Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2; return [d, d]; }   // straight run between two corners
+      var t = Math.atan2(b.y - a.y, b.x - a.x); return [t, t + Math.PI];
+    }
+    cs.forEach(function (c, i) {
+      var from = touch(cs[(i + N - 1) % N], c)[1], to = touch(c, cs[(i + 1) % N])[0], T = 2 * Math.PI, sw = c.crest ? ((to - from) % T + T) % T : -(((from - to) % T + T) % T);
+      var rad = c.crest ? c.r - inset : c.r + inset, n = Math.max(6, Math.ceil(Math.abs(sw) / 0.06));
+      for (var j = 0; j <= n; j++) { var th = from + sw * j / n; pts.push([c.x + rad * Math.cos(th), c.y + rad * Math.sin(th)]); }
+    });
     return pts;
   }
   function buildMirror(s) {
     if (s.style === 'arch') return buildArchMirror(s);
     var W = s.width, H = s.height, wv = s.waves || {}, fr = s.frame, bk = s.backing, mr = s.mirror, ft = s.fittings || {};
-    var a = wv.depth == null ? 20 : wv.depth, nx = wv.across || 4, ny = wv.along || 8, rc = wv.cornerRadius == null ? 50 : wv.cornerRadius;
+    var a = wv.depth == null ? 20 : wv.depth, at = Number(wv.depthAcross) > 0 ? Number(wv.depthAcross) : a, nx = Math.max(1, Math.round(wv.across || 4)), ny = Math.max(1, Math.round(wv.along || 8)), rc = wv.cornerRadius == null ? 50 : wv.cornerRadius;
     var w = fr.width, Tf = fr.thickness, bi = bk.inset, mi = mr.inset, lip = Tf - bk.thickness - mr.thickness;
     if (!(bi > 0 && bi < mi && mi < w)) throw new Error('Back rebate steps must be: 0 < backing step (' + bi + ') < mirror step (' + mi + ') < frame width (' + w + ')');
     if (lip < 6) throw new Error('Backing + mirror (' + (bk.thickness + mr.thickness) + ' mm) leave only ' + lip + ' mm of frame at the front');
-    if (W - 2 * w - 2 * a < 40 || H - 2 * w - 2 * a < 40) throw new Error('The frame and waves leave no opening: make it bigger, the frame narrower or the waves shallower');
-    var shape = function (inset, steps) { return waveOutline(W - 2 * inset, H - 2 * inset, a, nx, ny, Math.max(rc - inset, 5), steps).map(function (p) { return [p[0] + inset, p[1] + inset]; }); };
-    var outer = shape(0), inner = shape(w), backO = shape(bi), mirO = shape(mi);
-    var blank = w + a + CNC_MARGIN;                                                  // frame blanks: frame width + wave depth + CNC clamping
+    if (W - 2 * w - 2 * a < 40 || H - 2 * w - 2 * at < 40) throw new Error('The frame and waves leave no opening: make it bigger, the frame narrower or the waves shallower');
+    if (rc < w + 3) throw new Error('The corner radius must be at least ' + Math.ceil(w + 3) + ' for a ' + w + ' wide frame, or the inside corner comes to a point');
+    var cs = waveCircles(W, H, nx, ny, at, a, rc), crest = Math.min.apply(null, cs.map(function (c) { return c.crest ? c.r : 1e9; }));
+    if (crest < w + 3) throw new Error('The waves are too tight for a ' + w + ' wide frame: the inside edge would come to a point. Use fewer waves, shallower waves or a narrower frame');
+    var outer = waveOutline(cs, 0), inner = waveOutline(cs, w), backO = waveOutline(cs, bi), mirO = waveOutline(cs, mi);
+    var blank = w + a + CNC_MARGIN, blankT = w + at + CNC_MARGIN;                    // frame blanks: frame width + wave depth + CNC clamping
     var parts = [];
     function part(name, qty, l, wd, th, mat, note) { parts.push({ name: name, qty: qty, length: l, width: wd, thickness: th, code: mat.code, material: mat.material, edge: '', edgeLen: 0, note: note || '' }); }
     part('Frame side (CNC blank)', 2, H + CNC_MARGIN, blank, Tf, fr, 'join + glue up, then CNC wave profile + back rebate (+' + CNC_MARGIN + ' to clamp)');
-    part('Frame top/bottom (CNC blank)', 2, W + CNC_MARGIN - 2 * blank + 2 * 20, blank, Tf, fr, 'between the sides, 20 mm overlap each end');
+    part('Frame top/bottom (CNC blank)', 2, W + CNC_MARGIN - 2 * blank + 2 * 20, blankT, Tf, fr, 'between the sides, 20 mm overlap each end');
     part('Backing (CNC blank)', 1, W - 2 * bi + CNC_MARGIN, H - 2 * bi + CNC_MARGIN, bk.thickness, bk, 'CNC to the backing outline, ' + (W - 2 * bi) + ' x ' + (H - 2 * bi) + ' (+' + CNC_MARGIN + ' to clamp)');
     part('Mirror', 1, W - 2 * mi, H - 2 * mi, mr.thickness, mr, 'shaped to the mirror outline, polished edge');
     var hw = [], hc = 1, cl = ft.clips || 0;
@@ -1647,8 +1666,12 @@
     if (ft.inserts) hw.push({ code: 'H' + hc++, qty: ft.inserts, name: ft.insertItem || 'Wood insert (threaded)' });
     if (ft.hangingQty) hw.push({ code: 'H' + hc++, qty: ft.hangingQty, name: ft.hanging || 'Hanging bracket' });
     var den = pickScale(function (k) { return H * k <= 84 && W * k <= 62; });
-    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([fr, bk, mr]), W: W, H: H, a: a, w: w, Tf: Tf, bi: bi, mi: mi, lip: lip, blank: blank,
+    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([fr, bk, mr]), W: W, H: H, a: a, w: w, Tf: Tf, bi: bi, mi: mi, lip: lip, blank: blank, blankT: blankT, at: at, circles: cs,
       outer: outer, inner: inner, backO: backO, mirO: mirO, parts: parts, hardware: hw, totals: totalsOf(parts), overall: { width: W, depth: Tf, height: H } };
+  }
+  function waveRadii(m) {                                 // for the CNC: the radii of the outer edge
+    function list(f) { var o = {}; m.circles.filter(f).forEach(function (c) { o[Math.round(c.r * 10) / 10] = 1; }); return Object.keys(o).join(', ') || '-'; }
+    return 'Outer edge radii: corners R' + list(function (c) { return c.corner; }) + '; bumps R' + list(function (c) { return c.crest && !c.corner; }) + '; hollows R' + list(function (c) { return !c.crest; }) + '. Inner edges: same centres.';
   }
   function place(pts, k, ox, oy) { return pts.map(function (p) { return [ox + p[0] * k, oy + p[1] * k]; }); }
   // front (client) or back (workshop) view; (ox, oy) = top-left of the overall size
@@ -1857,9 +1880,10 @@
         mirrorPanel(m, m.mirO, m.W - 2 * m.mi, m.H - 2 * m.mi, x3, top + m.mi * k, 'mirror') + viewTitle(x3, 124, 3, 'MIRROR', m.scale) +
         mirrorSection(s, m, 40, 148, 1, false) + viewTitle(24, 200, 4, 'BACK ROUTER DETAIL', '1:1') +
         text(110, 150, 'Outlines: outer edge = frame outside; inner = frame opening (dashed);', 2, { fill: '#444' }) +
-        text(110, 154, 'shaded = backing; dashed inside it = mirror. Same wave on each.', 2, { fill: '#444' }) +
-        text(110, 160, 'Waves: ' + (s.waves.across || 4) + ' across, ' + (s.waves.along || 8) + ' down each side, ' + m.a + ' mm deep.', 2, { fill: '#444' }) +
-        text(110, 164, 'Frame blanks ' + m.blank + ' mm wide (frame ' + m.w + ' + wave ' + m.a + ' + ' + CNC_MARGIN + ' to clamp on the CNC).', 2, { fill: '#444' });
+        text(110, 154, 'shaded = backing; dashed inside it = mirror. All follow the outer edge, so the frame is ' + m.w + ' wide everywhere.', 2, { fill: '#444' }) +
+        text(110, 160, 'Waves: ' + (s.waves.across || 4) + ' across, ' + (s.waves.along || 8) + ' down each side, ' + (m.at !== m.a ? m.at + ' deep across, ' + m.a + ' down the sides.' : m.a + ' mm deep.'), 2, { fill: '#444' }) +
+        text(110, 168, waveRadii(m), 2, { fill: '#444' }) +
+        text(110, 164, 'Frame blanks ' + m.blank + (m.blankT !== m.blank ? ' (sides) and ' + m.blankT + ' (top, bottom)' : '') + ' mm wide (frame ' + m.w + ' + wave + ' + CNC_MARGIN + ' to clamp on the CNC).', 2, { fill: '#444' });
     }
   };
   // ================================================================ template: desk ==========
