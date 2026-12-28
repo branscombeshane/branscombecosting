@@ -1394,7 +1394,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-28.4';
+  var BATTEN_VERSION = '2026-12-28.5';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -3536,6 +3536,7 @@
   }
 
   // GP % = what is left of the sell price after every cost on the quote (Shane, 27 Dec 2026). 80% markup = 44,4% GP.
+  function pct2_(n){ return Math.round((Number(n)||0)*100)/100; }
   function gpPct_(t){ return t.total>0 ? (t.markup/t.total*100).toLocaleString('en-ZA', {minimumFractionDigits:1, maximumFractionDigits:1})+'%' : '–'; }
   // Quote warnings (Shane, 27 Dec 2026): lines without a price, and a markup below the default in Rate card > Costing settings.
   function quoteWarnings_(j){
@@ -3546,13 +3547,13 @@
   function quoteWarnTexts_(j){
     var w=quoteWarnings_(j), out=[];
     if(w.zero.length) out.push((w.zero.length===1?'1 line has':w.zero.length+' lines have')+' no price: '+w.zero.join('; ')+'. Fill in the price, or take the line off if the client supplies it or it is not needed.');
-    if(w.low){ var sub=computeTotals(j).subtotal, at=sub*(1+w.min/100); out.push('The markup is '+w.mk+'%, below your default of '+w.min+'%.'+(sub>0?' At '+w.min+'% the total would be '+money(at)+', which is '+money(at-sub*(1+w.mk/100))+' more.':'')); }
+    if(w.low){ var sub=computeTotals(j).subtotal, at=sub*(1+w.min/100); out.push('The markup is '+pct2_(w.mk)+'%, below your default of '+w.min+'%.'+(sub>0?' At '+w.min+'% the total would be '+money(at)+', which is '+money(at-sub*(1+w.mk/100))+' more.':'')); }
     return out;
   }
   function quoteWarnHtml_(j){ return quoteWarnTexts_(j).map(function(x){ return '<div class="flag">⚠ '+esc(x)+'</div>'; }).join(''); }
   function quoteWarnChips_(j){
     var w=quoteWarnings_(j);
-    return (w.zero.length?' <span class="chip warn" title="'+esc(w.zero.join('; '))+'">'+w.zero.length+' without a price</span>':'')+(w.low?' <span class="chip warn" title="Your default is '+w.min+'%">markup '+w.mk+'%</span>':'');
+    return (w.zero.length?' <span class="chip warn" title="'+esc(w.zero.join('; '))+'">'+w.zero.length+' without a price</span>':'')+(w.low?' <span class="chip warn" title="Your default is '+w.min+'%">markup '+pct2_(w.mk)+'%</span>':'');
   }
   function statsHtml(t){
     return '<div class="stat"><span class="label">Materials</span><div class="value num">'+money(t.materials)+'</div></div>' +
@@ -3590,7 +3591,9 @@
       '<div class="field-row"><button class="btn add-line" data-type="material">+ Material line</button><button class="btn add-line" data-type="hardware">+ Hardware line</button><button class="btn add-line" data-type="finish">+ Finish line</button><button class="btn add-line" data-type="labour">+ Labour line</button><button class="btn add-line" data-type="packaging">+ Packaging line</button></div>';
 
     var markup =
-      '<div class="field-row"><div class="field"><span class="label">Markup %</span><input type="number" class="markup-input" step="1" min="0" value="'+j.markupPct+'"></div></div>' +
+      '<div class="field-row"><div class="field"><span class="label">Markup %</span><input type="number" class="markup-input" step="any" value="'+pct2_(j.markupPct)+'"></div>' +
+      '<div class="field"><span class="label">Selling price excl. VAT'+(Number(j.quantity)>1?', all '+esc(j.quantity)+' pieces':j.range?', one piece':'')+'</span><input type="number" class="price-input" step="any" min="0" value="'+t.total.toFixed(2)+'"'+(t.subtotal>0?'':' disabled title="Fill in the costs first"')+'></div></div>' +
+      '<div class="sub" style="margin-top:6px;">Type a markup or a selling price; the other one follows. If a cost changes afterwards the markup stays and the price moves.</div>' +
       '<div class="stats job-stats">'+statsHtml(t)+'</div><div class="job-warn" role="status">'+quoteWarnHtml_(j)+'</div>';
 
     return { bom: bom, markup: markup };
@@ -3603,7 +3606,9 @@
     function rerender(){ if(opts.rerender) opts.rerender(); }
     function refreshStats(){
       var statsEl = container.querySelector('.job-stats');
-      if(statsEl) statsEl.innerHTML = statsHtml(computeTotals(jobRef));
+      var tot = computeTotals(jobRef), priceEl = container.querySelector('.price-input');
+      if(statsEl) statsEl.innerHTML = statsHtml(tot);
+      if(priceEl){ priceEl.disabled = !(tot.subtotal>0); if(priceEl!==document.activeElement) priceEl.value = tot.total.toFixed(2); }
       var warnEl = container.querySelector('.job-warn'), warnHtml = quoteWarnHtml_(jobRef);
       if(warnEl && warnEl._html!==warnHtml){ warnEl.innerHTML = warnHtml; warnEl._html = warnHtml; }
       (jobRef.lineItems||[]).forEach(function(i){ var tr = container.querySelector('.li-body tr[data-id="'+i.id+'"]'); if(tr) tr.classList.toggle('li-noprice', noPrice_(i)); });
@@ -3614,6 +3619,18 @@
       jobRef.markupPct = Number(markupInput.value)||0;
       refreshStats();
     });
+    // A typed selling price is kept as the markup that gives exactly that price (all decimals stored, two shown).
+    var priceInput = container.querySelector('.price-input');
+    if(priceInput){
+      priceInput.addEventListener('input', function(){
+        var sub = computeTotals(jobRef).subtotal, p = Number(priceInput.value);
+        if(!(sub>0) || priceInput.value==='' || !(p>=0)) return;
+        jobRef.markupPct = (p/sub-1)*100;
+        markupInput.value = pct2_(jobRef.markupPct);
+        refreshStats();
+      });
+      priceInput.addEventListener('blur', function(){ priceInput.value = computeTotals(jobRef).total.toFixed(2); });
+    }
 
     var liBody = container.querySelector('.li-body');
     if(liBody){
