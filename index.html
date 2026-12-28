@@ -551,6 +551,7 @@
   .dsg-sheet svg{ display:block; height:auto; }
   .dsg-sheet-label{ font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:6px 10px; border-bottom:1px solid var(--line); color:var(--ink-soft); }
   /* Jobs */
+  .client-hint{ margin-top:6px; font-size:12px; min-height:22px; } .client-hint .sub{ font-size:12px; color:var(--ink-soft); }
   .job-tiles{ display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); border:1px solid var(--line); margin-bottom:16px; }
   .job-tile{ background:var(--paper-raised); border:none; font:inherit; font-size:12px; color:var(--ink-soft); text-align:left; padding:10px 14px; cursor:pointer; }
   .job-tile b{ display:block; font-size:22px; color:var(--ink); }
@@ -808,9 +809,8 @@
   <section class="view" id="view-design-new" hidden>
     <div class="sheet-head"><div><h1 id="nd-title">New design</h1><div class="sub" id="nd-sub"></div></div></div>
     <div class="panel">
-      <span id="nd-clients-box"></span>
       <div class="field-row" style="margin-top:0;">
-        <div class="field" style="flex:1;"><span class="label">Client *</span><input type="text" id="nd-client" data-suggest="nd-clients" autocomplete="off" placeholder="Type the name, new or existing"></div>
+        <div class="field" style="flex:1;"><span class="label">Client *</span><input type="text" id="nd-client" class="client-box" autocomplete="off" placeholder="Client's name"><div id="nd-client-hint" class="client-hint" role="status"></div></div>
         <div class="field" style="flex:1.4;"><span class="label">Product *</span><input type="text" id="nd-product"></div>
         <div class="field" style="min-width:90px;width:90px;" id="nd-qty-box"><span class="label">Quantity</span><input type="number" id="nd-qty" min="1" step="1" value="1"></div>
       </div>
@@ -1394,7 +1394,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-28.2';
+  var BATTEN_VERSION = '2026-12-28.3';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -4183,13 +4183,19 @@
   function closeJobModal_(){ $id_('job-modal').hidden=true; $id_('job-modal-body').innerHTML=''; }
   $id_('job-modal').addEventListener('click', function(e){ if(e.target.closest('.job-modal-close')) closeJobModal_(); });
   function modalError_(box, e){ var s=box.querySelector('.job-modal-status'); if(s) s.innerHTML='<div class="status-msg error" style="margin:12px 0 0;">'+esc((e&&e.message)||e)+'</div>'; }
-  // Client boxes: any name can be typed. Known clients are only suggested once something is typed, because a list that opens on
-  // the first click looks like a choice between existing clients (Shane, 28 Dec 2026).
-  document.addEventListener('input', function(e){
-    var l=e.target.dataset && e.target.dataset.suggest; if(!l) return;
-    if(e.target.value.trim()) e.target.setAttribute('list', l); else e.target.removeAttribute('list');
-  });
-  function clientListHtml_(id){ var n={}; jobEntries_().forEach(function(e){ if(e.client) n[clientKey_(e.client)]=e.client; }); return '<datalist id="'+id+'">'+Object.keys(n).sort().map(function(k){ return '<option value="'+esc(n[k])+'">'; }).join('')+'</datalist>'; }
+  // Client boxes: any name can be typed, and the line under the box says whether that is a new client or one you have
+  // (Shane, 28 Dec 2026: a drop-down of existing clients made it look as if you have to pick one). Similar names are buttons.
+  function clientNames_(){ var n={}; jobEntries_().forEach(function(e){ if(e.client){ var k=clientKey_(e.client); n[k]=n[k]||{ name:e.client, jobs:0 }; n[k].jobs++; } }); return n; }
+  function clientHint_(inp){
+    var el=$id_(inp.id+'-hint'); if(!el) return;
+    var v=inp.value.trim(), k=clientKey_(v), all=clientNames_(), has=all[k];
+    if(!v){ el.innerHTML='<span class="sub">Type any name. A new client is added when you save.</span>'; return; }
+    if(has){ el.innerHTML='<span class="chip good">Existing client</span> <span class="sub">'+plural_(has.jobs,'job')+' in Batten</span>'; return; }
+    var near=k ? Object.keys(all).filter(function(x){ return x.indexOf(k)!==-1 || (k.length>3 && x.length>3 && k.indexOf(x)!==-1); }).sort().slice(0,4) : [];
+    el.innerHTML='<span class="chip example">New client</span> <span class="sub">"'+esc(v)+'" is added when you save.</span>'+(near.length ? '<div style="margin-top:6px;"><span class="sub">Or did you mean</span> '+near.map(function(x){ return '<button type="button" class="btn small ghost client-near" data-for="'+esc(inp.id)+'" data-name="'+esc(all[x].name)+'">'+esc(all[x].name)+'</button>'; }).join(' ')+'</div>' : '');
+  }
+  document.addEventListener('input', function(e){ if(e.target.classList && e.target.classList.contains('client-box')) clientHint_(e.target); });
+  document.addEventListener('click', function(e){ var b=e.target.closest && e.target.closest('.client-near'); if(!b) return; var i=$id_(b.dataset.for); i.value=b.dataset.name; clientHint_(i); i.focus(); });
 
   function openSendClient_(e){
     var q=e.quote, warn=quoteWarnHtml_(q), old=quoteOutdated_(e);
@@ -4218,9 +4224,10 @@
     $id_('adp-new').addEventListener('click', function(){ closeJobModal_(); openNewDesign_(true, {}); });
   }
   function openAddToRange_(e){
-    var box=jobModal_('<h2 style="margin:0 0 6px;">Add to customer range</h2><div class="sub" style="margin-bottom:12px;">Saves a copy of job '+esc(e.no)+(hasLines_(e.quote)?', with its price for one piece':' (no price yet)')+'. This job stays as it is.</div>'+clientListHtml_('rng-clients')+
-      '<div class="field-row"><div class="field" style="flex:1;"><span class="label">Customer *</span><input type="text" id="rng-client" data-suggest="rng-clients" autocomplete="off" placeholder="Type the name, new or existing" value="'+esc(e.client)+'"></div><div class="field" style="flex:1;"><span class="label">Product name *</span><input type="text" id="rng-product" value="'+esc(e.product)+'"></div></div>'+
+    var box=jobModal_('<h2 style="margin:0 0 6px;">Add to customer range</h2><div class="sub" style="margin-bottom:12px;">Saves a copy of job '+esc(e.no)+(hasLines_(e.quote)?', with its price for one piece':' (no price yet)')+'. This job stays as it is.</div>'+
+      '<div class="field-row"><div class="field" style="flex:1;"><span class="label">Customer *</span><input type="text" id="rng-client" class="client-box" autocomplete="off" placeholder="Customer\'s name" value="'+esc(e.client)+'"><div id="rng-client-hint" class="client-hint" role="status"></div></div><div class="field" style="flex:1;"><span class="label">Product name *</span><input type="text" id="rng-product" value="'+esc(e.product)+'"></div></div>'+
       '<div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="rng-save">Add to the range</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
+    clientHint_($id_('rng-client'));
     $id_('rng-save').addEventListener('click', function(){
       withBusy_(this, jobAction_('addToRange', { jobId:e.quote?e.quote.id:'', designId:e.design?e.design.id:'', customerName:$id_('rng-client').value, productName:$id_('rng-product').value }).then(function(r){
         return loadJobData_().then(function(){ closeJobModal_(); openJob_(r.designId||r.jobId, 'design'); });
@@ -4646,15 +4653,15 @@
   });
 
   // ---- new design: the only way to start a job ----
-  function openNewDesign_(range, o){ newRange_=!!range; newWay_=''; o=o||{}; resetUpload_(); $id_('nd-client').value=o.client||''; $id_('nd-client').removeAttribute('list'); $id_('nd-product').value=o.product||''; $id_('nd-qty').value=1; $id_('nd-status').innerHTML=''; showView('design-new'); }
+  function openNewDesign_(range, o){ newRange_=!!range; newWay_=''; o=o||{}; resetUpload_(); $id_('nd-client').value=o.client||''; $id_('nd-product').value=o.product||''; $id_('nd-qty').value=1; $id_('nd-status').innerHTML=''; showView('design-new'); }
   function renderDesignNew_(){
     $id_('nd-title').textContent = newRange_ ? 'New product for the customer range' : 'New design';
     $id_('nd-sub').textContent = newRange_ ? 'Made for one piece; how many comes with each order.' : 'Every job starts here, whichever way the design comes in.';
-    $id_('nd-clients-box').innerHTML=clientListHtml_('nd-clients'); $id_('nd-qty-box').hidden=newRange_;
+    clientHint_($id_('nd-client')); $id_('nd-qty-box').hidden=newRange_;
     $id_('nd-card-draw').hidden=!canDesign_(); $id_('nd-card-upload').hidden=!canCost_(); $id_('nd-card-range').hidden=newRange_ || !canCost_();
     $id_('nd-ways').hidden=!!newWay_; $id_('nd-draw').hidden=newWay_!=='draw'; $id_('nd-upload').hidden=newWay_!=='upload'; $id_('nd-other').hidden=!newWay_;
     if(newWay_==='draw') renderDesignTemplates_();
-    if(!jobsCache.length && !designList_.length) loadJobData_().then(function(){ if(view==='design-new') $id_('nd-clients-box').innerHTML=clientListHtml_('nd-clients'); }).catch(function(){});
+    if(!jobsCache.length && !designList_.length) loadJobData_().then(function(){ if(view==='design-new') clientHint_($id_('nd-client')); }).catch(function(){});
   }
   function newWayPick_(w){
     var miss=!$id_('nd-client').value.trim()?'nd-client':!$id_('nd-product').value.trim()?'nd-product':'';
