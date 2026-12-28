@@ -1294,7 +1294,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-28.9"></script>
+<script src="batten-drawings.js?v=2026-12-28.10"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1394,7 +1394,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-28.9';
+  var BATTEN_VERSION = '2026-12-28.10';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1983,6 +1983,12 @@
     if(siblings===null) return undefined;
     var fit = siblings.find(function(s){ return s.thicknessMm >= neededMm; });
     return fit || null;
+  }
+  // The stock size someone picked by name (a design's "Solid Oak - 25mm" planed to 23, or a rate card link): that is what
+  // is bought and paid for (Shane, 28 Dec 2026), not the smallest size that would fit. Null = nothing was picked, or too thin.
+  function chosenStock_(m, rate, neededMm){
+    var p = rate && isVolumeUnit_(rate.unit) ? parseStockThicknessName_(rate.name) : null;
+    return p && (m.rateId===rate.id || normalize(m.description)===normalize(rate.name)) && p.thicknessMm>=(Number(neededMm)||0) ? { rate:rate, thicknessMm:p.thicknessMm } : null;
   }
   // Round/turned components (cylinder legs, columns...) aren't built by planing a
   // board down to a finished thickness — they're built from strips cut at an angle,
@@ -3104,7 +3110,7 @@
           if(volumeBased){
             var radiusM = c.diameter_mm/2000;
             var cylVolume = Math.PI*radiusM*radiusM*(c.height_mm/1000)*qtyN;
-            var stockR = cylinderStockThicknessFor_(basisRate, c.diameter_mm);
+            var stockR = (c.diameter_mm<=SOLID_ROUND_MAX_MM && chosenStock_(m, basisRate, 0)) || cylinderStockThicknessFor_(basisRate, c.diameter_mm);
             var blank = roundBlank_(c.diameter_mm, stockR && stockR.thicknessMm);
             var ring = hollowRound_(c.diameter_mm, c.height_mm, stockR && stockR.thicknessMm);
             if(blank) cylVolume = blank.a*blank.b*c.height_mm/1e9*qtyN;
@@ -3163,7 +3169,7 @@
             volumeFlags.push('"'+m.description+'" drawer box sized from its opening ('+Math.round(c.opening_width_mm)+'x'+Math.round(c.opening_height_mm)+'mm) to '+Math.round(box.boxWidthMm)+'x'+Math.round(box.boxHeightMm)+'x'+box.boxDepthMm+'mm (W x H x D), built for a '+box.boxDepthMm+'mm Blum runner — adjust the clearances under Settings if this looks wrong.');
           }
           if(volumeBased){
-            var stockDB = stockThicknessFor_(basisRate, c.thickness_mm);
+            var stockDB = chosenStock_(m, basisRate, c.thickness_mm) || stockThicknessFor_(basisRate, c.thickness_mm);
             if(stockDB===null){
               tooThickForStock = true;
               total += panelAreaM2*qtyN*c.thickness_mm/1000; // no covering stock size on the card — cost the finished thickness for now
@@ -3193,7 +3199,7 @@
         addFinishArea_(area*2);
         if(volumeBased){
           if(c.thickness_mm){
-            var stock = stockThicknessFor_(basisRate, c.thickness_mm);
+            var stock = chosenStock_(m, basisRate, c.thickness_mm) || stockThicknessFor_(basisRate, c.thickness_mm);
             if(stock===null){
               tooThickForStock = true;
               total += area*c.thickness_mm/1000; // fall back to the finished thickness so qty isn't just left blank
@@ -9959,6 +9965,7 @@
     return h+'</select></label>';
   }
   // a thickness comes from the material: "17mm Oak Veneer" = 17, "Solid Oak - 25mm" = 25 (Shane, 28 Nov)
+  function planeable_(name){ return /\bsolid\b/i.test(String(name||'')) && matThick_(name)!=null; }      // solid wood: bought at that thickness, may be planed thinner
   function matThick_(name){ var t=String(name||''), m=/^\s*(\d+(?:\.\d+)?)\s*mm\b/i.exec(t) || /-\s*(\d+(?:\.\d+)?)\s*mm\s*$/i.exec(t); return m ? Number(m[1]) : null; }
   // Designs use rate card materials only (Shane, 15 Dec 2026: "the design can only use materials in the rate card").
   // Every material / edging box is a dropdown of the rate card's materials; a name saved before this (or a default that
@@ -10064,7 +10071,9 @@
       } else {
         sec.fields.forEach(function(f){ var p=(sec.path?sec.path+'.':'')+f[0], o=f[3]||{}; if(o.show && !o.show(s)) return;
           var lbl=f[1];
-          if(/(^|\.)thickness$/.test(f[0]) && f[2]==='number'){ var mt=matThick_(getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/thickness$/,'material'))); if(mt!=null){ o=Object.assign({}, o, { readonly:true }); lbl=f[1]+' — from the material'; if(getPath_(s,p)!==mt) setPath_(s,p,mt); } }
+          if(/(^|\.)thickness$/.test(f[0]) && f[2]==='number'){ var mt=matThick_(getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/thickness$/,'material'))); var mn=getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/thickness$/,'material')), now=Number(getPath_(s,p));
+            if(mt!=null && planeable_(mn)){ lbl=f[1]+' — finished; bought as '+mt; if(!(now>0) || now>mt) setPath_(s,p,mt); }
+            else if(mt!=null){ o=Object.assign({}, o, { readonly:true }); lbl=f[1]+' — from the material'; if(getPath_(s,p)!==mt) setPath_(s,p,mt); } }
           if(/(^|\.)colour$/.test(f[0]) && f[2]==='text'){ var cm=getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/colour$/,'material')); var ck=colourKind_(cm); if(ck!=='text'){ form += colourSelectHtml_(p, lbl, getPath_(s,p), ck==='niemann'); return; } }
           form += fieldHtml_(p, lbl, f[2], getPath_(s,p), o); });
       }
@@ -10087,11 +10096,18 @@
       else if(path==='revNote'){ s.revisions[s.revisions.length-1].note=v; }
       else if(type==='number'){ setPath_(s, path, v==='' ? null : Number(v)); }
       else if(type==='intlist'){ setPath_(s, path, v.split(/[,\s]+/).filter(Boolean).map(function(x){ return Math.max(0, parseInt(x,10)||0); })); }
-      else setPath_(s, path, v);
+      else { var before=getPath_(s, path); setPath_(s, path, v); }
       if(el.dataset.mat) el.classList.toggle('dsg-mat-off', !!v && !matRate_(v, el.dataset.mat));
       if(/(^|\.)material$/.test(path)){                                  // the material sets the thickness
         var base=path.replace(/material$/,''), t=matThick_(v), th=formEl.querySelector('[data-path="'+base+'thickness"]');
-        if(th && t!=null){ setPath_(s, base+'thickness', t); th.value=String(t); if(th.tagName==='INPUT'){ th.readOnly=true; th.classList.add('dsg-from-mat'); } }
+        if(th && t!=null){
+          var plane=planeable_(v), had=Number(getPath_(s, base+'thickness')), was=matThick_(before);
+          // solid to solid: a planed size stays when this is the size it is bought in (23 mm in 25 mm stock)
+          var rt=(rates||[]).find(function(x){ return x.category==='material' && x.name===v; }), fit=plane && planeable_(before) && had>0 && had<=t ? stockThicknessFor_(rt, had) : null;
+          var keep=plane && planeable_(before) && had>0 && had<=t && (was===t || !!(fit && fit.thicknessMm===t));
+          if(!keep) setPath_(s, base+'thickness', t); th.value=String(keep?had:t);
+          if(th.tagName==='INPUT'){ th.readOnly=!plane; th.classList.toggle('dsg-from-mat', !plane); var tl=th.closest('.field,label'); tl=tl&&(tl.querySelector('.label')||tl.querySelector('span')); if(tl) tl.textContent=tl.textContent.split(' — ')[0]+(plane?' — finished; bought as '+t:' — from the material'); th.title=plane?'':'Set by the material'; }
+        }
         else if(th && th.tagName==='INPUT'){ th.readOnly=false; th.classList.remove('dsg-from-mat'); }
       }
       markDesignDirty_();
@@ -10207,7 +10223,7 @@
   function renderPartsUi_(){
     if(!design_ || !document.getElementById('dsg-parts')) return;
     var s=partsSpec_();
-    rowsTable_('dsg-mats', s[partKeys_().mats], [['code','Ref','text',38],['material','Material (from the rate card; the mm is its thickness)','mat',150],['colour','Colour','text',110,'dsg-colour-list'],['finish','Finish','text',70]], 'Add a material',
+    rowsTable_('dsg-mats', s[partKeys_().mats], [['code','Ref','text',38],['material','Material (from the rate card; the mm is its thickness, solid wood may be planed thinner)','mat',150],['colour','Colour','text',110,'dsg-colour-list'],['finish','Finish','text',70]], 'Add a material',
       function(l){ var all=pieceAll_().materials.concat(l), n=1; while(all.some(function(x){ return x.code==='M'+n; })) n++; return { code:'M'+n, material:'', colour:'', finish:'' }; });
     rowsTable_('dsg-hw', s.hardware, [['code','Ref','text',38],['qty','Qty','number',46],['item','Item','text',150]], 'Add hardware',
       function(l){ var n=1; while(l.some(function(x){ return x.code==='H'+n; })) n++; return { code:'H'+n, qty:1, item:'' }; });

@@ -898,7 +898,7 @@
     out += tpl.clientViews(s, m);
     // bottom band: materials, hardware, notes
     out += line(M, BAND_Y, TB_X, BAND_Y, 0.5);
-    var mats = m.materials.map(function (x) { return [x.code, x.material, x.colour || '', x.finish || 'to confirm']; });
+    var mats = m.materials.map(function (x) { return [x.code, x.material + planedTo(m, x), x.colour || '', x.finish || 'to confirm']; });
     out += text(14, BAND_Y + 5.5, 'MATERIALS & FINISHES', 2.6, { weight: 'bold' });
     out += table(14, BAND_Y + 10, [{ title: 'REF', w: 8 }, { title: 'MATERIAL', w: 34 }, { title: 'COLOUR', w: 27 }, { title: 'FINISH', w: 26 }], mats, { boldFirst: true, size: 2.1, rowH: 3.5, wrap: true });
     out += line(110, BAND_Y, 110, PAGE_H - M, 0.3);
@@ -2761,6 +2761,14 @@
     var t = String(name || ''), m = /^\s*(\d+(?:\.\d+)?)\s*mm\b/i.exec(t) || /-\s*(\d+(?:\.\d+)?)\s*mm\s*$/i.exec(t);
     return m ? Number(m[1]) : null;
   }
+  // Solid wood is bought at the material's thickness and may be planed thinner (Shane, 28 Dec 2026: "we buy the solid as 25mm
+  // and pay for it as 25mm but we plane it down to 23mm"). Boards and veneers stay exactly their own thickness.
+  function planeable(name) { return /\bsolid\b/i.test(String(name || '')) && matThick(name) != null; }
+  function planedTo(m, x) {                              // ", planed to 23 mm" for a material on the drawing, from its parts
+    if (!planeable(x.material)) return '';
+    var t = matThick(x.material), o = {}; (m.parts || []).forEach(function (p) { if (p.code === x.code && p.thickness > 0 && p.thickness < t - 0.01) o[p.thickness] = 1; });
+    var l = Object.keys(o).sort(function (a, b) { return a - b; }); return l.length ? ', planed to ' + l.join(' / ') + ' mm' : '';
+  }
   function checkThickness(spec) {
     (function walk(o) {
       if (!o || typeof o !== 'object') return;
@@ -2768,7 +2776,8 @@
       var th = Number(o.thickness);
       if (o.material != null && o.thickness != null && o.thickness !== '' && th > 0) {
         var t = matThick(o.material);
-        if (t != null && Math.abs(t - th) > 0.01) throw new Error(o.material + ' is ' + t + ' mm thick, but its thickness is set to ' + th + '. Pick a ' + th + ' mm material, or use ' + t + '.');
+        if (t != null && planeable(o.material) && th > t + 0.01) throw new Error(o.material + ' is bought ' + t + ' mm thick, so it can\'t be ' + th + ' mm. Pick a thicker size, or make it ' + t + ' or less.');
+        if (t != null && !planeable(o.material) && Math.abs(t - th) > 0.01) throw new Error(o.material + ' is ' + t + ' mm thick, but its thickness is set to ' + th + '. Pick a ' + th + ' mm material, or use ' + t + '.');
       }
       Object.keys(o).forEach(function (k) { if (k !== 'revisions' && k !== 'parts' && k !== 'extraParts') walk(o[k]); });
     })(spec);
@@ -2821,7 +2830,7 @@
       q.mat = mats[q.code];
       var mt = matThick(q.mat.material), md = Math.min(q.w, q.h, q.d);
       if (q.shape === 'profile') { var pr0 = profileRect(q.profile), ln0 = [q.w, q.h, q.d][{ x: 0, y: 1, z: 2 }[q.axis]]; md = Math.round(Math.min(ln0, pr0.a, pr0.b) * 10) / 10; }
-      if (mt != null && Math.abs(mt - md) > 0.01) throw new Error(who + ': it is ' + md + ' thick, but ' + q.mat.material + ' is ' + mt + ' mm. Change the part to ' + mt + ', or give it a ' + md + ' mm material.');
+      if (mt != null && Math.abs(mt - md) > 0.01 && !(planeable(q.mat.material) && md < mt)) throw new Error(who + ': it is ' + md + ' thick, but ' + q.mat.material + ' is ' + mt + ' mm. Change the part to ' + mt + ', or give it a ' + md + ' mm material.');
       q.lo = [q.x, q.y, q.z]; q.hi = [q.x + q.w, q.y + q.h, q.z + q.d];
       return q;
     });
@@ -3365,7 +3374,7 @@
     if (cane) {
       // seat frame (Shane, 29 Nov, Grace Bench): rails on edge round the outside, dividers between the cane panels,
       // the cane 2 below the top; the rail width is the frame material's thickness
-      var rw = matThick(tp.material) || famNum(tp.thickness, 23), np = Math.max(1, Math.round(famNum(tp.panels, 3))), iw = W - 2 * rw - (np - 1) * rw, cd = D - 2 * rw;
+      var rw = (planeable(tp.material) && famNum(tp.thickness, 0) > 0 ? famNum(tp.thickness, 0) : matThick(tp.material)) || famNum(tp.thickness, 23), np = Math.max(1, Math.round(famNum(tp.panels, 3))), iw = W - 2 * rw - (np - 1) * rw, cd = D - 2 * rw;
       var pw = typeof tp.panelWidths === 'string' ? tp.panelWidths.split(/[,\s]+/).filter(Boolean).map(Number) : (tp.panelWidths || []).map(Number);
       if (pw.length !== np) pw = split(iw, np);
       else if (Math.abs(pw.reduce(function (a, b) { return a + b; }, 0) - iw) > 1) throw new Error('The cane panels add up to ' + pw.reduce(function (a, b) { return a + b; }, 0) + ' but ' + Math.round(iw * 10) / 10 + ' fits between the rails (blank = equal)');
@@ -3575,6 +3584,6 @@
     return { model: m, svgs: svgs };
   }
 
-  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
+  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, planeable: planeable, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BattenDrawings = api;
 })(this);
