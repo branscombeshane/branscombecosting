@@ -898,7 +898,7 @@
     out += tpl.clientViews(s, m);
     // bottom band: materials, hardware, notes
     out += line(M, BAND_Y, TB_X, BAND_Y, 0.5);
-    var mats = m.materials.map(function (x) { return [x.code, x.material + planedTo(m, x), x.colour || '', x.finish || 'to confirm']; });
+    var mats = m.materials.map(function (x) { return [x.code, x.material + planedTo(m, x), x.colour || openColour(s), x.finish || openWord(s)]; });
     out += text(14, BAND_Y + 5.5, 'MATERIALS & FINISHES', 2.6, { weight: 'bold' });
     out += table(14, BAND_Y + 10, [{ title: 'REF', w: 8 }, { title: 'MATERIAL', w: 34 }, { title: 'COLOUR', w: 27 }, { title: 'FINISH', w: 26 }], mats, { boldFirst: true, size: 2.1, rowH: 3.5, wrap: true });
     out += line(110, BAND_Y, 110, PAGE_H - M, 0.3);
@@ -914,6 +914,10 @@
     return svgDoc(out);
   }
 
+  // A range product (R1, R2...) has no colours of its own: they are chosen with each order (Shane, 28 Dec 2026).
+  function openWord(s) { return /^R\d+$/.test(String(s.job || '').trim()) ? 'per order' : 'to confirm'; }
+  function openColour(s) { return openWord(s) === 'per order' ? 'per order' : ''; }
+
   function sheetWorkshop(s, m, tpl, sheetNo, sheetCount, stamp) {
     var f = frame(s, sheetNo || 2, sheetCount || m.sheetCount || 2, stamp || 'WORKSHOP · FOR PRODUCTION', '#7a4b1f');
     var out = f.svg, x = f.x, w = f.w, y = f.y + 2;
@@ -926,7 +930,7 @@
     var fy = hy + 7 + 3.6 * (m.totals.length + 1) + 4;
     out += text(x, fy, 'FINISHING', 2.4, { weight: 'bold' });
     out += table(x, fy + 5, [{ title: 'REF', w: 8 }, { title: 'COLOUR', w: (w - 8) / 2 }, { title: 'FINISH', w: (w - 8) / 2 }],
-      m.materials.map(function (x2) { return [x2.code, x2.colour || '', x2.finish || 'to confirm']; }), { size: 2.1, rowH: 3.6, boldFirst: true, wrap: true });
+      m.materials.map(function (x2) { return [x2.code, x2.colour || openColour(s), x2.finish || openWord(s)]; }), { size: 2.1, rowH: 3.6, boldFirst: true, wrap: true });
     out += tpl.workshopViews(s, m);
     // cutting list
     out += line(M, BAND_Y - 22, TB_X, BAND_Y - 22, 0.5);

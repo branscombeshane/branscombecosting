@@ -576,6 +576,7 @@
   .ord-diff{ border-left:4px solid var(--amber); background:var(--amber-soft); padding:8px 12px; font-size:14px; margin:0 0 12px; white-space:normal; }
   .ord-price{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; border:1px solid var(--line); background:var(--accent-soft); padding:10px 14px; margin-top:14px; }
   .ord-price b{ font-size:18px; }
+  .ord-fin-row{ border-top:1px solid var(--line); padding:8px 0; } .ord-fin-row .field{ flex:1; min-width:180px; } .ord-fin-row .field-row{ align-items:flex-start; }
   .ord-prod{ border:1px solid var(--line); padding:12px 14px; margin-top:14px; }
   /* phones: the menu goes above the page as rows of buttons, so the page gets the full width */
   @media (max-width:760px){
@@ -1304,7 +1305,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-28.11"></script>
+<script src="batten-drawings.js?v=2026-12-28.13"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1404,7 +1405,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-28.12';
+  var BATTEN_VERSION = '2026-12-28.13';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -2979,6 +2980,11 @@
   // ================= JOB / LINE ITEMS =================
   // Pure: turns an extraction (a read drawing, or a design through designToExtraction_) into {lineItems, flags}
   // against the CURRENT rate card, for ONE piece; designLines_ makes it the whole quantity.
+  function matLineText_(m){                                                 // a material line's wording: name — colour, finish
+    var same=isStone_(m.description) && m.colour && m.description.toLowerCase().indexOf(String(m.colour).toLowerCase())!==-1;
+    return m.description+(m.colour && !same ? ' — '+m.colour : '');
+  }
+  function finishNotes_(model){ return 'Finishes: '+model.materials.map(function(x){ return x.code+' '+x.material+' — '+[x.colour, x.finish||'finish to confirm'].filter(Boolean).join(', '); }).join('; ')+'.'; }
   function buildBomFromExtraction_(data){
     data = data || {};
     var lineItems = [];
@@ -3044,7 +3050,7 @@
     (data.materials||[]).forEach(function(m){
       if(isStone_(m.description)){                                         // size only: no price, no rate, no finish or labour
         var sq=0, unsized=!(m.components||[]).length; (m.components||[]).forEach(function(c){ var a=c.shape==='round' ? c.diameter_mm*c.diameter_mm : c.length_mm*c.width_mm; if(a>0) sq+=a/1e6*(c.quantity||1); else unsized=true; });
-        lineItems.push({ id:uid(), type:'material', description:m.description+(m.colour && m.description.toLowerCase().indexOf(String(m.colour).toLowerCase())===-1?' — '+m.colour:''), qty:Math.round(sq*10000)/10000, unit:'m²', wastagePct:0, rateId:null, unitPrice:0, suggestedRateId:null, suggestedScore:null, sizeMissing:unsized });
+        lineItems.push({ id:uid(), type:'material', description:matLineText_(m), qty:Math.round(sq*10000)/10000, unit:'m²', wastagePct:0, rateId:null, unitPrice:0, suggestedRateId:null, suggestedScore:null, sizeMissing:unsized });
         return;
       }
       var matchInfo = linkedRate_(m.rateId, 'material') || (m.rateId==='' ? null : matchRateWithConfidence_('material', m.description, null));
@@ -3246,7 +3252,7 @@
       if(skippedComponents>0){
         volumeFlags.push('"'+m.description+'" — '+skippedComponents+' component'+(skippedComponents>1?'s':'')+' on this material couldn\'t be sized from the drawing (a length, width, diameter or opening dimension was missing) and '+(skippedComponents>1?'were':'was')+' left out of this line\'s quantity entirely — check the drawing by hand and adjust the quantity if needed.');
       }
-      var desc = m.description + (m.colour ? (' — ' + m.colour) : '');
+      var desc = matLineText_(m);
       var qty = 0;
       // sizeMissing marks this line for the BOM table itself (see lineRow) — a 0 quantity
       // sitting quietly in a long table, with a rate already applied so the line total also
@@ -4360,6 +4366,48 @@
       }), 'Adding…').catch(function(err){ modalError_(box, err); });
     });
   }
+  // The colour and finish of every material on a range product, chosen for one order (Shane, 28 Dec 2026: "different orders
+  // will have different colour finishes"). read(q) gives what orderFromRange needs: { M1:{colour,finish} }, the quote's
+  // material lines in their new wording, the finishes note and one line of text for the job; open = wood without a colour.
+  function orderFinishes_(el, designId){
+    return apiRead('getDesign', { id:designId }).then(function(res){
+      if(!res || !res.design || !res.design.spec) throw new Error((res&&res.error)||'The design could not be opened.');
+      var spec=res.design.spec, build=function(s){ return window.BattenDrawings.sheets(s, {}).model; }, model=build(spec), refs={};
+      (function walk(o){ if(!o || typeof o!=='object') return; if(!Array.isArray(o) && o.material!=null && o.code) refs[String(o.code).trim()]=1; Object.keys(o).forEach(function(k){ if(k!=='revisions' && k!=='notes') walk(o[k]); }); })(spec);
+      var rows=model.materials.filter(function(m){ return refs[m.code]; }).map(function(m){ return { code:m.code, material:m.material, kind:m.material ? colourKind_(m.material) : 'text', colour:m.colour||'', finish:m.finish||'' }; });
+      var woods=rows.filter(function(r){ return r.kind==='wood'; }).length;
+      el.innerHTML='<div class="label" style="margin-bottom:4px;">Colour and finish for this order</div>'+rows.map(function(r){
+        var parts=[]; (model.parts||[]).forEach(function(p){ if(p.code===r.code && parts.indexOf(p.name)===-1) parts.push(p.name); });
+        return '<div class="ord-fin-row" data-code="'+esc(r.code)+'"><div class="ord-fin-name"><b>'+esc(r.code)+'</b> '+esc(r.material)+(parts.length?' <span class="sub">'+esc(parts.slice(0,4).join(', ')+(parts.length>4?'…':''))+'</span>':'')+'</div><div class="field-row" style="margin-top:4px;">'+
+          (r.kind==='text' ? '<label class="field dsg-field"><span class="label">'+(isStone_(r.material)?'Which stone':'Colour')+'</span><input type="text" data-colour="text" value="'+esc(r.colour)+'"></label>' : colourSelectHtml_('order.'+r.code+'.colour', 'Colour', r.colour, r.kind==='niemann'))+
+          (r.kind==='niemann' ? '' : '<label class="field dsg-field"><span class="label">Finish</span><input type="text" class="ord-finish" value="'+esc(r.finish)+'" placeholder="'+(r.kind==='wood'?'e.g. oil, or stain + 2 coats matt varnish':'')+'"></label>')+'</div></div>';
+      }).join('')+(woods>1?'<button type="button" class="btn small" id="ord-fin-same" style="margin-top:8px;">Use the first wood colour and finish on all wood</button>':'')+
+        '<div class="sub" style="margin-top:8px;">Goes on this order\'s drawing, quote and production card. The price does not change with the colour.</div>';
+      var rowEl=function(r){ return el.querySelector('.ord-fin-row[data-code="'+r.code+'"]'); };
+      var val=function(r){ var d=rowEl(r), f=d.querySelector('.ord-finish'); return { colour:d.querySelector('[data-colour]').value.trim(), finish:f ? f.value.trim() : '' }; };
+      var same=el.querySelector('#ord-fin-same'); if(same) same.addEventListener('click', function(){
+        var w=rows.filter(function(r){ return r.kind==='wood'; }), v=val(w[0]);
+        w.slice(1).forEach(function(r){ var d=rowEl(r), sel=d.querySelector('[data-colour]'); if(v.colour && ![].some.call(sel.options, function(o){ return o.value===v.colour; })) sel.add(new Option(v.colour, v.colour)); sel.value=v.colour; d.querySelector('.ord-finish').value=v.finish; });
+      });
+      return { read:function(q){
+        var fin={}, open=[], said=[];
+        rows.forEach(function(r){
+          var v=val(r), nc=r.kind==='niemann' ? niemannColour_(v.colour) : null; fin[r.code]=v;
+          if(nc && nc.T && matThick_(r.material)!=null && matThick_(r.material)!==nc.T) throw new Error(nc.name+' comes in '+nc.T+' mm boards, but '+r.code+' is '+r.material+'. Pick another colour, or use Customize for this client to change the board.');
+          if(r.kind!=='text' && !v.colour) open.push(r.code+' '+r.material);
+          if((v.colour || v.finish) && (r.kind!=='text' || v.colour!==r.colour || v.finish!==r.finish)) said.push([r.code, [v.colour, v.finish].filter(Boolean).join(', ')]);
+        });
+        var after=clone_(spec); (function walk(o){ if(!o || typeof o!=='object') return; if(!Array.isArray(o) && o.material!=null && fin[String(o.code||'').trim()]){ var v=fin[String(o.code).trim()]; o.colour=v.colour; o.finish=v.finish; } Object.keys(o).forEach(function(k){ if(k!=='revisions' && k!=='notes') walk(o[k]); }); })(after);
+        var am=build(after), x0=designToExtraction_(spec, model).materials, x1=designToExtraction_(after, am).materials, names={};
+        (q.lineItems||[]).forEach(function(li){                              // wording nobody changed follows the colour
+          if(li.type!=='material' || !li.srcKey || (li.srcDesc && li.srcDesc!==li.description)) return;
+          for(var i=0;i<x0.length;i++) if(matLineText_(x0[i])===li.description){ var t=matLineText_(x1[i]); if(t!==li.description) names[li.id]=t; return; }
+        });
+        var one=said.length && said.every(function(x){ return x[1]===said[0][1]; });
+        return { open:open, body:{ finishes:fin, lineNames:names, finishNotes:finishNotes_(am), colour:one ? said[0][1] : said.map(function(x){ return x.join(' '); }).join('; ') } };
+      } };
+    });
+  }
   function openNewOrder_(e){
     var own=isOwn_(e), q=e.quote, one=computeTotals(atTodaysRates_(q)).total, sug=suggestProductionSections_(q), ps=q.productionSections||[];
     if(ps.length){ sug={ woodwork:ps.indexOf('woodwork')!==-1, steel:ps.indexOf('steel')!==-1, upholstery:ps.indexOf('upholstery')!==-1, finish:ps.indexOf('spray')!==-1?'spray':'oil_varnish' }; }
@@ -4368,18 +4416,26 @@
     var warn=quoteWarnHtml_(atTodaysRates_(q));
     var box=jobModal_('<h2 style="margin:0 0 6px;">New order: '+esc(e.product)+'</h2><div class="sub" style="margin-bottom:12px;">'+esc(e.client)+' · '+esc([sizeText_(q),q.colour].filter(Boolean).join(' · '))+'. The original in the range stays as it is.</div>'+(warn?'<div class="job-warn">'+warn+'</div>':'')+
       (own?'<div class="field" style="margin:14px 0;"><span class="label">Client *</span><input type="text" id="ord-client" class="client-box" autocomplete="off" placeholder="Who is it for?" value="'+esc(rangeFor_ && jobsQuery_===rangeFor_ ? rangeFor_ : '')+'"><div id="ord-client-hint" class="client-hint" role="status"></div></div>':'')+
-      '<div class="field-row"><div class="field" style="min-width:90px;width:90px;"><span class="label">Quantity *</span><input type="number" id="ord-qty" min="1" step="1" value="1"></div><div class="field" style="flex:1;"><span class="label">Colour</span><input type="text" id="ord-colour" value="'+esc(q.colour||'')+'"></div></div>'+
+      '<div class="field-row"><div class="field" style="min-width:90px;width:90px;"><span class="label">Quantity *</span><input type="number" id="ord-qty" min="1" step="1" value="1"></div>'+(e.design?'':'<div class="field" style="flex:1;"><span class="label">Colour and finish</span><input type="text" id="ord-colour" value="'+esc(q.colour||'')+'"></div>')+'</div>'+
+      (e.design?'<div class="ord-prod" id="ord-fin"><div class="status-msg thinking" style="margin:0;">Loading the materials…</div></div>':'')+
       '<div class="field" style="margin-top:14px;"><span class="label">What is different on this order</span><textarea id="ord-changes" rows="2" placeholder="e.g. black handles, 50 mm shorter. Printed on the drawing and shown on the production card."></textarea></div>'+
       '<div class="ord-price"><span class="label">Price excl. VAT, '+(q.fixedPrice?'fixed price':'today\'s rate card')+'</span><b id="ord-total"></b></div>'+
       (isOwner_()?'<div class="ord-prod"><div class="label" style="margin-bottom:8px;">For production</div><div class="field-row" style="margin-top:0;"><div class="field"><span class="label">Due date</span><input type="date" id="ord-due" min="'+todayYmd_()+'"></div><div class="field"><span class="label">Made by</span><select id="ord-joiner">'+joinerOptionsHtml_()+'</select></div></div>'+
         '<div class="field-row" style="margin-top:10px;">'+chk('woodwork','Woodwork')+chk('steel','Steel shop')+chk('upholstery','Upholstery')+'</div><div class="field-row" style="margin-top:4px;">'+rad('spray','Spraying')+rad('oil_varnish','Oiling &amp; varnish')+'</div></div>':'')+
       '<div class="job-modal-status"></div><div class="field-row">'+(isOwner_()?'<button type="button" class="btn primary" data-mode="production">Put into production</button>':'')+'<button type="button" class="btn'+(isOwner_()?'':' primary')+'" data-mode="quote">Send a quote first</button>'+
-        (e.design?'<button type="button" class="btn" data-mode="design">Change the design first</button>':'')+'<button type="button" class="btn ghost job-modal-close">Cancel</button></div>'+
+        (e.design?'<button type="button" class="btn" data-mode="design">Customize for this client</button>':'')+'<button type="button" class="btn ghost job-modal-close">Cancel</button></div>'+
       (isOwner_()?'<div class="sub" style="margin-top:10px;">Straight into production makes nothing in Sage. For a Sage quote, and the invoice that follows it, use "Send a quote first".</div>':''));
+    var fin=null;                                                           // colours and finishes for this order, per material of the design
+    if(e.design){
+      box.querySelectorAll('[data-mode]').forEach(function(x){ x.disabled=true; });
+      orderFinishes_($id_('ord-fin'), e.design.id).then(function(f){ fin=f; }).catch(function(err){
+        var el=$id_('ord-fin'); if(el) el.innerHTML='<div class="flag" style="margin:0;">⚠ Couldn\'t load the materials ('+esc((err&&err.message)||err)+'). Close this and try again, or make the order and pick the colours on its Design tab.</div>';
+      }).then(function(){ box.querySelectorAll('[data-mode]').forEach(function(x){ x.disabled=false; }); });
+    }
     function show(){ var n=Math.round(Number($id_('ord-qty').value)||0); $id_('ord-total').textContent = n>0 ? money(one*n)+(n>1?'  ('+money(one)+' each)':'') : '–'; }
     $id_('ord-qty').addEventListener('input', show); show(); if(own) clientHint_($id_('ord-client'));
     box.querySelectorAll('[data-mode]').forEach(function(btn){ btn.addEventListener('click', function(){
-      var mode=btn.dataset.mode, n=Number($id_('ord-qty').value), b={ jobId:q.id, quantity:n, colour:$id_('ord-colour').value, changes:$id_('ord-changes').value, mode:mode };
+      var mode=btn.dataset.mode, n=Number($id_('ord-qty').value), b={ jobId:q.id, quantity:n, colour:$id_('ord-colour') ? $id_('ord-colour').value : '', changes:$id_('ord-changes').value, mode:mode };
       if(own){ b.customerName=$id_('ord-client').value.trim(); if(!b.customerName || clientKey_(b.customerName)===clientKey_(OWN_CLIENT_)){ $id_('ord-client').focus(); return modalError_(box, 'Fill in which client this order is for.'); } }
       if(!(n>=1) || n!==Math.round(n)) return modalError_(box, 'Fill in how many, as a whole number.');
       if(mode==='production'){
@@ -4387,6 +4443,11 @@
         if(!b.customDueDate) return modalError_(box, 'Pick the due date.');
         if(!b.assignedJoiner) return modalError_(box, (settings.joiners||[]).length ? 'Pick who makes it.' : 'Add a joiner in Admin first, then pick who makes it.');
         var secs=[]; box.querySelectorAll('.ord-sec:checked').forEach(function(x){ secs.push(x.value); }); var f=box.querySelector('.ord-fin:checked'); if(f) secs.push(f.value); b.sections=secs.join(',');
+      }
+      if(fin){
+        try { var got=fin.read(q); } catch(err){ return modalError_(box, err); }
+        if(got.open.length && mode==='production' && !confirm('No colour chosen for '+got.open.join(', ')+'.\n\nPut it into production anyway? The workshop drawing will say "to confirm".')) return;
+        Object.assign(b, got.body);
       }
       box.querySelectorAll('[data-mode]').forEach(function(x){ if(x!==btn) x.disabled=true; });
       withBusy_(btn, jobAction_('orderFromRange', b).then(function(r){
@@ -4681,7 +4742,7 @@
             if(!ok){ applyJobTab_('design'); return reject(null); }
             var qty=design_.range?1:Number(s.quantity)||1;
             resolve({ bom:designLines_(d, qty), data:d, qty:qty, key:designCostKey_(s, out.model, design_.range),
-              notes:'Finishes: '+out.model.materials.map(function(x){ return x.code+' '+x.material+' — '+[x.colour, x.finish||'finish to confirm'].filter(Boolean).join(', '); }).join('; ')+'.' });
+              notes:finishNotes_(out.model) });
           });
         };
         var rows=designRateRows_(data, out.model);
@@ -9984,19 +10045,19 @@
   }
   function niemannColourValues_(){ var out=[]; NIEMANN_RANGES_.forEach(function(r){ r.colours.forEach(function(c){ out.push('Niemann '+r.range+' - '+c[0]); }); }); return out; }
   function isWoodMat_(m){ return /oak|wood|veneer|walnut|\bash\b|beech|maple|cherry|teak|timber|ply|pine|iroko|meranti|saligna|kiaat|sapele|birch/i.test(String(m||'')) && !/mdf|melamine|laminate/i.test(String(m||'')); }
-  function colourSelectHtml_(path, label, value, niemann){
-    var v=String(value==null?'':value);
+  function colourSelectHtml_(path, label, value, niemann, blank){
+    blank=esc(blank||'Choose colour'); var v=String(value==null?'':value);
     if(niemann){                                                     // a Niemann board comes in its own colours, already finished
       var nk=v==='' || niemannColourValues_().indexOf(v)>=0;
       return '<label class="field dsg-field"><span class="label">'+esc(label)+' (Niemann)</span><select data-path="'+esc(path)+'" data-type="select" data-colour="niemann">'+
-        '<option value=""'+(v===''?' selected':'')+'>Choose colour</option>'+(nk?'':'<option value="'+esc(v)+'" selected>'+esc(v)+' (as saved)</option>')+
+        '<option value=""'+(v===''?' selected':'')+'>'+blank+'</option>'+(nk?'':'<option value="'+esc(v)+'" selected>'+esc(v)+' (as saved)</option>')+
         NIEMANN_RANGES_.map(function(r){ return '<optgroup label="'+esc(r.range+(r.size?' · '+r.size:''))+'">'+r.colours.map(function(c){ var o='Niemann '+r.range+' - '+c[0];
           return '<option value="'+esc(o)+'"'+(v===o?' selected':'')+'>'+esc(c[0]+(c[2] && c[2]!==r.size?' · '+c[2]:'')+(c[1]?' ('+c[1]+')':''))+'</option>'; }).join('')+'</optgroup>'; }).join('')+'</select>'+
         (function(){ var nc=niemannColour_(v); return nc ? '<span class="sub" style="display:block;margin-top:3px;">Board '+esc(nc.size || 'size not given on Niemann\'s site')+'</span>' : ''; })()+'</label>';
     }
     var known=v==='' || v==='Natural, no colour' || FINISH_BRANDS_.some(function(b){ return b.colours.some(function(c){ return v===b.brand+' - '+c; }); });
     var h='<label class="field dsg-field"><span class="label">'+esc(label)+'</span><select data-path="'+esc(path)+'" data-type="select" data-colour="wood">'+
-      '<option value=""'+(v===''?' selected':'')+'>Choose colour</option><option'+(v==='Natural, no colour'?' selected':'')+'>Natural, no colour</option>'+
+      '<option value=""'+(v===''?' selected':'')+'>'+blank+'</option><option'+(v==='Natural, no colour'?' selected':'')+'>Natural, no colour</option>'+
       (known?'':'<option value="'+esc(v)+'" selected>'+esc(v)+' (as saved)</option>');
     FINISH_BRANDS_.forEach(function(b){
       h+='<optgroup label="'+esc(b.brand)+'">'+b.colours.map(function(c){ var o=b.brand+' - '+c; return '<option value="'+esc(o)+'"'+(v===o?' selected':'')+'>'+esc(c)+'</option>'; }).join('')+'</optgroup>';
@@ -10102,7 +10163,7 @@
       '<div class="dsg-split"><div class="dsg-form" id="dsg-form"></div><div class="dsg-preview"><div id="dsg-preview-msg"></div><div id="dsg-sheets"></div></div></div>';
     host.innerHTML = html;
     var form='';
-    form += '<div class="dsg-sec"><h3>Job</h3>'+DESIGN_JOB_FIELDS_.filter(function(f){ return !(design_.range && f[0]==='quantity'); }).map(function(f){ var h=fieldHtml_(f[0], f[1], f[2], getPath_(s,f[0])); return f[0]==='job' ? h.replace('<input ', '<input readonly class="dsg-from-mat" title="Given by Batten when the design is first saved; it never changes" placeholder="Given when you save" ') : h; }).join('')+'</div>';
+    form += '<div class="dsg-sec"><h3>Job</h3>'+DESIGN_JOB_FIELDS_.filter(function(f){ return !(design_.range && f[0]==='quantity'); }).map(function(f){ var h=fieldHtml_(f[0], f[1], f[2], getPath_(s,f[0])); return f[0]==='job' ? h.replace('<input ', '<input readonly class="dsg-from-mat" title="Given by Batten when the design is first saved; it never changes" placeholder="Given when you save" ') : h; }).join('')+(design_.range?'<div class="sub" style="margin-top:8px;">Leave the colours and finishes below open: they are chosen with each order.</div>':'')+'</div>';
     t.sections.forEach(function(sec){
       if(sec.show && !sec.show(s)) return;
       form += '<div class="dsg-sec"><h3>'+esc(sec.title)+'</h3>';
@@ -10116,7 +10177,7 @@
           if(/(^|\.)thickness$/.test(f[0]) && f[2]==='number'){ var mt=matThick_(getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/thickness$/,'material'))); var mn=getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/thickness$/,'material')), now=Number(getPath_(s,p));
             if(mt!=null && planeable_(mn)){ lbl=f[1]+' — finished; bought as '+mt; if(!(now>0) || now>mt) setPath_(s,p,mt); }
             else if(mt!=null){ o=Object.assign({}, o, { readonly:true }); lbl=f[1]+' — from the material'; if(getPath_(s,p)!==mt) setPath_(s,p,mt); } }
-          if(/(^|\.)colour$/.test(f[0]) && f[2]==='text'){ var cm=getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/colour$/,'material')); var ck=colourKind_(cm); if(ck!=='text'){ form += colourSelectHtml_(p, lbl, getPath_(s,p), ck==='niemann'); return; } }
+          if(/(^|\.)colour$/.test(f[0]) && f[2]==='text'){ var cm=getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/colour$/,'material')); var ck=colourKind_(cm); if(ck!=='text'){ form += colourSelectHtml_(p, lbl, getPath_(s,p), ck==='niemann', design_.range?'Chosen with each order':''); return; } }
           form += fieldHtml_(p, lbl, f[2], getPath_(s,p), o); });
       }
       form += '</div>';
