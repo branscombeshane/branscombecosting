@@ -1305,7 +1305,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-28.13"></script>
+<script src="batten-drawings.js?v=2026-12-28.14"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1405,7 +1405,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-28.13';
+  var BATTEN_VERSION = '2026-12-28.14';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -10126,6 +10126,35 @@
     m.innerHTML=matOptionsHtml_(m.dataset.mat, m.value, g.value);
     m.focus();
   });
+  // Knobs, handles, openers and runners come from the rate card's hardware too (Shane, 28 Dec 2026: "doesn't ask which knob to
+  // choose from rate card"). The box lists its own kind first (by subcategory or name), then the other hardware. A name that is
+  // not on the rate card (the standard "Knob", an older design) stays, in red, until one is picked; it never blocks anything.
+  var HW_KINDS_={ runner:[/runner/i,'Choose the runner'], handle:[/handle|knob|pull/i,'Choose the knob / handle'], push:[/push/i,'Choose the opener'] };
+  function hwKindFor_(path, s){
+    if(path==='runners.item') return 'runner';
+    if(path==='handles.item') return 'handle';
+    if(path==='openers.item') return (s.openers||{}).type==='pushToOpen' ? 'push' : (s.openers||{}).type==='none' ? '' : 'handle';
+    return path==='openers.slattedItem' || path==='openers.housing' ? 'push' : '';
+  }
+  function hwPool_(){ return (rates||[]).filter(function(r){ return r.category==='hardware' && r.name; }).sort(function(a,b){ return a.name.localeCompare(b.name); }); }
+  function hwRate_(name){ var n=normalize(name||''); return n ? hwPool_().filter(function(r){ return normalize(r.name)===n; })[0]||null : null; }
+  function hwOff_(v){ return !!v && !!(rates && rates.length) && !hwRate_(v); }
+  function hwOptionsHtml_(kind, v){
+    v=v==null?'':String(v); if(!(rates && rates.length)) return '<option value="'+esc(v)+'" selected>'+esc(v||'Loading the rate card…')+'</option>';
+    var known=hwRate_(v), k=HW_KINDS_[kind], mine=[], rest=[];
+    hwPool_().forEach(function(r){ (k[0].test(r.name) || k[0].test(r.subcategory||'') ? mine : rest).push(r); });
+    var opt=function(r){ return '<option value="'+esc(r.name)+'"'+(known && known.id===r.id?' selected':'')+'>'+esc(r.name)+'</option>'; };
+    return (known?'':'<option value="'+esc(v)+'" selected>'+(v?esc(v)+' (not on the rate card)':k[1]+'…')+'</option>')+mine.map(opt).join('')+
+      (rest.length?'<optgroup label="Other hardware">'+rest.map(opt).join('')+'</optgroup>':'');
+  }
+  function hwSelectHtml_(kind, v, path){
+    var off=hwOff_(v);
+    return '<select data-path="'+esc(path)+'" data-type="text" data-hw="'+kind+'"'+(off?' class="dsg-mat-off"':'')+'>'+hwOptionsHtml_(kind, v)+'</select>'+
+      '<span class="sub dsg-hw-note" style="margin-top:3px;display:'+(off?'block':'none')+';">'+HW_KINDS_[kind][1]+' from the rate card. Not there? Add it under Rate card, Hardware.</span>';
+  }
+  function runnerMm_(name){ var m=/(\d{3})\s*mm/i.exec(String(name||'')); return m ? Number(m[1]) : null; }
+  // the drawer boxes follow the runner: 350 mm runner = 340 mm box where the design asks for a box length
+  function setRunnerLength_(s, mm){ if(!mm || !s.runners) return; if('length' in s.runners) s.runners.length=mm; if('boxLength' in s.runners) s.runners.boxLength=mm-10; }
   // names the design uses that are not rate card materials (only what is really drawn: hidden options don't count)
   function designOffCard_(data){
     var out=[]; (data.materials||[]).forEach(function(m){ if(!isStone_(m.description) && !matRate_(m.description, m.unitHint==='m'?'edging':'material') && out.indexOf(m.description)===-1) out.push(m.description); });
@@ -10136,11 +10165,12 @@
     if(type==='select') return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span><select data-path="'+esc(path)+'" data-type="select">'+
       (opts.options||[]).map(function(o){ return '<option value="'+esc(o[0])+'"'+(String(v||opts.options[0][0])===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select></label>';
     var matKind = type==='text' && /(^|\.)(material|edging)$/.test(path) && path!=='stoneTop.material' && !(opts||{}).readonly ? (/edging$/.test(path) ? 'edging' : 'material') : null;
-    var input = matKind
+    var hwKind = type==='text' && design_ ? hwKindFor_(path, design_.spec) : '';
+    var input = hwKind ? hwSelectHtml_(hwKind, v, path) : matKind
       ? matSelectHtml_(matKind, v, 'data-path="'+esc(path)+'" data-type="text"')
       : type==='textarea'
       ? '<textarea data-path="'+esc(path)+'" data-type="'+type+'" rows="3">'+esc(v)+'</textarea>'
-      : '<input type="'+(type==='number'?'number':'text')+'" data-path="'+esc(path)+'" data-type="'+type+'" value="'+esc(v)+'"'+(type==='number'?' step="any"':'')+((opts||{}).readonly?' readonly title="Set by the material" class="dsg-from-mat"':'')+(type==='text' && /(^|\.)(material|edging)$/.test(path)?' list="dsg-mat-list" autocomplete="off"':'')+(/finish$/.test(path)?' placeholder="e.g. oil, or stain + 2 coats matt varnish"':'')+'>';
+      : '<input type="'+(type==='number'?'number':'text')+'" data-path="'+esc(path)+'" data-type="'+type+'" value="'+esc(v)+'"'+(type==='number'?' step="any"':'')+((opts||{}).readonly?' readonly title="Set by the material" class="dsg-from-mat"':'')+(type==='text' && /(^|\.)(material|edging)$/.test(path)?' list="dsg-mat-list" autocomplete="off"':'')+(type==='text' && /(leg|top|clip|insert|other)Item$|(^|\.)hanging$/.test(path)?' list="dsg-hw-list" autocomplete="off"':'')+(/finish$/.test(path)?' placeholder="e.g. oil, or stain + 2 coats matt varnish"':'')+'>';
     return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span>'+input+(path==='stoneTop.material'?'<span class="sub" style="display:block;margin-top:4px;">Type any stone. It is not in the price: charge it separately.</span>':'')+'</label>';
   }
   function renderDesignEditor_(){
@@ -10185,7 +10215,7 @@
     form += '<div class="dsg-sec"><h3>Client &amp; notes</h3>'+fieldHtml_('informationFromClient','Information from client','textarea',s.informationFromClient)+
       fieldHtml_('notesText','Notes (one per line)','textarea',(s.notes||[]).join('\n'))+
       fieldHtml_('revNote','This revision ('+(rev.rev||'A')+'): what changed','text',rev.note)+'</div>';
-    form += '<datalist id="dsg-mat-list"></datalist>';
+    form += '<datalist id="dsg-mat-list"></datalist><datalist id="dsg-hw-list"></datalist>';
     form += '<datalist id="dsg-colour-list">'+['Natural, no colour'].concat(FINISH_BRANDS_.reduce(function(a,b){ return a.concat(b.colours.map(function(c){ return b.brand+' - '+c; })); }, []), niemannColourValues_()).map(function(o){ return '<option value="'+esc(o)+'">'; }).join('')+'</datalist>';
     var formEl=document.getElementById('dsg-form');
     formEl.innerHTML=form;
@@ -10220,6 +10250,16 @@
       if(el.dataset.type==='text' && /(^|\.)material$/.test(el.dataset.path||'')){
         var cEl=formEl.querySelector('[data-path="'+el.dataset.path.replace(/material$/,'colour')+'"]');
         if((cEl && (cEl.tagName==='SELECT' ? cEl.dataset.colour : 'text') !== colourKind_(el.value))){ var fs0=formEl.scrollTop; renderDesignEditor_(); var f3=document.getElementById('dsg-form'); if(f3) f3.scrollTop=fs0; }
+        return;
+      }
+      var lenTyped=el.dataset.path==='runners.length' && runnerMm_((s.runners||{}).item) && Number(el.value)>0;
+      if(el.dataset.hw || lenTyped){                                     // runner and length stay together, whichever is changed
+        var fsh=formEl.scrollTop, foc=el.dataset.path;
+        if(el.dataset.hw==='runner') setRunnerLength_(s, runnerMm_(el.value));
+        if(lenTyped) setRunnerLength_(s, Number(el.value));
+        if(lenTyped) s.runners.item=s.runners.item.replace(/\d{3}(?=\s*mm)/i, String(Number(el.value)));
+        designDirty_=true; renderDesignEditor_(); var fh=document.getElementById('dsg-form'); if(fh) fh.scrollTop=fsh;
+        var hs=document.querySelector('#dsg-form [data-path="'+foc+'"]'); if(hs && el.dataset.hw) try{ hs.focus({ preventScroll:true }); }catch(x){}
         return;
       }
       if(el.dataset.type!=='select') return;
@@ -10265,6 +10305,11 @@
   }
   function fillMatList_(){                 // the material dropdowns: rate card materials only (see matPool_)
     function fill(){
+      var hl=document.getElementById('dsg-hw-list'); if(hl) hl.innerHTML=hwPool_().map(function(r){ return '<option value="'+esc(r.name)+'">'; }).join('');
+      document.querySelectorAll('#dsg-form select[data-hw]').forEach(function(sel){
+        var v=getPath_(design_.spec, sel.dataset.path), off=hwOff_(v); sel.innerHTML=hwOptionsHtml_(sel.dataset.hw, v);
+        sel.classList.toggle('dsg-mat-off', off); var nt=sel.parentNode.querySelector('.dsg-hw-note'); if(nt) nt.style.display=off?'block':'none';
+      });
       Array.prototype.forEach.call(document.querySelectorAll('#dsg-form select[data-mat], #dsg-mats select[data-mat]'), function(sel){
         var path=sel.dataset.path, stored = path ? getPath_(design_.spec, path) : sel.value;
         stored = stored==null ? '' : String(stored);
@@ -10328,7 +10373,7 @@
     var s=partsSpec_();
     rowsTable_('dsg-mats', s[partKeys_().mats], [['code','Ref','text',38],['material','Material (from the rate card; the mm is its thickness, solid wood may be planed thinner)','mat',150],['colour','Colour','text',110,'dsg-colour-list'],['finish','Finish','text',70]], 'Add a material',
       function(l){ var all=pieceAll_().materials.concat(l), n=1; while(all.some(function(x){ return x.code==='M'+n; })) n++; return { code:'M'+n, material:'', colour:'', finish:'' }; });
-    rowsTable_('dsg-hw', s.hardware, [['code','Ref','text',38],['qty','Qty','number',46],['item','Item','text',150]], 'Add hardware',
+    rowsTable_('dsg-hw', s.hardware, [['code','Ref','text',38],['qty','Qty','number',46],['item','Item (pick from the rate card or type)','text',150,'dsg-hw-list']], 'Add hardware',
       function(l){ var n=1; while(l.some(function(x){ return x.code==='H'+n; })) n++; return { code:'H'+n, qty:1, item:'' }; });
     renderPartList_();
   }
@@ -10589,6 +10634,7 @@
       if(sec.parts && sec.parts!==true) lines.push(sec.parts+': EXTRA parts added to this piece (the family fields above make the rest). Same format as parts: {name, shape (box|taper|round|cushion), mat, w, h, d, x, y, z, axis, end, corner, radius, cover, cnc, note}; mm, x across from the left, y up from the floor, z from the back towards the front, x/y/z = left/bottom/back corner. mat must be one of the piece\'s material codes or one in extraMaterials.');
     });
     if(DESIGN_STYLE_DEFAULTS_[spec.template]) lines.push('style: changing it replaces the whole set of fields; do not change it unless asked.');
+    if(hwPool_().length) lines.push('hardware names (knobs, handles, openers, runners): use one of these rate card names when it fits what was asked: '+hwPool_().map(function(r){ return '"'+r.name+'"'; }).join(', '));
     lines.push('colour of a wood or veneer material: exactly "Natural, no colour" or "<brand> - <colour>" with brand Jax Oleum ('+FINISH_BRANDS_[0].colours.join(', ')+') or Rubio Monocoat ('+FINISH_BRANDS_[1].colours.join(', ')+'); set finish to the brand product ("Jax Oleum single coat wood stain" / "Rubio Monocoat Oil Plus 2C").');
     lines.push('colour of a Niemann board material (material contains "Niemann"): exactly one of '+niemannColourValues_().map(function(v){ return '"'+v+'"'; }).join(', ')+'; leave finish empty (the board comes finished); the material\'s mm must match the colour\'s board ('+NIEMANN_RANGES_.map(function(r){ return r.range+': '+(r.size || r.colours.map(function(c){ return c[0]+' '+(c[2]||'?'); }).join('; ')); }).join(' | ')+').');
     lines.push('informationFromClient: free text; notes: list of strings');

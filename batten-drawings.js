@@ -51,8 +51,8 @@
   function openerItemFix(op) {
     var o = {}; for (var k in op) o[k] = op[k];
     var it = String(o.item || '');
-    if (o.type === 'handle' && (!it || /push|piston|latch|knob/i.test(it))) o.item = o.mount === 'edge' ? 'Lip handle' : 'Bar handle';
-    else if (o.type === 'knob' && (!it || /push|piston|latch|handle/i.test(it))) o.item = 'Knob';
+    if (o.type === 'handle' && (!it || (/push|piston|latch|knob/i.test(it) && !/handle|pull/i.test(it)))) o.item = o.mount === 'edge' ? 'Lip handle' : 'Bar handle';
+    else if (o.type === 'knob' && (!it || (/push|piston|latch|handle/i.test(it) && !/knob/i.test(it)))) o.item = 'Knob';
     else if (o.type === 'pushToOpen' && (!it || /handle|knob/i.test(it))) o.item = 'Push to open piston';
     return o;
   }
@@ -3155,7 +3155,7 @@
       part('Drawer box front / back', 2 * q, w - 2 * bt, boxH - 13, bt, bx, 'top', 2 * q * (w - 2 * bt), 'sits on the bottom');
       part('Drawer bottom', q, w - 2 * bt, runner - bt, B, bk, '', 0, 'under the front / back, between the sides');
     });
-    var hw = [{ code: 'H1', qty: n, name: (rl.item || 'Blum undermount soft-close runner') + ', ' + runner + ' mm (pair)' }];
+    var hw = [{ code: 'H1', qty: n, name: (/\d{3}\s*mm/i.test(rl.item || '') ? rl.item.replace(/\d{3}(?=\s*mm)/i, runner) : (rl.item || 'Blum undermount soft-close runner') + ', ' + runner + ' mm') + ' (pair)' }];
     var totals = totalsOf(parts), edging = {};
     parts.forEach(function (p) { if (!p.edgeLen) return; var m0 = [sh, bd, fc, bx].filter(function (x) { return x.code === p.code && x.edging; })[0]; if (m0) { var ec = m0.edgingCode || 'E1'; edging[ec] = edging[ec] || { code: ec, material: m0.edging, unit: 'm', amount: 0 }; edging[ec].amount += p.edgeLen / 1000; } });
     Object.keys(edging).forEach(function (k) { totals.push(edging[k]); });
