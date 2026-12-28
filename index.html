@@ -911,7 +911,7 @@
         <div class="field"><span class="label">Default waste % for round/turned parts</span><input type="number" id="set-cylinder-waste" step="1" min="0"></div>
         <div class="field"><span class="label">Finish coats</span><input type="number" id="set-finish-coats" step="1" min="1"></div>
       </div>
-      <div class="sub" style="margin:-6px 0 14px;color:var(--ink-soft);">Cylinder legs and other turned parts are cut from staves and lathed round, which uses up a lot more stock than the finished piece itself — this default applies only to material lines the drawing-reader tags as a round/turned shape, not flat panels. Finish coats multiplies the auto-filled Finish line's m² by this number — oiling/varnishing a surface twice (the default) needs roughly twice the product of doing it once.</div>
+      <div class="sub" style="margin:-6px 0 14px;color:var(--ink-soft);">Cylinder legs and other turned parts are cut from staves and lathed round, which uses up a lot more stock than the finished piece itself — this default applies only to material lines with round/turned parts, not flat panels. Batten already counts the whole square blank (up to 100 mm) or the full strips of a hollow ring (thicker), so this is only for offcuts and rejects on top. Finish coats multiplies the auto-filled Finish line's m² by this number — oiling/varnishing a surface twice (the default) needs roughly twice the product of doing it once.</div>
       <div class="field-row">
         <div class="field"><span class="label">Drawer runner clearance per side (mm)</span><input type="number" id="set-drawer-side-clearance" step="1" min="0"></div>
         <div class="field"><span class="label">Drawer box height deduction (mm)</span><input type="number" id="set-drawer-height-deduction" step="1" min="0"></div>
@@ -1394,7 +1394,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-28.6';
+  var BATTEN_VERSION = '2026-12-28.7';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -2000,12 +2000,22 @@
   }
   // A round part up to SOLID_ROUND_MAX_MM is not a ring: it is turned out of a solid square blank glued up from layers of the
   // stock (Shane, 28 Dec 2026: "it thinks its hollow"). The timber is the whole blank, corners included: a 55 mm leg in 25 mm
-  // oak = 3 layers = 75 x 55. Thicker round parts are still costed at their finished round volume.
+  // oak = 3 layers = 75 x 55. Thicker round parts are hollow (see hollowRound_).
   var SOLID_ROUND_MAX_MM = 100;
   function roundBlank_(diameterMm, stockMm){
     var d=Number(diameterMm)||0; if(!(d>0) || d>SOLID_ROUND_MAX_MM) return null;
     var layers=stockMm ? Math.ceil(d/stockMm-1e-9) : 0;
     return { layers:layers, a:layers ? layers*stockMm : d, b:d };
+  }
+  // Round parts over SOLID_ROUND_MAX_MM are a hollow ring of strips (Shane, 28 Dec 2026: "Yes, cost as hollow"): the timber is
+  // the strips laid side by side round the outside, full stock thickness = PI x diameter x thickness. A thin disc (a round
+  // top read off a drawing, up to ROUND_DISC_MAX_MM high) is not a ring and stays solid. Returns the cross-section in mm2.
+  var ROUND_DISC_MAX_MM = 60;
+  function hollowRound_(diameterMm, heightMm, stockMm){
+    var d=Number(diameterMm)||0;
+    if(d<=SOLID_ROUND_MAX_MM || !(Number(heightMm)>ROUND_DISC_MAX_MM)) return null;
+    var t=stockMm || (d<=350 ? 25 : 38);
+    return { t:t, area:Math.min(Math.PI*d*t, Math.PI*d*d/4) };
   }
   // Standard nominal lengths for Blum's 560H series — TANDEM full-extension runners
   // with BLUMOTION soft-close, confirmed as what Natalie actually stocks — per Blum's
@@ -3096,10 +3106,12 @@
             var cylVolume = Math.PI*radiusM*radiusM*(c.height_mm/1000)*qtyN;
             var stockR = cylinderStockThicknessFor_(basisRate, c.diameter_mm);
             var blank = roundBlank_(c.diameter_mm, stockR && stockR.thicknessMm);
+            var ring = hollowRound_(c.diameter_mm, c.height_mm, stockR && stockR.thicknessMm);
             if(blank) cylVolume = blank.a*blank.b*c.height_mm/1e9*qtyN;
+            else if(ring) cylVolume = ring.area*c.height_mm/1e9*qtyN;
             if(stockR===null){
               tooThickForStock = true;
-              total += cylVolume; // no covering stock size on the card — cost the net round volume for now
+              total += cylVolume; // no covering stock size on the card
             } else if(stockR===undefined){
               total += cylVolume; // species isn't a recognised thickness family — unchanged behaviour
             } else {
@@ -3107,7 +3119,7 @@
               rEntry.roundedUp = true;
               rEntry.anyRound = true;
               rEntry.roundNotes = rEntry.roundNotes || [];
-              var rNote = blank ? 'Ø'+c.diameter_mm+' mm is turned from a solid square blank, '+(blank.layers>1?blank.layers+' layers of '+stockR.thicknessMm+' mm glued together':'one layer of '+stockR.thicknessMm+' mm')+' ('+blank.a+' × '+blank.b+' mm)' : 'Ø'+c.diameter_mm+' mm is made of '+stockR.thicknessMm+' mm strips and costed at its full round volume, not as hollow';
+              var rNote = blank ? 'Ø'+c.diameter_mm+' mm is turned from a solid square blank, '+(blank.layers>1?blank.layers+' layers of '+stockR.thicknessMm+' mm glued together':'one layer of '+stockR.thicknessMm+' mm')+' ('+blank.a+' × '+blank.b+' mm)' : ring ? 'Ø'+c.diameter_mm+' mm is a hollow ring of '+ring.t+' mm strips; only the strips are costed' : 'Ø'+c.diameter_mm+' mm × '+c.height_mm+' mm is a flat disc, costed as solid';
               if(rEntry.roundNotes.indexOf(rNote)===-1) rEntry.roundNotes.push(rNote);
               stockSizesUsed[stockR.thicknessMm] = rEntry;
               total += cylVolume;
