@@ -1425,7 +1425,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.9';
+  var BATTEN_VERSION = '2026-12-29.10';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1986,6 +1986,9 @@
     if(/\b(wood|timber|oak|pine|meranti|beech|walnut|mahogany|teak|maple|birch|ash|cherry|elm|iroko|balau|saligna|kiaat|stinkwood|plywood|veneer)\b/.test(text)) return 'wood';
     return null;
   }
+  // Glass, mirror, fabric, leather and foam are never oiled or sprayed (Shane, 29 Dec 2026: the Soho mirror asked for a
+  // finish, for its glass). Wood and steel are sorted out first, so "Solid oak mirror frame" still gets its oil.
+  function neverFinished_(description, subcategory){ return /\b(glass|mirrors?|fabric|leather|foam|upholstery|upholstered)\b/i.test((description||'')+' '+String(subcategory||'').replace(/\//g,' ')); }
   // Solid-timber rate card entries that come in more than one stock thickness are
   // named "<species> - <N>mm" (e.g. "Solid Oak - 25mm", "Solid Oak - 38mm") — this
   // pulls the species name and thickness back out of that naming convention.
@@ -3122,7 +3125,7 @@
       function addFinishArea_(areaM2){
         if(finishCat==='wood') totalWoodFinishArea += areaM2;
         else if(finishCat==='steel') totalSteelFinishArea += areaM2;
-        else totalFinishArea += areaM2;
+        else if(!neverFinished_(m.description, basisRate && basisRate.subcategory)) totalFinishArea += areaM2;
       }
       var components = m.components || [];
       var total = 0, hasAny = false, missingThickness = false;
