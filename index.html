@@ -1425,7 +1425,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.8';
+  var BATTEN_VERSION = '2026-12-29.9';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -2197,6 +2197,10 @@
       var bySku = pool.find(function(r){ return r.sku && String(r.sku).trim().toLowerCase()===String(sku).trim().toLowerCase(); });
       if(bySku) return { rate: bySku, exact: true, score: 100 };
     }
+    // The very same name is the same item, brackets and all (Shane, 29 Dec 2026: "... Push to Open (Door)", picked from the
+    // rate card, was not recognised because the brackets below came off one side only).
+    var whole = normalize(description), same = whole && pool.find(function(r){ return normalize(r.name)===whole; });
+    if(same) return { rate: same, exact: true, score: 100 };
     // Strip any parenthetical aside ("(drawn as 16mm Oak Veneer)", "(was MDF)"...) out of
     // the description BEFORE matching — belt-and-braces alongside EXTRACTION_PROMPT's own
     // instruction to keep "description" clean. Natalie: a carcass drawn as oak veneer but
@@ -4840,6 +4844,7 @@
   // Quote lines for `qty` pieces, each remembering what it came from (srcKey) and how much the design needed (srcQty).
   function designLines_(data, qty){
     var bom=buildBomFromExtraction_(data), seen={};
+    bom.lineItems=bom.lineItems.filter(function(li){ return !(li.type==='hardware' && plateWithHinge_(li.description)); });
     bom.lineItems.forEach(function(li){
       li.qty=round5_((Number(li.qty)||0)*qty); if(li.type==='labour') return;
       var k=lineKey_(li.type, li.description); seen[k]=(seen[k]||0)+1;
@@ -4890,7 +4895,9 @@
       var c=clone_(li), key=li.srcKey, byName=lineKey_(li.type, li.description);
       if(!key && li.type!=='labour' && pool[byName]) key=byName;           // quotes made before 28 Dec 2026: same name = same line
       if(!key){ r.kept.push(li); r.hand.push(c); r.lines.push(c); return; }
-      var f=pool[key]; if(!f){ r.removed.push(li); return; }
+      var f=pool[key];
+      if(!f && plateWithHinge_(li.srcDesc||li.description) && Number(li.unitPrice)>0){ r.kept.push(li); r.lines.push(c); return; }   // a hinge plate someone priced by hand
+      if(!f){ r.removed.push(li); return; }
       delete pool[key];
       var was=li.srcQty!=null ? Number(li.srcQty) : Number(li.qty)||0;
       var tol=/^\s*m\s*(³|3)/i.test(li.unit||'') ? 0.00002 : 0.005;                // solid wood: 0.005 m³ is already more than R200 of oak
@@ -10993,6 +11000,12 @@
     }
     return { value:'', how:'none', suggestion: mm ? mm.rate : null, score: mm ? mm.score : null };
   }
+  // A hinge is bought with its plate (Shane, 29 Dec 2026: "asking to choose hinge plate"): the plates stay on the workshop's
+  // hardware list, but are neither asked for nor a quote line, unless the rate card has a hinge plate or it was linked before.
+  function plateWithHinge_(name){
+    if(normalize(name)!=='hinge plate') return false;
+    var g=designRateGuess_('hardware', name); return !g.value && !(g.suggestion && /plate/i.test(g.suggestion.name));
+  }
   function designRateRows_(data, model){
     var used=function(name){
       var c=[], add=function(code){ if(code && c.indexOf(code)===-1) c.push(code); };
@@ -11002,7 +11015,7 @@
       return c.join(', ');
     };
     return (data.materials||[]).map(function(m, i){ return { kind:'material', idx:i, name:m.description, uses:(m.unitHint==='m'?'Edging ':'')+used(m.description) }; }).filter(function(r){ return !isStone_(r.name); })
-      .concat((data.hardware||[]).map(function(h, i){ return { kind:'hardware', idx:i, name:h.description, uses:'Hardware × '+(h.quantity||1) }; }))
+      .concat((data.hardware||[]).map(function(h, i){ return { kind:'hardware', idx:i, name:h.description, uses:'Hardware × '+(h.quantity||1) }; }).filter(function(r){ return !plateWithHinge_(r.name); }))
       .map(function(r){ r.guess=designRateGuess_(r.kind, r.name); return r; });
   }
   function designRateLinkStep_(s, data, model, go, cancelled){
@@ -11033,6 +11046,7 @@
           '<select class="dsg-rate-pick" style="width:100%;margin:6px 0 3px;">'+optsFor(r)+'</select>'+
           '<div class="dsg-rate-status" style="font-size:12px;">'+statusFor(r, r.guess.value)+'</div></div>';
       }).join('')+
+      ((data.hardware||[]).some(function(h){ return plateWithHinge_(h.description); })?'<div class="sub" id="dsg-rate-plates" style="border-top:1px solid var(--line);padding:10px 0;">Hinge plates come with the hinges, so they are not priced separately. If you buy them separately, add "Hinge plate" under Rate card, Hardware.</div>':'')+
       '<div class="field-row" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px;">'+
         '<button type="button" class="btn primary" id="dsg-rate-go">Continue</button>'+
         '<button type="button" class="btn ghost" id="dsg-rate-cancel">Cancel</button>'+
