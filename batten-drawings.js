@@ -1825,17 +1825,18 @@
   // Build, front to back: a flat-bar rim all round (rolled to the outline, the full depth), the
   // mirror behind a front lip, a square-tube frame (outline + a middle upright + cross bars), and
   // an MDF back.
-  // Laser-cut ring (Shane, 29 Dec 2026): `ring` {width 40, thickness 3, fromBack 10, item} = a flat ring following the outline,
-  // laser cut from 3 mm mild steel by an outside shop. It fits inside the flat bar, which is welded around its edge at 90
-  // degrees; its back face is `fromBack` in from the back edge of the bar and the MDF back sits in that recess, hiding the
-  // steel work. The tube frame is welded on its front. Front and back lips are then worked out, not typed. width 0 = no ring.
+  // Laser-cut ring (Shane, 29 Dec 2026, from the AOC1828 section): `ring` {width 40, thickness 3, fromFront 10, item} = a flat
+  // ring following the outline, laser cut from 3 mm mild steel by an outside shop. It fits inside the flat bar, which is welded
+  // around its edge at 90 degrees; its front face is `fromFront` in from the front edge of the bar. Front to back: 5 lip, 5
+  // mirror glued onto the ring, 3 ring, 19 tube frame welded on its back, 6 MDF back hiding the steel work, 2 lip = 40. The
+  // lips are worked out, not typed; the glue layer of a frame without a ring is not used. width 0 = no ring.
   function ringOf_(s) {
     var g = s.ring || {}, w = Number(g.width) || 0; if (!(w > 0)) return null;
-    var rim = s.rim, sec = s.section || {}, t = Number(g.thickness) || 3, fb = g.fromBack == null || g.fromBack === '' ? 10 : Number(g.fromBack);
-    var front = n2(rim.width - fb - t - s.tube.size - (Number(sec.gap) || 0) - s.mirror.thickness), back = n2(fb - s.backing.thickness);
-    if (back < 0) throw new Error('The back is ' + s.backing.thickness + ' thick, but the laser-cut ring is only ' + fb + ' in from the back of the flat bar');
-    if (front < 0) throw new Error('Mirror ' + s.mirror.thickness + ' + glue ' + (Number(sec.gap) || 0) + ' + tube ' + s.tube.size + ' + ring ' + t + ' + ' + fb + ' behind it do not fit in a ' + rim.width + ' deep flat bar: ' + n2(-front) + ' too much');
-    return { w: w, t: t, fromBack: fb, inset: rim.thickness, frontLip: front, backLip: back, item: g.item || 'Laser-cut steel ring - ' + t + 'mm' };
+    var rim = s.rim, t = Number(g.thickness) || 3, ff = g.fromFront == null || g.fromFront === '' ? 10 : Number(g.fromFront);
+    var front = n2(ff - s.mirror.thickness), back = n2(rim.width - ff - t - s.tube.size - s.backing.thickness);
+    if (front < 0) throw new Error('The mirror is ' + s.mirror.thickness + ' thick, but the laser-cut ring is only ' + ff + ' in from the front of the flat bar');
+    if (back < 0) throw new Error(ff + ' in front of the ring + ring ' + t + ' + tube ' + s.tube.size + ' + back ' + s.backing.thickness + ' do not fit in a ' + rim.width + ' deep flat bar: ' + n2(-back) + ' too much');
+    return { w: w, t: t, fromFront: ff, inset: rim.thickness, frontLip: front, backLip: back, item: g.item || 'Laser-cut steel ring - ' + t + 'mm' };
   }
   function n4_(v) { return Math.round(v * 1e4) / 1e4; }
   function archGeom(W, H, Rc, Rs) {
@@ -1865,7 +1866,7 @@
     var outer = archOutline(W, H, Rc, Rs, 0), mirO = archOutline(W, H, Rc, Rs, mr.inset), backO = archOutline(W, H, Rc, Rs, bk.inset), tubeO = archOutline(W, H, Rc, Rs, tb.inset);
     var t = tb.size, inner = archOutline(W, H, Rc, Rs, tb.inset + t), ring = ringOf_(s);
     if (ring) {
-      sec = { frontLip: ring.frontLip, gap: sec.gap, backLip: ring.fromBack - bk.thickness + ring.t };       // the ring is part of what is behind the tube
+      sec = { frontLip: ring.frontLip, gap: ring.t, backLip: ring.backLip };       // the ring lies between the mirror and the tube
       ring.L = H - 2 * ring.inset; ring.W = W - 2 * ring.inset;
       ring.outer = archOutline(W, H, Rc, Rs, ring.inset); ring.inner = archOutline(W, H, Rc, Rs, ring.inset + ring.w);
     }
@@ -1883,12 +1884,12 @@
     var steel = [];
     function bar(name, qty, len, mat, size, note) { var sz = String(size).split(' x ').map(Number); steel.push({ name: name, qty: qty, length: Math.round(len), code: mat.code, material: mat.material, w: sz[1] || sz[0], t: sz[0], note: note || '' }); }
     bar(ring ? 'Rim (around the ring)' : 'Rim (rolled to the outline)', 1, perimOf(outer), rim, rim.thickness + ' x ' + rim.width, ring ? 'flat bar, bend around the laser-cut ring, weld at 90°' : 'flat bar, roll + weld to the arch');
-    bar('Tube frame outline', 1, perimOf(tubeO) - 4 * t, tb, t + ' x ' + t, ring ? 'bend to the arch, weld onto the ring' : 'bend to the arch, weld');
+    bar('Tube frame outline', 1, perimOf(tubeO) - 4 * t, tb, t + ' x ' + t, ring ? 'bend to the arch, weld on the back of the ring' : 'bend to the arch, weld');
     var crownY = archTop.cy - (Rc - tb.inset - t);                                         // underside of the tube at the crown
     bar('Upright (middle)', cols - 1, H - tb.inset - t - crownY, tb, t + ' x ' + t, 'bottom tube to the crown');
     bar('Cross bar', rows - 1, colW * cols + (cols - 1) * t, tb, t + ' x ' + t, 'between the frame sides');
     var M = CNC_MARGIN;
-    part('Mirror', 1, H - 2 * mr.inset, W - 2 * mr.inset, mr.thickness, mr, 'cut to the arch (R' + (Rc - mr.inset) + ' / R' + (Rs + mr.inset) + '), polished edge; glued onto the tube frame');
+    part('Mirror', 1, H - 2 * mr.inset, W - 2 * mr.inset, mr.thickness, mr, 'cut to the arch (R' + (Rc - mr.inset) + ' / R' + (Rs + mr.inset) + '), polished edge; glued onto the ' + (ring ? 'ring' : 'tube frame'));
     part('Back (CNC blank)', 1, H - 2 * bk.inset + M, W - 2 * bk.inset + M, bk.thickness, bk, 'CNC to the arch, ' + (W - 2 * bk.inset) + ' x ' + (H - 2 * bk.inset) + ' (+' + M + ' to clamp)');
     var hw = (ring ? [{ name: ring.item, qty: 1 }] : []).concat(s.fittings && s.fittings.items || []).filter(function (x) { return x && x.name && x.qty; }).map(function (x, i) { return { code: 'H' + (i + 1), qty: x.qty, name: x.name }; });
     // bought ready cut: on the cutting list for its size, costed as one hardware item; its two faces are sprayed with the frame
@@ -1928,7 +1929,7 @@
       var ys = [oy + d * k, oy + yTop * k], vs = [m.t];
       for (var q = 0; q < m.rows; q++) { ys.push(ys[ys.length - 1] + m.rowHs[q] * k); vs.push(m.rowHs[q]); ys.push(ys[ys.length - 1] + t); vs.push(m.t); }
       out += vChain(ys, vs, ox + W + 6, ox + W) + hChain([fx, fx + fw], [m.W - 2 * d], oy - 9, oy);
-      out += text(fx + fw / 2, by + 4, m.t + ' mm square tube, ' + (m.rows - 1) + ' cross bars, ' + (m.cols - 1) + ' upright' + (m.ring ? '; light = laser-cut ring behind it' : ''), 1.7, { anchor: 'middle', fill: '#444' });
+      out += text(fx + fw / 2, by + 4, m.t + ' mm square tube, ' + (m.rows - 1) + ' cross bars, ' + (m.cols - 1) + ' upright' + (m.ring ? '; light = laser-cut ring' : ''), 1.7, { anchor: 'middle', fill: '#444' });
       return out;
     }
     var din = s.mirror.inset;
@@ -1947,23 +1948,20 @@
   // section through the side, 1:1; (ox, oy) = front face, outer edge; depth runs right
   // The same with the laser-cut ring: everything at its true distance from the outside.
   function ringSection(s, m, ox, oy) {
-    var g = m.ring, rt = s.rim.thickness, D = m.depth, end = oy + 54, out = '', x = ox + g.frontLip, sec = s.section || {}, xs = [ox], vs = [];
+    var g = m.ring, rt = s.rim.thickness, D = m.depth, end = oy + 54, out = '', x = ox + g.frontLip, xs = [ox], vs = [];
     function step(w) { if (!(w > 0)) return; xs.push(xs[xs.length - 1] + w); vs.push(n2(w)); }
     out += rect(ox, oy, D, rt, 0.3, GOLD);
     out += rect(x, oy + s.mirror.inset, s.mirror.thickness, end - oy - s.mirror.inset, 0.25, GLASS); var xm = x; x += s.mirror.thickness;
-    if (sec.gap) out += rect(x, oy + s.tube.inset, sec.gap, m.t, 0.15, '#f2e2a0');
-    x += Number(sec.gap) || 0;
-    out += rect(x, oy + s.tube.inset, m.t, m.t, 0.3, '#555'); var xt = x; x += m.t;
     out += rect(x, oy + g.inset, g.t, g.w, 0.3, '#9aa3a8'); var xr = x; x += g.t;
+    out += rect(x, oy + s.tube.inset, m.t, m.t, 0.3, '#555'); var xt = x; x += m.t;
     out += rect(x, oy + s.backing.inset, s.backing.thickness, end - oy - s.backing.inset, 0.25, '#e9dcc7');
-    [g.frontLip, s.mirror.thickness, Number(sec.gap) || 0, m.t, g.t, s.backing.thickness, g.backLip].forEach(step);
+    [g.frontLip, s.mirror.thickness, g.t, m.t, s.backing.thickness, g.backLip].forEach(step);
     out += hChain(xs, vs, oy - 4, oy) + hChain([ox, ox + D], [D], oy - 9, oy) + vChain([oy, oy + rt, oy + g.inset + g.w], [rt, g.w], ox + D + 5, ox + D);
-    out += hChain([ox + D - g.fromBack, ox + D], [g.fromBack], end + 4, end);
-    out += text(xm, end + 3.5, 'mirror', 1.7, { fill: '#444' }) + text(xt + m.t / 2, oy + s.tube.inset + m.t / 2 + 0.6, 'tube', 1.7, { anchor: 'middle', fill: '#fff' });
-    out += line(xr + g.t / 2, oy + g.inset + g.w - 4, ox + D + 8, oy + g.inset + g.w + 5, 0.15) + text(ox + D + 8.6, oy + g.inset + g.w + 5.6, 'laser-cut ring', 1.7, { fill: '#444' });
-    out += line(x + s.backing.thickness / 2, end - 4, ox + D + 8, end + 0.5, 0.15) + text(ox + D + 8.6, end + 1.1, 'back', 1.7, { fill: '#444' });
+    out += hChain([ox, ox + g.fromFront], [g.fromFront], end + 4, end);
+    out += text(ox + g.fromFront + 3, end + 5, 'front of the bar to the ring', 1.7, { fill: '#444' }) + text(xt + m.t / 2, oy + s.tube.inset + m.t / 2 + 0.6, 'tube', 1.7, { anchor: 'middle', fill: '#fff' });
+    [[xr + g.t / 2, oy + g.inset + g.w - 1.5, oy + g.inset + g.w + 3.5, 'laser-cut ring'], [x + s.backing.thickness / 2, end - 6, end - 3.5, 'back'], [xm + s.mirror.thickness / 2, end - 1.5, end, 'mirror']].forEach(function (q) { out += line(q[0], q[1], ox + D + 8, q[2], 0.15) + text(ox + D + 8.6, q[2] + 0.6, q[3], 1.7, { fill: '#444' }); });
     out += text(ox, end + 9.5, 'front on the left; flat bar ' + rt + ' x ' + D + ' around the ring, welded at 90°', 1.7, { fill: '#555' });
-    out += text(ox, end + 12.3, 'mirror glued onto the tube frame' + (sec.gap ? ' (' + sec.gap + ' glue)' : '') + (g.frontLip ? '' : ', flush with the front of the bar'), 1.7, { fill: '#555' });
+    out += text(ox, end + 12.3, 'mirror glued onto the front of the ring, ' + (g.frontLip ? g.frontLip + ' back from the front of the bar' : 'flush with the front of the bar'), 1.7, { fill: '#555' });
     return out;
   }
   function archSection(s, m, ox, oy) {
@@ -2017,10 +2015,10 @@
     workshopViews: function (s, m) {
       if (m.arch) {
         var kb = m.k, Wb = m.W * kb, Hb = m.H * kb, x2 = 30 + Wb + 30, x3 = x2 + Wb + 34;
-        return archView(s, m, 30, 30, 'tube') + viewTitle(24, 30 + Hb + 14, 1, m.ring ? 'STEEL FRAME' : 'STEEL TUBE FRAME', m.scale) +
+        return archView(s, m, 30, 30, 'tube') + viewTitle(24, 30 + Hb + 14, 1, m.ring ? 'STEEL FRAME, FROM THE BACK' : 'STEEL TUBE FRAME', m.scale) +
           archView(s, m, x2, 30, 'mirror') + viewTitle(x2 - 6, 30 + Hb + 14, 2, 'MIRROR', m.scale) +
           archSection(s, m, x3, 50) + viewTitle(x3 - 6, m.ring ? 124 : 120, 3, 'SECTION', '1:1') +
-          (m.ring ? ['Laser-cut ring: ' + m.ring.t + ' mild steel, ' + n2(m.ring.W) + ' x ' + n2(m.ring.L) + ', ' + m.ring.w + ' wide (laser cutters\' sheet).', 'Weld it in the flat bar, back face ' + m.ring.fromBack + ' in from the back edge of the bar.', 'Tube frame on the front of the ring; the back closes the recess behind it.'].map(function (t, i) { return text(x3 - 6, 154 + 4 * i, t, 1.9, { fill: '#444' }); }).join('') : '') +
+          (m.ring ? ['Laser-cut ring: ' + m.ring.t + ' mild steel, ' + n2(m.ring.W) + ' x ' + n2(m.ring.L) + ', ' + m.ring.w + ' wide (laser cutters\' sheet).', 'Weld it in the flat bar, front face ' + m.ring.fromFront + ' in from the front edge of the bar.', 'Tube frame on the back of the ring, then the back; mirror on the front.'].map(function (t, i) { return text(x3 - 6, 154 + 4 * i, t, 1.9, { fill: '#444' }); }).join('') : '') +
           text(x3 - 6, 140, 'Back: ' + s.backing.material + ' cut to the arch, ' + s.backing.inset + ' in from the outside.', 1.9, { fill: '#444' }) +
           text(x3 - 6, 144, 'Rim: ' + s.rim.thickness + ' x ' + s.rim.width + (m.ring ? ' flat bar bent around the ring, ' : ' flat bar rolled to the outline, ') + Math.round(perimOf(m.outer)) + ' long.', 1.9, { fill: '#444' }) +
           text(x3 - 6, 148, 'All outlines share the same centres (crown R' + m.Rc + ', shoulders R' + m.Rs + ').', 1.9, { fill: '#444' });
