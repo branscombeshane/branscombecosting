@@ -48,6 +48,15 @@
   }
   // the opener's item name must be for that kind of opener (Shane, 28 Nov: hardware said push to open
   // while the doors had handles, because the item text was left over from push to open)
+  // The slatted doors with an opener of their own (push to open) while the plain doors have knobs or handles (Shane, 29 Dec 2026).
+  function slatPushOf_(op, slatDoors, handleDoors) {
+    if (!op.slattedItem || op.slatted || (op.type !== 'knob' && op.type !== 'handle')) return [];
+    return slatDoors.filter(function (x) { return op.type === 'knob' || handleDoors.indexOf(x) === -1; });
+  }
+  // Has door i (from 0) a knob or handle?
+  function doorHasPull_(op, m, i) { return op.type === 'handle' ? m.handleDoors.indexOf(i + 1) !== -1 : op.type === 'knob' && (op.slatted || m.slatDoors.indexOf(i + 1) === -1); }
+  // The door shown in the setting out: the first with a knob or handle, else the first.
+  function setoutDoor_(op, m) { for (var i = 0; i < m.n; i++) if (doorHasPull_(op, m, i)) return i; return 0; }
   function openerItemFix(op) {
     var o = {}; for (var k in op) o[k] = op[k];
     var it = String(o.item || '');
@@ -331,7 +340,8 @@
     if (op.type === 'pushToOpen') item('H' + hc++, n * rowsN, op.item);   // no separate housing (Shane, 29 Dec 2026): one saved on an older design is ignored
     else if (op.type === 'handle') { item('H' + hc++, handleDoors.length * rowsN, op.item || 'Bar handle'); if (op.otherItem && handleDoors.length < n) item('H' + hc++, (n - handleDoors.length) * rowsN, op.otherItem); }
     else if (op.type === 'knob' && knobDoors.length) item('H' + hc++, knobDoors.length * (op.perDoor || 1) * rowsN, op.item || 'Knob');
-    if (op.type === 'knob' && slatDoors.length && !op.slatted && op.slattedItem) item('H' + hc++, slatDoors.length, op.slattedItem);
+    var slatPush = slatPushOf_(op, slatDoors, handleDoors);
+    if (slatPush.length && !(op.type === 'handle' && op.otherItem)) item('H' + hc++, slatPush.length, op.slattedItem);
     var shelfCount = (s.shelves || []).reduce(function (a, b) { return a + b; }, 0);
     if (ins) shelfCount = ins.shelves * ins.bays.length;
     if (tier) shelfCount += tier.shelves;
@@ -479,8 +489,8 @@
       m.doors.forEach(function (dw, i) {
         var c = m.doorComp[i], left = m.hinge[i] === 'L', px = left ? memX[c] + (c ? TI : T) : memX[c + 1] - pw;
         hys.forEach(function (y) { out += rect(px, top + (dt + y) * k - ph / 2, pw, ph, 0.15, '#333'); });
-        var hasHandle = opw.type === 'handle' ? m.handleDoors.indexOf(i + 1) !== -1 : opw.type === 'knob';
-        var lbl = dw * k < 30 ? 'D' + (i + 1) + ': hinge ' + (left ? 'L' : 'R') : 'D' + (i + 1) + (m.tier ? ' (both rows)' : '') + ': hinged ' + (left ? 'left' : 'right') + (hasHandle ? ', ' + (opw.type === 'knob' ? 'knob' : 'handle') + ' ' + (left ? 'right' : 'left') : opw.type === 'pushToOpen' ? ', push to open' : '');
+        var hasHandle = doorHasPull_(opw, m, i), pushDoor = opw.type === 'pushToOpen' || slatPushOf_(opw, m.slatDoors, m.handleDoors).indexOf(i + 1) !== -1;
+        var lbl = dw * k < 30 ? 'D' + (i + 1) + ': hinge ' + (left ? 'L' : 'R') : 'D' + (i + 1) + (m.tier ? ' (both rows)' : '') + ': hinged ' + (left ? 'left' : 'right') + (hasHandle ? ', ' + (opw.type === 'knob' ? 'knob' : 'handle') + ' ' + (left ? 'right' : 'left') : pushDoor ? ', push to open' : '');
         out += text(dx0 + dw * k / 2, top + H - T - 1.6 - (m.n > m.nc && i % 2 ? 2.2 : 0), lbl, 1.6, { anchor: 'middle', fill: '#444' });
         dx0 += (dw + s.doorGap) * k;
       });
@@ -699,30 +709,31 @@
   // title (Shane, 16 Dec 2026: Pano's notes ran over the title and the cutting list)
   var SETOUT_Y0 = 134, SETOUT_YMAX = 199;
   function setoutLayout(s, m, pw) {
-    var L = [10, 15, 20, 25, 30, 40], notes = setoutNotes(s, m), first = null;
+    var L = [10, 15, 20, 25, 30, 40], notes = setoutNotes(s, m), first = null, dw0 = m.doors[setoutDoor_(openerItemFix(s.openers || {}), m)];
     function notesH(nw) { return notes.reduce(function (a, t) { return a + wrapLines(t, nw, 1.7).length * 1.7 * 1.3 + 1.2; }, 0); }
     for (var i = 0; i < L.length; i++) {
-      if (!(m.doors[0] / L[i] <= pw * 0.55 && m.doorH / L[i] <= 64)) continue;
-      var dw = m.doors[0] / L[i], dh = m.doorH / L[i], nw = pw - dw - 14, lay;
+      if (!(dw0 / L[i] <= pw * 0.55 && m.doorH / L[i] <= 64)) continue;
+      var dw = dw0 / L[i], dh = m.doorH / L[i], nw = pw - dw - 14, lay;
       lay = nw >= 40 ? { den: L[i], beside: true, h: Math.max(dh + 6, notesH(nw) + 2) } : { den: L[i], beside: false, h: dh + 8 + notesH(pw) };
       if (!first) first = lay;
       if (SETOUT_Y0 + lay.h <= SETOUT_YMAX) return lay;
     }
-    return first || { den: 40, beside: m.doors[0] / 40 + 54 <= pw };
+    return first || { den: 40, beside: dw0 / 40 + 54 <= pw };
   }
   function setoutDen(s, m, pw) { return setoutLayout(s, m, pw).den; }
   // hardware setting out: one door seen from the inside, hinge cups and handle dimensioned, notes
   function cabSetout(s, m, x0, y0, pw) {
     var so = s.setout || {}, fromEnd = so.hingeFromEnd || 100, cup = so.cupDia || 35, cupE = so.cupFromEdge || 22, rows = so.pinRowsFromEdge || 37, pitch = so.pinPitch || 32;
-    var d = m.doors[0], H = m.doorH, lay = setoutLayout(s, m, pw), kd = 1 / lay.den, dw = d * kd, dh = H * kd, out = '', op = openerItemFix(s.openers || {});
-    var hingeLeft = m.hinge[0] === 'L';          // seen from the inside the hinge side is mirrored
+    var op = openerItemFix(s.openers || {}), di = setoutDoor_(op, m), pull = doorHasPull_(op, m, di);
+    var d = m.doors[di], H = m.doorH, lay = setoutLayout(s, m, pw), kd = 1 / lay.den, dw = d * kd, dh = H * kd, out = '';
+    var hingeLeft = m.hinge[di] === 'L';          // seen from the inside the hinge side is mirrored
     var hx = hingeLeft ? x0 + dw - cupE * kd : x0 + cupE * kd;
     out += rect(x0, y0, dw, dh, 0.3, '#efe4d2');
     var ys = hingeYs(s, m);
     ys.forEach(function (y) { out += circle(hx, y0 + y * kd, cup / 2 * kd, '#fff', 0.25) + line(hx - 2, y0 + y * kd, hx + 2, y0 + y * kd, 0.12) + line(hx, y0 + y * kd - 2, hx, y0 + y * kd + 2, 0.12); });
     out += vChain([y0].concat(ys.map(function (y) { return y0 + y * kd; })).concat([y0 + dh]), [ys[0]].concat(ys.slice(1).map(function (y, i) { return y - ys[i]; })).concat([H - ys[ys.length - 1]]), hingeLeft ? x0 + dw + 5 : x0 - 5, hingeLeft ? x0 + dw : x0);
     out += hingeLeft ? hChain([hx, x0 + dw], [cupE], y0 - 4, y0) : hChain([x0, hx], [cupE], y0 - 4, y0);
-    if (op.type === 'handle' || op.type === 'knob') {
+    if (pull) {
       var len = op.type === 'handle' ? (op.length || 160) : 0, ft = op.fromTop || (op.type === 'knob' ? 110 : 150), edgeX = hingeLeft ? x0 : x0 + dw;
       if (op.type === 'handle') out += rect(op.mount === 'edge' ? (hingeLeft ? x0 : x0 + dw - 1) : (hingeLeft ? x0 + (op.fromEdge || 30) * kd - 0.6 : x0 + dw - (op.fromEdge || 30) * kd - 0.6), y0 + ft * kd, op.mount === 'edge' ? 1 : 1.2, len * kd, 0.2, '#333');
       else out += circle(hingeLeft ? x0 + (op.fromEdge || 50) * kd : x0 + dw - (op.fromEdge || 50) * kd, y0 + ft * kd, 1, '#333', 0.2);
@@ -734,7 +745,7 @@
       out += vChain([y0, y0 + ar.top * kd, y0 + dh], [ar.top, ar.h], hingeLeft ? x0 - (op.type === 'knob' || op.type === 'handle' ? 10 : 5) : x0 + dw + (op.type === 'knob' || op.type === 'handle' ? 10 : 5), hingeLeft ? x0 : x0 + dw);
       out += hChain([x0, x0 + ar.side * kd, x0 + dw - ar.side * kd, x0 + dw], [ar.side, ar.w, ar.side], y0 + dh + 4, y0 + dh);
     }
-    out += text(x0 + dw / 2, y0 + dh + (m.arch ? 8 : 4), (m.tier ? 'upper door 1, inside face' : 'door 1, inside face') + (m.arch ? '; arch dashed' : ''), 1.7, { anchor: 'middle', fill: '#555' });
+    out += text(x0 + dw / 2, y0 + dh + (m.arch ? 8 : 4), (m.tier ? 'upper door ' : 'door ') + (di + 1) + ', inside face' + (m.arch ? '; arch dashed' : ''), 1.7, { anchor: 'middle', fill: '#555' });
     var notes = setoutNotes(s, m);
     var nx = x0 + dw + 14, nw = pw - dw - 14, ny = y0 + 2;
     if (!lay.beside) { nx = x0; nw = pw; ny = y0 + dh + 8; }
@@ -751,6 +762,8 @@
     if (op.type === 'handle') notes.push((op.mount === 'edge' ? 'Lip handle on the door edge' : 'Bar handle') + ' away from the hinge, ' + (op.fromTop || 150) + ' from the door top, ' + (op.length || 160) + ' long' + (op.mount === 'edge' ? '' : ', ' + (op.fromEdge || 30) + ' from the edge') + '.');
     if (op.type === 'knob') notes.push('Knob ' + (op.fromEdge || 50) + ' from the edge away from the hinge, ' + (op.fromTop || 110) + ' from the top' + (m.tier ? ' of the upper doors; on the lower doors ' + (tierOp(op, m).fromTop || 110) + ' from their top' : '') + '.');
     if (m.tier) notes.push('Lower doors: ' + m.tier.h + ' high from the carcass bottom, the upper doors ' + m.tier.upH + ' above a ' + s.doorGap + ' gap; a fixed shelf behind the gap, underside ' + m.tier.shelfBot + ' above the carcass bottom' + (m.tier.shelves ? '; ' + m.tier.shelves + ' shelf' + (m.tier.shelves > 1 ? 'ves' : '') + ' on pins under it' : '') + '.');
+    var sp = slatPushOf_(op, m.slatDoors, m.handleDoors);
+    if (sp.length) notes.push('Slatted door' + (sp.length > 1 ? 's ' : ' ') + sp.join(', ') + ' (from the left): push to open at the top, on the edge away from the hinge; no ' + op.type + '.');
     if (op.type === 'pushToOpen') notes.push('Push to open: one per door at the top, on the edge away from the hinge.');
     var shelfN = (s.shelves || []).reduce(function (a, b) { return a + b; }, 0), fixed = s.shelvesFixed === true || s.shelvesFixed === 'yes';
     if (shelfN && fixed && !m.ins) {
