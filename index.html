@@ -1326,7 +1326,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-29.17"></script>
+<script src="batten-drawings.js?v=2026-12-29.18"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1426,7 +1426,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.17';
+  var BATTEN_VERSION = '2026-12-29.18';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -9951,7 +9951,7 @@
         { title:'Inside in a different material', note:'Dividers, fixed shelves, drawer boxes and packers (and the shelves, unless they have their own).', opt:{ sw:{'innerBoard.own':'no'}, set:{'innerBoard.own':'yes'}, need:'Pick the material. Until then the inside is the same board as the carcass.', has:function(s){ return !!(s.innerBoard||{}).material; } }, fields: OWN_MAT_('innerBoard', 'Inside', true, 'Same board as the carcass', 'A different material (e.g. white melamine)') },
         { title:'Top wrapped in leather / fabric', path:'topWrap', opt:{ sw:{'topWrap.material':''}, need:'Pick the material. Until then it is a plain board top.' }, fields:[['code','Ref','text'],['material','Material (e.g. Leather, light)','text'],['colour','Colour','text'],['under','Turned under the edges (mm)','number']] },
         { title:'Back (rebated)', path:'back', fields: MAT_([['rebate','Rebate depth (mm)','number']]) },
-        { title:'Holes in the back', path:'backHoles', opt:{ sw:{'backHoles.diameter':0}, need:'Fill in the hole diameter. Until then there are no holes.' }, fields:[['diameter','Hole diameter, one per compartment (mm)','number'],
+        { title:'Holes in the back', path:'backHoles', opt:{ sw:{'backHoles.diameter':0}, need:'Fill in the hole diameter. Until then there are no holes.' }, fields:[['diameter','Hole diameter (mm)','number'],['comps','Compartments with a hole, from the left','comps'],
           ['vertical','Height in the compartment','select',{options:[['top','Top (upper quarter)'],['middle','Middle'],['bottom','Bottom (lower quarter)']]}],
           ['horizontal','Across the compartment','select',{options:[['middle','Middle'],['left','Left'],['right','Right']]}]] },
         { title:'Hanging space, drawers, split lower part', note:'Inside, from top to bottom. For 1 compartment with 2 doors.', path:'inside', opt:{ sw:{'inside.hangHeight':0,'inside.drawerHeight':0,'inside.split':1}, need:'Fill in at least one: hanging space, drawers, or 2 or more compartments below.' }, fields:[['hangHeight','Hanging space at the top: clear height of the whole hanging section (mm, e.g. 1000; 0 = none)','number'],['railFromTop','Hanging rail, below the top (mm; used when there is a hanging space)','number'],['drawerHeight','Row of drawers under it, clear height (mm; 0 = none)','number'],['split','Below that, compartments side by side','number'],['shelves','Shelves in each of those compartments','number']] },
@@ -10347,7 +10347,17 @@
     var out=[]; (data.materials||[]).forEach(function(m){ if(!isStone_(m.description) && !matRate_(m.description, m.unitHint==='m'?'edging':'material') && out.indexOf(m.description)===-1) out.push(m.description); });
     return out;
   }
+  // Tick boxes, one per compartment (Shane, 29 Dec 2026: "allow to select which compartments get holes"). All ticked = nothing
+  // saved, so compartments added later get a hole too. The count comes from the drawing itself (an inside layout can join two).
+  function compCount_(s){ try { return window.BattenDrawings.sheets(s, {}).model.bays.length; } catch(e){ return Math.max(1, Math.round(Number(s.columns)||1)); } }
+  function compsHtml_(path, value){
+    var n=compCount_(design_.spec), list=value==null ? null : (typeof value==='string' ? value.split(/[,\s]+/).filter(Boolean) : [].concat(value)).map(Number), h='', on=0;
+    for(var i=1;i<=n;i++){ var t=!list || list.indexOf(i)!==-1; if(t) on++; h+='<label class="chk-label"><input type="checkbox" data-comp="'+i+'"'+(t?' checked':'')+'> '+i+'</label>'; }
+    return h+(on ? '' : '<span class="sub" style="display:block;margin-top:4px;">Nothing ticked: no holes in the back.</span>');
+  }
+  function refreshComps_(){ document.querySelectorAll('#dsg-form [data-comps]').forEach(function(el){ var h=compsHtml_(el.dataset.comps, getPath_(design_.spec, el.dataset.comps)); if(el.innerHTML!==h) el.innerHTML=h; }); }
   function fieldHtml_(path, label, type, value, opts){
+    if(type==='comps') return '<div class="field dsg-field"><span class="label">'+esc(label)+'</span><div data-comps="'+esc(path)+'">'+compsHtml_(path, value)+'</div></div>';
     var v = type==='intlist' ? (value||[]).join(',') : (value==null?'':value);
     if(type==='select') return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span><select data-path="'+esc(path)+'" data-type="select">'+
       (opts.options||[]).map(function(o){ return '<option value="'+esc(o[0])+'"'+(String(v||opts.options[0][0])===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select></label>';
@@ -10450,6 +10460,13 @@
     });
     formEl.addEventListener('change', function(e){                     // a choice (e.g. leg type) changes which fields apply
       var el=e.target;
+      if(el.dataset.comp){                                             // a compartment ticked on or off
+        var cb=el.closest('[data-comps]'), bx=Array.prototype.slice.call(cb.querySelectorAll('[data-comp]')), onl=bx.filter(function(b){ return b.checked; }).map(function(b){ return Number(b.dataset.comp); }), was=el.dataset.comp;
+        setPath_(s, cb.dataset.comps, onl.length===bx.length ? null : onl); markDesignDirty_();
+        cb.innerHTML=compsHtml_(cb.dataset.comps, getPath_(s, cb.dataset.comps)); var bk=cb.querySelector('[data-comp="'+was+'"]'); if(bk) bk.focus({ preventScroll:true });
+        return;
+      }
+      if(el.dataset.type==='number' || el.dataset.type==='intlist') refreshComps_();      // the number of compartments may have changed
       if(el.dataset.type==='text' && /(^|\.)material$/.test(el.dataset.path||'')){
         if(tidyRefs_(s, t, el.dataset.path)){ var fs1=formEl.scrollTop; designDirty_=true; renderDesignEditor_(); var f4=document.getElementById('dsg-form'); if(f4) f4.scrollTop=fs1; return; }
         var cEl=formEl.querySelector('[data-path="'+el.dataset.path.replace(/material$/,'colour')+'"]');
@@ -10871,7 +10888,7 @@
     t.sections.forEach(function(sec){
       (sec.fields||[]).forEach(function(f){
         var path=(sec.path?sec.path+'.':'')+f[0], o=f[3]||{};
-        var offv=sec.opt && sec.opt.sw[path]; lines.push(path+': '+sec.title+(sec.note?' ('+sec.note+')':'')+' / '+f[1]+(offv!==undefined?' ['+(Array.isArray(offv)?'empty list':offv===''?'empty':offv)+' = this part is left out]':'')+(f[2]==='number'?' (mm unless stated)':'')+(f[2]==='intlist'?' (list of whole numbers)':'')+(o.options?' (choices: '+o.options.map(function(x){ return x[0]+' = '+x[1]; }).join('; ')+')':''));
+        var offv=sec.opt && sec.opt.sw[path]; lines.push(path+': '+sec.title+(sec.note?' ('+sec.note+')':'')+' / '+f[1]+(offv!==undefined?' ['+(Array.isArray(offv)?'empty list':offv===''?'empty':offv)+' = this part is left out]':'')+(f[2]==='number'?' (mm unless stated)':'')+(f[2]==='intlist'?' (list of whole numbers)':'')+(f[2]==='comps'?' (list of compartment numbers, 1 = the left one; null = every compartment)':'')+(o.options?' (choices: '+o.options.map(function(x){ return x[0]+' = '+x[1]; }).join('; ')+')':''));
       });
       if(sec.drawers) lines.push('drawers: list of {front, boxHeight} top to bottom (mm)');
       if(sec.mats) lines.push((sec.mats===true?'materials':sec.mats)+': list of {code (M1, M2...), material (e.g. "30mm Solid Oak"), colour, finish}');

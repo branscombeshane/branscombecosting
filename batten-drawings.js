@@ -41,6 +41,15 @@
     var x = h === 'left' ? Math.max(bw / 8, e) : h === 'right' ? bw - Math.max(bw / 8, e) : bw / 2;
     return { y: Math.round(y), x: Math.round(x) };
   }
+  // Which compartments get a hole in the back (Shane, 29 Dec 2026): `backHoles.comps` = their numbers from the left, seen from
+  // the front; not filled in = every compartment, an empty list = none. Numbers past the last compartment are ignored.
+  function holeComps(bh, nc) {
+    var all = [], c = (bh || {}).comps; for (var i = 1; i <= nc; i++) all.push(i);
+    if (c == null) return all;
+    if (typeof c === 'string') c = c.split(/[,\s]+/).filter(Boolean);
+    c = [].concat(c).map(Number); return all.filter(function (i) { return c.indexOf(i) !== -1; });
+  }
+  function compWords(list) { return (list.length > 1 ? 'compartments ' + list.slice(0, -1).join(', ') + ' and ' : 'compartment ') + list[list.length - 1] + ' from the left, seen from the front'; }
   function holeWords(v, h, ih, d) {
     var at = holeAt(v, h, ih, 1000, d);
     return (v === 'middle' ? 'halfway up' : v === 'bottom' ? (Math.round(ih) - at.y) + ' above the inside of the bottom' : at.y + ' below the inside of the top') +
@@ -305,8 +314,9 @@
     });
     // cable holes through the back, one per compartment; where (Shane, 28 Nov): top / middle / bottom
     // (top = centre of the upper quarter) and left / middle / right (left = centre of the outer quarter)
-    var bh = s.backHoles || {}, holeD = Number(bh.diameter) || 0, holeV = bh.vertical || 'top', holeH = bh.horizontal || 'middle';
-    part('Back (rebated ' + R + ' mm)', 1, W - 2 * T + 2 * R, H - 2 * T + 2 * R, B, s.back, '', 0, holeD ? nc + ' x Ø' + holeD + ' holes, one per compartment: ' + holeWords(holeV, holeH, H - 2 * T, holeD) : '');
+    var bh = s.backHoles || {}, holeD = Number(bh.diameter) || 0, holeV = bh.vertical || 'top', holeH = bh.horizontal || 'middle', holeIn = holeComps(bh, nc), holeAll = holeIn.length === nc;
+    if (!holeIn.length) holeD = 0;
+    part('Back (rebated ' + R + ' mm)', 1, W - 2 * T + 2 * R, H - 2 * T + 2 * R, B, s.back, '', 0, holeD ? holeIn.length + ' x Ø' + holeD + (holeAll ? ' holes, one per compartment: ' : ' hole' + (holeIn.length > 1 ? 's' : '') + ', ' + compWords(holeIn) + ': ') + (holeAll ? holeWords(holeV, holeH, H - 2 * T, holeD) : holeWords(holeV, holeH, H - 2 * T, holeD).replace(/ \(at least \d+\)$/, '')) : '');
     var base = s.base, plinth = base.type === 'plinth', steel = [], mid = base.middleRails || 0, frameL, frameW, legH;
     if (noBase) { frameL = 0; frameW = 0; legH = 0; }
     else if (plinth) {                                  // a box of carcass board under the carcass, set in from the ends, front and back
@@ -367,7 +377,7 @@
     var den = pickScale(function (k) { return (W + D) * k <= 255 && (H + baseH) * k <= 80 && D * k <= 62; });
     return { scale: '1:' + den, k: 1 / den, materials: materialsOf([s.board, db, fcb, nc > 1 || ins || tier ? ibd : null, (s.shelves || []).some(Number) || (ins && ins.shelves) || (tier && tier.shelves) ? sbd : null, s.slats && slatDoors.length ? sl.doorBoard : null, slatDoors.length ? sl : null, s.back, plinth || noBase ? null : s.base, wrapTop]),
       nc: nc, doorsPer: doorsPer, doorComp: doorComp, ins: ins, tier: tier, hingesLow: perLow, wrapTop: wrapTop, noBase: noBase, baseH: baseH,
-      topOver: topOver, dGap: dGap, doorH: doorH, hingesPerDoor: perDoor, plinth: plinth, handleDoors: handleDoors, holeD: holeD, holeV: holeV, holeH: holeH,
+      topOver: topOver, dGap: dGap, doorH: doorH, hingesPerDoor: perDoor, plinth: plinth, handleDoors: handleDoors, holeD: holeD, holeV: holeV, holeH: holeH, holeIn: holeIn,
       T: T, Td: Td, Tf: Tf, arch: arch, boardFace: fcb, Ts: Ts, Ti: Ti, boardInner: ibd, boardShelf: sbd, B: B, R: R, W: W, D: D, H: H, n: n, Dc: Dc, Din: Din, sideH: sideH, divH: divH, bays: bays, doors: doors, cuts: cuts, hinge: hinge, slatDoors: slatDoors, slatInfo: slatInfo,
       crossN: plinth ? (base.crossMembers == null ? nc - 1 : Number(base.crossMembers) || 0) : 0,
       frameL: frameL, frameW: frameW, legH: legH, parts: parts, steel: steel, hardware: hw, totals: list, shelfAt: shelfAt, overall: { width: W, depth: D, height: H + baseH } };
@@ -476,7 +486,7 @@
           out += rect(cx + 0.1, sy, bay * k - 0.2, TS, 0.25, 'none', DASH);
           out += text(cx + bay * k / 2, sy - 1, inside ? ((s.shelvesFixed === true || s.shelvesFixed === 'yes') ? 'fixed shelf' : 'adjustable shelf') : 'shelf', 1.8, { anchor: 'middle' });
         }
-        if (m.holeD) { var ha = holeAt(m.holeV, m.holeH, m.H - 2 * m.T, bay, m.holeD), hy = top + T + ha.y * k; out += circle(cx + ha.x * k, hy, m.holeD * k / 2, '#fff', 0.25) + (i === 0 ? text(cx + ha.x * k + m.holeD * k / 2 + 1, hy + 0.7, 'Ø' + m.holeD + ' in the back', 1.6, { fill: '#555' }) : ''); }
+        if (m.holeD && m.holeIn.indexOf(i + 1) !== -1) { var ha = holeAt(m.holeV, m.holeH, m.H - 2 * m.T, bay, m.holeD), hy = top + T + ha.y * k; out += circle(cx + ha.x * k, hy, m.holeD * k / 2, '#fff', 0.25) + (i + 1 === m.holeIn[0] ? text(cx + ha.x * k + m.holeD * k / 2 + 1, hy + 0.7, 'Ø' + m.holeD + ' in the back', 1.6, { fill: '#555' }) : ''); }
         cx += bay * k;
         if (i < m.bays.length - 1) { out += rect(cx, top + T, TI, H - 2 * T, 0.3, '#d9c4a0'); cx += TI; }
       });
@@ -773,7 +783,7 @@
     if (shelfN && !fixed) notes.push(pinHoleCount(s)
       ? 'Shelf pins: Ø5 holes in the sides / dividers (both faces of a divider, each face at its own compartment\'s shelf heights), 2 rows: ' + rows + ' from the front edge and ' + rows + ' from the back panel; ' + pinWords(s, pitch) + '; hole centre ' + PIN_BELOW + ' below the shelf underside (see the side section).'
       : 'Shelf pins: Ø5 holes in the sides / dividers (both faces of a divider), 2 rows: ' + rows + ' from the front edge and ' + rows + ' from the back panel, ' + pitch + ' apart, from 100 above the bottom to 100 below the top (see the side section).');
-    if (m.holeD) notes.push('Back: Ø' + m.holeD + ' hole in each compartment, ' + holeWords(m.holeV, m.holeH, m.H - 2 * m.T, m.holeD) + '.');
+    if (m.holeD) notes.push('Back: Ø' + m.holeD + ' hole in ' + (m.holeIn.length === m.nc ? 'each compartment' : compWords(m.holeIn)) + ', ' + holeWords(m.holeV, m.holeH, m.H - 2 * m.T, m.holeD) + '.');
     if (m.n > m.nc) notes.push('Pairs of doors meet in the middle of their compartment (no divider behind them); each hinged on its own side / divider.');
     if (m.wrapTop) notes.push('Top: ' + m.T + ' board wrapped in ' + m.wrapTop.material + ' (' + m.wrapTop.code + ') over the front, ends and back edges, turned ' + (m.wrapTop.under === '' || m.wrapTop.under == null ? 30 : m.wrapTop.under) + ' under; no edging on the top.');
     if (m.ins) {
