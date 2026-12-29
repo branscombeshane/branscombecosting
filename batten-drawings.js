@@ -328,7 +328,7 @@
     var knobDoors = doors.map(function (d, i) { return i; }).filter(function (i) { return slatDoors.indexOf(i + 1) === -1 || op.slatted; });
     var handleDoors = (typeof op.doors === 'string' ? op.doors.split(/[,\s]+/).filter(Boolean).map(Number) : (op.doors || [])).filter(function (x) { return x >= 1 && x <= n; });
     if (op.type === 'handle' && !handleDoors.length) handleDoors = knobDoors.map(function (i) { return i + 1; });
-    if (op.type === 'pushToOpen') { item('H' + hc++, n * rowsN, op.item); if (op.housing) item('H' + hc++, n * rowsN, op.housing); }
+    if (op.type === 'pushToOpen') item('H' + hc++, n * rowsN, op.item);   // no separate housing (Shane, 29 Dec 2026): one saved on an older design is ignored
     else if (op.type === 'handle') { item('H' + hc++, handleDoors.length * rowsN, op.item || 'Bar handle'); if (op.otherItem && handleDoors.length < n) item('H' + hc++, (n - handleDoors.length) * rowsN, op.otherItem); }
     else if (op.type === 'knob' && knobDoors.length) item('H' + hc++, knobDoors.length * (op.perDoor || 1) * rowsN, op.item || 'Knob');
     if (op.type === 'knob' && slatDoors.length && !op.slatted && op.slattedItem) item('H' + hc++, slatDoors.length, op.slattedItem);
