@@ -1325,7 +1325,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-29.4"></script>
+<script src="batten-drawings.js?v=2026-12-29.6"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1425,7 +1425,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.5';
+  var BATTEN_VERSION = '2026-12-29.6';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -9878,6 +9878,12 @@
   var LEG_FIELDS_ = [['code','Ref','text'],['type','Leg shape','select',{options:[['box','Square'],['taper','Square, tapered'],['round','Round / turned'],['compass','Compass (A-frame) ends']]}],['size','Leg size (mm)','number',{show:function(s){ return (s.legs||{}).type!=='compass'; }}],['end','Size at the floor (mm; 0 = straight)','number',{show:function(s){ return (s.legs||{}).type==='taper' || (s.legs||{}).type==='round'; }}],
     ['top','Each leg\'s width under the seat (mm)','number',{show:function(s){ return (s.legs||{}).type==='compass'; }}],['foot','Width at the floor (mm)','number',{show:function(s){ return (s.legs||{}).type==='compass'; }}],['apex','The two legs join down to, below the seat (mm)','number',{show:function(s){ return (s.legs||{}).type==='compass'; }}],['inset','In from the edge (mm)','number'],['material','Material','text'],['colour','Colour','text'],['finish','Finish (oil, stain, varnish…)','text']];
   var STRETCH_FIELDS_ = [['type','Stretchers','select',{options:[['none','None'],['sides','Two, at the ends'],['H','H shape (ends + middle)'],['box','All four sides'],['long','Two long rails (compass legs)']]}],['height','Height from the floor (mm)','number',{show:function(s){ return ((s.stretchers||{}).type||'none')!=='none'; }}],['size','Stretcher height (mm)','number',{show:function(s){ return ((s.stretchers||{}).type||'none')!=='none'; }}]];
+  // shelf pins are only asked for when a shelf stands on them (Shane, 29 Dec 2026: fixed shelves still asked for pin placements)
+  function pinsUsed_(s){
+    if(s.shelvesFixed==='yes' || s.shelvesFixed===true) return false;
+    var any=function(u){ return !!u && ((Array.isArray(u.shelves)?u.shelves:[]).some(Number) || Number((u.inside||{}).shelves)>0 || (Number((u.tier||{}).height)>0 && Number(u.tier.shelves)>0)); };
+    return any(s) || (Number((s.upper||{}).width)>0 && any(s.upper)) || (Number((s.beside||{}).width)>0 && any(s.beside));
+  }
   // Extra parts / materials / hardware are still drawn and costed when a design has them, but are not
   // offered on the forms (Shane, 28 Nov: placing parts by X/Y/Z is too hard; options are added per family).
   var EXTRA_SECS_ = [];
@@ -9923,7 +9929,7 @@
         { title:'Base', path:'base', opt:{ sw:{'base.type':'none'}, set:{'base.type':'plinth'}, need:'' }, fields:[['type','Base','select',{options:[['steelFrame','Steel frame'],['plinth','Plinth (carcass board)'],['none','None (stands on another unit)']]}],['height','Base height (mm)','number',{show:function(s){ return (s.base||{}).type!=='none'; }}],['insetX','Inset from the ends (mm)','number',{show:function(s){ return (s.base||{}).type!=='none'; }}],
           ['insetFront','Plinth set back from the front (mm)','number',{show:function(s){ return (s.base||{}).type==='plinth'; }}],['insetBack','Plinth set in from the back (mm)','number',{show:function(s){ return (s.base||{}).type==='plinth'; }}],['crossMembers','Plinth cross members (blank = one under each divider)','number',{show:function(s){ return (s.base||{}).type==='plinth'; }}],
           ['code','Ref','text',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['tube','Tube size (mm)','number',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['insetY','Inset from front/back (mm)','number',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['middleRails','Middle cross rails','number',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['middleLegs','Legs under the middle rails','select',{options:[['no','No'],['yes','Yes']],show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['material','Material','text',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['colour','Colour','text',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['finish','Finish','text',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}]] },
-        { title:'Hardware setting out (workshop sheet)', path:'setout', fields:[['hingeFromEnd','Hinges from the door top / bottom (mm)','number'],['cupDia','Hinge cup diameter (mm)','number'],['cupFromEdge','Hinge cup centre from the door edge (mm)','number'],['pinRowsFromEdge','Shelf pin rows in from front / back (mm)','number'],['pinPitch','Shelf pin spacing (mm)','number']] }
+        { title:'Hardware setting out (workshop sheet)', path:'setout', fields:[['hingeFromEnd','Hinges from the door top / bottom (mm)','number'],['cupDia','Hinge cup diameter (mm)','number'],['cupFromEdge','Hinge cup centre from the door edge (mm)','number'],['pinRowsFromEdge','Hinge plates, and shelf pin rows, in from the front / back (mm)','number',{show:pinsUsed_}],['pinRowsFromEdge','Hinge plates in from the front edge (mm)','number',{show:function(s){ return !pinsUsed_(s); }}],['pinPitch','Shelf pin spacing (mm)','number',{show:function(s){ return pinsUsed_(s) && String(s.pinHoles)!=='1'; }}]] }
       ]
     },
     chest: {

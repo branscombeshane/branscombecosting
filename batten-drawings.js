@@ -589,6 +589,10 @@
     for (var j = 1; j <= n; j++) { var at = (m.shelfAt || [])[j - 1]; out.push(at ? at : ih * (n + 1 - j) / (n + 1) - (m.Ts || m.T) / 2); }
     return out.sort(function (a, b) { return a - b; });
   }
+  function isFixed_(s) { return s.shelvesFixed === true || s.shelvesFixed === 'yes'; }
+  // Fixed shelves have no pin holes to go by, so the workshop gets their heights (Shane, 29 Dec 2026): the undersides above the
+  // bottom panel (or above the shelf over the lower doors), lowest first, for a compartment with n shelves; as they are drawn.
+  function fixedUndersides(m, n) { return m.tier ? shelfUndersides({ T: m.T, Ts: m.Ts }, n, m.H - m.T - m.tier.shelfTop) : shelfUndersides(m, n, m.H - 2 * m.T); }
   function sideView(s, m, ox, oy, section, opt) {
     opt = opt || {};                                  // opt.noTopDims: another unit stands on this one
     var k = m.k, D = m.D * k, H = m.H * k, b = m.baseH * k, T = m.T * k, TS = (m.Ts || m.T) * k, B = m.B * k, R = m.R * k, Dc = m.Dc * k, out = '';
@@ -623,7 +627,13 @@
       out += text(ox + B + 1.2, top + T + 3 + (m.ins && m.ins.hang ? (m.ins.railFromTop + 40) * k : 0), 'back in rebate', 1.6, { fill: '#555' });
       // shelf pin holes on the inside face of the sides / dividers (Shane, 28 Nov), when the shelves are adjustable
       var so = s.setout || {}, rowsIn = so.pinRowsFromEdge || 37, pitch = so.pinPitch || 32, shelfN = m.ins ? 0 : (s.shelves || []).reduce(function (a, b) { return a + b; }, 0);
-      if (shelfN && !(s.shelvesFixed === true || s.shelvesFixed === 'yes')) {
+      if (nSh && !m.ins && isFixed_(s)) {
+        var fy = top + H - (m.tier ? m.tier.shelfTop : m.T) * k, fp = [fy], fv = [], at0 = 0, Tsh = m.Ts || m.T;
+        fixedUndersides(m, nSh).forEach(function (u) { fp.push(fy - u * k, fy - (u + Tsh) * k); fv.push(n2(u - at0), Tsh); at0 = u + Tsh; });
+        fp.push(top + T); fv.push(n2((fy - top - T) / k - at0));
+        out += vChain(fp.reverse(), fv.reverse(), ox + Dc - 12, ox + Dc - 8);
+      }
+      if (shelfN && !isFixed_(s)) {
         var ihm = m.H - 2 * m.T, first = 100, ys = [], xr = [ox + (m.B + rowsIn) * k, ox + Dc - rowsIn * k], rr = Math.max(0.3, 2.5 * k), pc = pinHoleCount(s);
         if (!pc) for (var py = first; py <= ihm - 100 + 0.01; py += pitch) ys.push(py);
         else {
@@ -743,6 +753,10 @@
     if (m.tier) notes.push('Lower doors: ' + m.tier.h + ' high from the carcass bottom, the upper doors ' + m.tier.upH + ' above a ' + s.doorGap + ' gap; a fixed shelf behind the gap, underside ' + m.tier.shelfBot + ' above the carcass bottom' + (m.tier.shelves ? '; ' + m.tier.shelves + ' shelf' + (m.tier.shelves > 1 ? 'ves' : '') + ' on pins under it' : '') + '.');
     if (op.type === 'pushToOpen') notes.push('Push to open: one per door at the top, on the edge away from the hinge.');
     var shelfN = (s.shelves || []).reduce(function (a, b) { return a + b; }, 0), fixed = s.shelvesFixed === true || s.shelvesFixed === 'yes';
+    if (shelfN && fixed && !m.ins) {
+      var hs = (s.shelves || []).slice(0, m.bays.length).map(function (c) { return c > 0 ? fixedUndersides(m, c).map(n2).join(' / ') : ''; }), one = hs.filter(function (h, i) { return h && hs.indexOf(h) === i; });
+      notes.push('Fixed shelves, underside above the ' + (m.tier ? 'shelf over the lower doors' : 'bottom panel') + ': ' + (one.length === 1 ? one[0] + (hs.length > 1 && hs.indexOf('') === -1 ? ' in every compartment' : '') : hs.map(function (h, i) { return h ? 'compartment ' + (i + 1) + ': ' + h : ''; }).filter(Boolean).join('; ')) + '. No pin holes.');
+    }
     if (shelfN && !fixed) notes.push(pinHoleCount(s)
       ? 'Shelf pins: Ø5 holes in the sides / dividers (both faces of a divider, each face at its own compartment\'s shelf heights), 2 rows: ' + rows + ' from the front edge and ' + rows + ' from the back panel; ' + pinWords(s, pitch) + '; hole centre ' + PIN_BELOW + ' below the shelf underside (see the side section).'
       : 'Shelf pins: Ø5 holes in the sides / dividers (both faces of a divider), 2 rows: ' + rows + ' from the front edge and ' + rows + ' from the back panel, ' + pitch + ' apart, from 100 above the bottom to 100 below the top (see the side section).');
