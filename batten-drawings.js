@@ -1745,16 +1745,22 @@
     var top = waveSide(W, nx, ax, rc), side = waveSide(H, ny, ay, rc), at = function (f) { return function (c) { var o = f(c.u, c.v); return { x: o[0], y: o[1], r: c.r, crest: c.crest, corner: c.corner }; }; };
     return top.map(at(function (u, v) { return [u, v]; })).concat(side.map(at(function (u, v) { return [W - v, u]; })), top.map(at(function (u, v) { return [W - u, H - v]; })), side.map(at(function (u, v) { return [v, H - u]; })));
   }
-  function waveOutline(cs, inset) {                      // points of the outline `inset` in from the outer edge
-    var N = cs.length, pts = [];
+  function waveArcs(cs, inset) {                         // the outline `inset` in from the outer edge, as arcs
+    var N = cs.length;
     function touch(a, b) {                               // direction in which circle a meets circle b
       if (a.crest && b.crest) { var d = Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2; return [d, d]; }   // straight run between two corners
       var t = Math.atan2(b.y - a.y, b.x - a.x); return [t, t + Math.PI];
     }
-    cs.forEach(function (c, i) {
+    return cs.map(function (c, i) {
       var from = touch(cs[(i + N - 1) % N], c)[1], to = touch(c, cs[(i + 1) % N])[0], T = 2 * Math.PI, sw = c.crest ? ((to - from) % T + T) % T : -(((from - to) % T + T) % T);
-      var rad = c.crest ? c.r - inset : c.r + inset, n = Math.max(6, Math.ceil(Math.abs(sw) / 0.06));
-      for (var j = 0; j <= n; j++) { var th = from + sw * j / n; pts.push([c.x + rad * Math.cos(th), c.y + rad * Math.sin(th)]); }
+      return { x: c.x, y: c.y, r: c.crest ? c.r - inset : c.r + inset, from: from, sw: sw };
+    });
+  }
+  function waveOutline(cs, inset) {                      // the same as points
+    var pts = [];
+    waveArcs(cs, inset).forEach(function (a) {
+      var n = Math.max(6, Math.ceil(Math.abs(a.sw) / 0.06));
+      for (var j = 0; j <= n; j++) { var th = a.from + a.sw * j / n; pts.push([a.x + a.r * Math.cos(th), a.y + a.r * Math.sin(th)]); }
     });
     return pts;
   }
@@ -3728,6 +3734,158 @@
     if (r.missing && r.missing.length) out += wrap('No swatch yet for: ' + r.missing.join(', ') + ' (shown as plain oiled oak).', x, ly, 138, 2);
     return svgDoc(out);
   }
+  // ================================================================ shaped parts for the CNC / laser cutters ==
+  // Cutting files (Shane, 29 Dec 2026: "add a dxf download when jobs are in production"): every part that is cut to a shape, as
+  // its FINISHED outline at real size. cutParts(spec) = { parts: [{ name, qty (for the whole job), each, material, thickness, how
+  // cnc | laser | glass | stone, note, w, h, shapes }], skipped: [CNC parts that are not a flat outline] }. A shape = { layer CUT |
+  // CUT_INSIDE | POCKET_..., circle [x, y, r] } or { layer, start [x, y], segs [[x, y] straight | [x, y, viaX, viaY] arc through
+  // via] }, always closed; mm, seen as on the drawing, origin at the bottom left, y up. batten-dxf.js writes the files. New
+  // shaped parts in a template must be added here as well.
+  function arcSeg_(cx, cy, r, a0, sw) { return [cx + r * Math.cos(a0 + sw), cy + r * Math.sin(a0 + sw), cx + r * Math.cos(a0 + sw / 2), cy + r * Math.sin(a0 + sw / 2)]; }
+  function curveShape_(layer, f, n) {                    // a closed curve f(0..1) as n arcs through its own points
+    var segs = []; for (var i = 0; i < n; i++) segs.push(f((i + 1) / n).concat(f((i + 0.5) / n)));
+    return { layer: layer, start: f(0), segs: segs };
+  }
+  function polyShape_(layer, pts) { return { layer: layer, start: pts[0], segs: pts.slice(1) }; }
+  function roundRect_(layer, w, h, r) {
+    r = Math.min(Math.max(0, r || 0), w / 2, h / 2); if (!r) return polyShape_(layer, [[0, 0], [w, 0], [w, h], [0, h]]);
+    var P = Math.PI / 2;
+    return { layer: layer, start: [r, 0], segs: [[w - r, 0], arcSeg_(w - r, r, r, -P, P), [w, h - r], arcSeg_(w - r, h - r, r, 0, P), [r, h], arcSeg_(r, h - r, r, P, P), [0, r], arcSeg_(r, r, r, 2 * P, P)] };
+  }
+  function ovalShape_(layer, w, h) { return Math.abs(w - h) < 0.01 ? { layer: layer, circle: [w / 2, h / 2, w / 2] } : curveShape_(layer, function (u) { var t = 2 * Math.PI * u; return [w / 2 + w / 2 * Math.cos(t), h / 2 + h / 2 * Math.sin(t)]; }, 48); }
+  function archShape_(layer, m, d) {                     // the arched mirror's outline `d` in: straight sides, two shoulders, a crown
+    var p = archOutline(m.W, m.H, m.Rc, m.Rs, d, 2);     // [bottom, side top, via, touch, ., crown top, ., touch, via, side top, bottom]
+    return { layer: layer, start: p[0], segs: [p[1], p[3].concat(p[2]), p[7].concat(p[5]), p[9].concat(p[8]), p[10]] };
+  }
+  function waveShape_(layer, cs, inset) {
+    var segs = [], start = null, at = null;
+    waveArcs(cs, inset).forEach(function (a) {
+      var p = [a.x + a.r * Math.cos(a.from), a.y + a.r * Math.sin(a.from)], q = arcSeg_(a.x, a.y, a.r, a.from, a.sw);
+      if (!start) start = p; else if (Math.hypot(p[0] - at[0], p[1] - at[1]) > 0.001) segs.push(p);
+      segs.push(q); at = q;
+    });
+    return { layer: layer, start: start, segs: segs };
+  }
+  function freeShape_(layer, sh) {
+    var p = freeOutline(sh), s = [];
+    if (sh.type === 'kidney') return { layer: layer, start: p[0], segs: [p[60].concat(p[30]), p[80].concat(p[70]), p[140].concat(p[110]), p[0].concat(p[150])] };   // outside, end, inside, end: four true arcs
+    for (var i = 0; i < p.length; i += 2) s.push(p[(i + 2) % p.length].concat(p[i + 1]));
+    return { layer: layer, start: p[0], segs: s };
+  }
+  function waveEdge_(w, h, f0, f1, pitch, d) {           // an apron or drawer face with the wavy bottom edge, seen from the outside
+    var L = w - f0 - f1, n = arches(L, pitch), N = 12, segs = [[w, 0], [w, h]], y = function (u) { return h - d * (1 - Math.cos(2 * Math.PI * u)) / 2; };
+    if (f1 > 0) segs.push([w - f1, h]);
+    for (var i = n * N; i > 0; i--) segs.push([f0 + L * (i - 1) / (n * N), y((i - 1) / N), f0 + L * (i - 0.5) / (n * N), y((i - 0.5) / N)]);
+    if (f0 > 0) segs.push([0, h]);
+    return { layer: 'CUT', start: [0, 0], segs: segs };
+  }
+  function shapePts_(s) {                                // points along it, for its size and the picture
+    var out = [];
+    if (s.circle) { for (var i = 0; i < 72; i++) out.push([s.circle[0] + s.circle[2] * Math.cos(i * Math.PI / 36), s.circle[1] + s.circle[2] * Math.sin(i * Math.PI / 36)]); return out; }
+    var p = s.start; out.push(p);
+    s.segs.forEach(function (q) {
+      if (q.length > 2) {
+        var b = arcBulge_(p, q);
+        if (b) { var dx = q[0] - p[0], dy = q[1] - p[1], c = (1 - b * b) / (4 * b), cx = (p[0] + q[0]) / 2 - dy * c, cy = (p[1] + q[1]) / 2 + dx * c, r = Math.hypot(p[0] - cx, p[1] - cy), a0 = Math.atan2(p[1] - cy, p[0] - cx), sw = 4 * Math.atan(b), n = Math.max(2, Math.ceil(Math.abs(sw) / 0.05)), at = []; for (var j = 1; j < n; j++) at.push(j / n);
+          for (var e = -8; e <= 8; e++) { var f = (e * Math.PI / 2 - a0) / sw; if (f > 1e-9 && f < 1 - 1e-9) at.push(f); }      // its highest, lowest and widest points exactly
+          at.sort(function (g, h) { return g - h; }).forEach(function (f2) { out.push([cx + r * Math.cos(a0 + sw * f2), cy + r * Math.sin(a0 + sw * f2)]); }); }
+      }
+      out.push([q[0], q[1]]); p = q;
+    });
+    return out;
+  }
+  // the DXF "bulge" of an arc from p through (q[2], q[3]) to q: tan(angle / 4), + = anti-clockwise with y up; 0 = straight
+  function arcBulge_(p, q) {
+    var ax = p[0] - q[2], ay = p[1] - q[3], bx = q[0] - q[2], by = q[1] - q[3], cr = ax * by - ay * bx, dt = ax * bx + ay * by;
+    if (Math.abs(cr) < 1e-9 * (1 + Math.abs(dt))) return 0;
+    return (cr < 0 ? 1 : -1) * Math.tan((Math.PI - Math.atan2(Math.abs(cr), dt)) / 2);
+  }
+  function cutParts(spec) {
+    var m = sheets(spec, {}).model, jobQty = Math.max(1, Math.round(Number(spec.quantity) || 1)), out = [], skipped = [];
+    function add(name, each, mat, th, how, shapes, note) {
+      var box = [1e9, 1e9, -1e9, -1e9];
+      shapes.forEach(function (s) { shapePts_(s).forEach(function (p) { box[0] = Math.min(box[0], p[0]); box[1] = Math.min(box[1], p[1]); box[2] = Math.max(box[2], p[0]); box[3] = Math.max(box[3], p[1]); }); });
+      var X = function (x) { return x - box[0]; }, Y = function (y) { return box[3] - y; };        // paper (y down) to the file (y up)
+      out.push({ name: name, each: each, qty: each * jobQty, material: String(mat && mat.material || '').trim() || String(mat && mat.code || ''), thickness: Number(th) || 0, how: how, note: note || '', w: n2(box[2] - box[0]), h: n2(box[3] - box[1]),
+        shapes: shapes.map(function (s) { return s.circle ? { layer: s.layer, circle: [X(s.circle[0]), Y(s.circle[1]), s.circle[2]] } : { layer: s.layer, start: [X(s.start[0]), Y(s.start[1])], segs: s.segs.map(function (q) { return q.length > 2 ? [X(q[0]), Y(q[1]), X(q[2]), Y(q[3])] : [X(q[0]), Y(q[1])]; }) }; }) });
+    }
+    function cabinet(s, c, tag) {
+      if (c.arch) [[c.doorH, c.tier ? ', upper' : '']].concat(c.tier ? [[c.tier.h, ', lower']] : []).forEach(function (row) {
+        var fr = {}; c.doors.forEach(function (w) { fr[w] = (fr[w] || 0) + 1; });
+        Object.keys(fr).map(Number).sort(function (a, b) { return b - a; }).forEach(function (w) {
+          var o = archOf_(c, w, row[0]), h = row[0], yc = o.top + o.r, top = [w / 2, o.top];
+          add(tag + 'Door face' + row[1] + ' ' + w + ' wide', fr[w], c.boardFace, c.Tf, 'cnc', [o.side > 0
+            ? { layer: 'CUT', start: [0, 0], segs: [[w, 0], [w, h], [w - o.side, h], [w - o.side, yc], [o.side, yc].concat(top), [o.side, h], [0, h]] }
+            : { layer: 'CUT', start: [0, 0], segs: [[w, 0], [w, yc], [0, yc].concat(top)] }], 'arch R' + o.r + ', open at the bottom; glued on the door');
+        });
+      });
+      if (c.holeD) {
+        var pw = c.W - 2 * c.T + 2 * c.R, ph = c.H - 2 * c.T + 2 * c.R, sh = [roundRect_('CUT', pw, ph, 0)], cx = c.R;
+        c.bays.forEach(function (bay, i) {
+          if (c.holeIn.indexOf(i + 1) !== -1) { var at = holeAt(c.holeV, c.holeH, c.H - 2 * c.T, bay, c.holeD); sh.push({ layer: 'CUT_INSIDE', circle: [cx + at.x, c.R + at.y, c.holeD / 2] }); }
+          cx += bay + c.Ti;
+        });
+        add(tag + 'Back', 1, s.back, c.B, 'cnc', sh, 'seen from the front of the cabinet; ' + c.holeIn.length + ' x Ø' + c.holeD + (c.holeIn.length > 1 ? ' holes' : ' hole'));
+      }
+    }
+    var t = spec.template;
+    if (t === 'carcass') { if (m.units) m.units.forEach(function (u) { cabinet(u.s, u.m, u.tag); }); else cabinet(spec, m, ''); }
+    else if (t === 'pedestal') {
+      var w = m.cw, d = m.sideLen, r = m.notchR, dx = m.L / 2 - m.cx0, dz = m.L / 2 - m.cz0, a = Math.sqrt(r * r - dz * dz) + dx, b = Math.sqrt(r * r - dx * dx) + dz, vx = dx + r * Math.SQRT1_2, vz = dz + r * Math.SQRT1_2;
+      if (m.S > 0) add('Stone top', 1, spec.stoneTop, m.S, 'stone', [{ layer: 'CUT', start: [a, 0], segs: [[w - a, 0], [w, b, w - vx, vz], [w, d - b], [w - a, d, w - vx, d - vz], [a, d], [0, d - b, vx, d - vz], [0, b], [a, 0, vx, vz]] }], 'notches R' + r + ' round the legs');
+    } else if (t === 'table') {
+      add('Top', 1, spec.top, m.T, 'cnc', [{ layer: 'CUT', circle: [m.D / 2, m.D / 2, m.D / 2] }], m.bevel ? m.ang + '° mitre under the edge, ' + m.edge + ' left (not in the file)' : '');
+      if (m.hasSub) {
+        var c0 = m.Ds / 2, g = m.t / 2 + m.clr;
+        add('Sub-base', 1, spec.subBase, m.St, 'cnc', [{ layer: 'CUT', circle: [c0, c0, c0] }].concat(m.round ? [] : m.angles.map(function (an) {
+          var co = Math.cos(an), si = Math.sin(an), p = function (rr, side) { return [c0 + co * rr - si * g * side, c0 + si * rr + co * g * side]; };
+          return { layer: 'CUT_INSIDE', start: p(m.r1, 1), segs: [p(m.r2, 1), p(m.r2, -1).concat(p(m.r2 + g, 0)), p(m.r1, -1), p(m.r1, 1).concat(p(m.r1 - g, 0))] };
+        })), m.round ? '' : m.n + ' leg cut-outs, leg + ' + m.clr + ' all round');
+      }
+    } else if (t === 'mirror' && m.arch) {
+      if (m.ring) add('Laser-cut ring', 1, { material: m.ring.t + 'mm mild steel' }, m.ring.t, 'laser', [archShape_('CUT', m, m.ring.inset), archShape_('CUT_INSIDE', m, m.ring.inset + m.ring.w)], m.ring.w + ' wide');
+      add('Mirror glass', 1, spec.mirror, spec.mirror.thickness, 'glass', [archShape_('CUT', m, spec.mirror.inset)], 'polished edge');
+      add('Back', 1, spec.backing, spec.backing.thickness, 'cnc', [archShape_('CUT', m, spec.backing.inset)]);
+    } else if (t === 'mirror') {
+      var b1 = Number(spec.backing.thickness), b2 = b1 + Number(spec.mirror.thickness), dep = function (v) { return String(n2(v)).replace('.', '_') + 'MM'; };
+      add('Frame', 1, spec.frame, m.Tf, 'cnc', [waveShape_('CUT', m.circles, 0), waveShape_('CUT_INSIDE', m.circles, m.w), waveShape_('POCKET_' + dep(b1) + '_DEEP', m.circles, m.bi), waveShape_('POCKET_' + dep(b2) + '_DEEP', m.circles, m.mi)],
+        'seen from the back, joined and glued up first; rebates from the back: ' + b1 + ' deep from the backing line, ' + b2 + ' deep from the mirror line, both to the inside edge');
+      add('Backing', 1, spec.backing, b1, 'cnc', [waveShape_('CUT', m.circles, m.bi)]);
+      add('Mirror glass', 1, spec.mirror, spec.mirror.thickness, 'glass', [waveShape_('CUT', m.circles, m.mi)], 'polished edge');
+    } else if (t === 'desk') {
+      if (m.wave) {
+        var face = function (nm, q, f0, f1) { add(nm, q, spec.faces, spec.faces.thickness, 'cnc', [waveEdge_(m.fw, m.faceH, f0, f1, m.pitch, m.wave)], 'seen from the front' + (nm === 'Drawer face, middle' ? '' : '; 45° mitre on the outer end' + (m.n === 1 ? 's' : ''))); };
+        if (m.n === 1) face('Drawer face', 1, m.flat, m.flat); else { face('Drawer face, left', 1, m.flat, 0); if (m.n > 2) face('Drawer face, middle', m.n - 2, 0, 0); face('Drawer face, right', 1, 0, m.flat); }
+        add('Side apron', 2, spec.apron, m.ta, 'cnc', [waveEdge_(m.D, m.A, m.flat, m.flat, m.pitch, m.wave)], '45° mitre both ends');
+        if (m.waveBack) add('Back apron', 1, spec.apron, m.ta, 'cnc', [waveEdge_(m.W, m.A, m.flat, m.flat, m.pitch, m.wave)], '45° mitre both ends');
+      }
+    } else if (t === 'chair' && m.arm) add('Back frame', 1, spec.upholstery.base, spec.upholstery.base.thickness, 'cnc', [roundRect_('CUT', m.W, m.H - m.lh, 0)]);
+    else if (t === 'chair') {
+      var st = spec.seat, bk = spec.back, up = spec.upholstery, wd = spec.wood || { material: '30mm Solid Oak', thickness: 30 }, x0 = (m.W - st.backWidth) / 2, x1 = (m.W - st.frontWidth) / 2;
+      var sp = roundedPoly([[x0, 0], [x0 + st.backWidth, 0], [x1 + st.frontWidth, st.depth], [x1, st.depth]], st.cornerRadius || 0, 2), sg = [];
+      for (var i = 0; i < 4; i++) { if (i) sg.push(sp[3 * i]); if (st.cornerRadius > 0) sg.push(sp[3 * i + 2].concat(sp[3 * i + 1])); }
+      add(m.seatWood ? 'Seat' : 'Seat base', 1, m.seatWood ? wd : up.base, m.seatWood ? wd.thickness : up.base.thickness, 'cnc', [{ layer: 'CUT', start: sp[0], segs: sg }], 'back edge at the top' + (m.seatWood ? '; edges eased' : ''));
+      add(m.backWood ? 'Back' : 'Back base', 1, m.backWood ? wd : up.base, m.backWood ? wd.thickness : up.base.thickness, 'cnc', [ovalShape_('CUT', bk.width, bk.height)], m.backWood ? 'edges eased' : '');
+    } else if (t === 'freeform') {
+      if (m.T) add('Top', 1, spec.top, m.T, 'cnc', [freeShape_('CUT', spec.shape)], 'seen from above');
+      add('Sub-base', 1, spec.subBase, m.St, 'cnc', [freeShape_('CUT', spec.shape)], 'seen from above');
+      skipped.push('Legs: curved and tapered, shaped from a thick blank. Use the sizes on the workshop sheet.');
+    } else if (m.list) {                                 // drawn from parts: shelves, tables on legs, benches, build from parts
+      var seen = {};
+      m.list.forEach(function (q) {
+        var ai = { x: 0, y: 1, z: 2 }[q.axis], sz = [q.w, q.h, q.d], sh = null, th = 0, note = q.note, s3 = sz.slice().sort(function (x, y) { return y - x; });
+        if (q.shape === 'round') { var o = ai === 1 ? [q.w, q.d] : ai === 0 ? [q.d, q.h] : [q.w, q.h]; th = sz[ai]; if (th < Math.max(o[0], o[1])) { sh = ovalShape_('CUT', o[0], o[1]); if (q.end > 0) note = 'edge tapers to Ø' + q.end + ' (not in the file)' + (note ? '; ' + note : ''); } }
+        else if (q.shape === 'profile') { if (partCut(q).note) { th = sz[ai]; sh = polyShape_('CUT', q.profile.map(function (v) { return [v[0], ai === 1 ? v[1] : -v[1]]; })); } }
+        else if (q.shape === 'box' && q.corner > 0 && q.h <= Math.min(q.w, q.d)) { th = q.h; sh = roundRect_('CUT', q.w, q.d, q.corner); note = 'R' + q.corner + ' corners' + (note ? '; ' + note : ''); }
+        else if (q.shape === 'box' && q.cnc && !(q.corner > 0)) { th = s3[2]; sh = roundRect_('CUT', s3[0], s3[1], 0); }
+        if (!sh) { if (q.cnc && !seen['-' + q.name]) { seen['-' + q.name] = 1; skipped.push(q.name + ': not a flat outline. Use the sizes on the workshop sheet.'); } return; }
+        add(q.name, 1, q.mat, th, 'cnc', [sh], note);
+        var p = out.pop(), key = function (flip) { return shapePts_(p.shapes[0]).map(function (v) { return Math.round((flip ? p.w - v[0] : v[0]) * 10) + ',' + Math.round(v[1] * 10); }).sort().join(' '); }, id = [q.name, q.code, n2(th), note].join('|'), k1 = id + key(false), k2 = id + key(true), had = seen[k1] || seen[k2];
+        if (had) { had.each++; had.qty += jobQty; } else { seen[k1] = p; out.push(p); }     // the same part, or the same turned over
+      });
+    }
+    return { parts: out, skipped: skipped };
+  }
   function sheets(spec, opts) {
     LOGO = (opts && opts.logo) || '';
     var tpl = TEMPLATES[spec.template];
@@ -3749,6 +3907,6 @@
     return { model: m, svgs: svgs };
   }
 
-  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, planeable: planeable, isStone: isStone, expandFamily: expandFamily, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
+  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, planeable: planeable, isStone: isStone, expandFamily: expandFamily, cutParts: cutParts, arcBulge: arcBulge_, shapePts: shapePts_, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BattenDrawings = api;
 })(this);

@@ -518,6 +518,8 @@
   .dsg-table{ width:100%; border-collapse:collapse; font-size:14px; }
   .dsg-table th{ text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); border-bottom:1px solid var(--line); padding:6px 8px; }
   .dsg-table td{ border-bottom:1px solid var(--line); padding:8px; vertical-align:middle; }
+  .prod-drawings .btn-workshop-drawing, .prod-drawings .btn-cut-files{ margin:0 6px 6px 0; }
+  .cut-pic svg{ display:block; width:96px; height:72px; }
   .dsg-pill{ font-size:12px; padding:2px 8px; border:1px solid var(--line); border-radius:10px; white-space:nowrap; }
   .dsg-approved-by-client{ background:#e4efe4; } .dsg-sent-to-client{ background:#e6eef2; } .dsg-sent-to-costing{ background:#f3eadc; }
   .dsg-bar{ display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; margin-bottom:14px; }
@@ -1326,7 +1328,8 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-29.18"></script>
+<script src="batten-drawings.js?v=2026-12-29.19"></script>
+<script src="batten-dxf.js?v=2026-12-29.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1426,7 +1429,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.18';
+  var BATTEN_VERSION = '2026-12-29.19';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -5008,6 +5011,27 @@
     }).catch(function(e){ alert((e&&e.message)||e); });
   });
 
+  // Cutting files of a job in production (Shane, 29 Dec 2026): every shaped part as a DXF for the CNC / laser cutters, at its
+  // finished size. The shapes come from the drawing (BattenDrawings.cutParts), the files from batten-dxf.js.
+  var CUT_HOW_ = { cnc:'CNC', laser:'Laser cutters', glass:'Glass supplier', stone:'Stone supplier' };
+  function saveFile_(name, data, type){ var a=document.createElement('a'), u=URL.createObjectURL(new Blob([data], { type:type })); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); }, 5000); }
+  document.addEventListener('click', function(ev){
+    var b=ev.target.closest && ev.target.closest('.btn-cut-files'); if(!b) return;
+    withBusy_(b, apiRead('getWorkshopDrawing', { jobId:b.dataset.job }), 'Opening…').then(function(r){
+      if(!r || !r.spec) throw new Error((r&&r.error)||'The drawing could not be opened.');
+      if(!window.BattenDxf || !window.BattenDrawings) throw new Error('The cutting files didn\'t load. Refresh the page and try again.');
+      var spec=r.spec, cut=window.BattenDrawings.cutParts(spec), files=window.BattenDxf.files(spec, cut), n=cut.parts.length;
+      jobModal_('<div class="dsg-bar"><h2 style="margin:0;">Cutting files: '+esc(window.BattenDxf.title(spec))+'</h2><div>'+(n>1?'<button type="button" class="btn primary" id="cut-all">Download all '+n+' (zip)</button> ':'')+'<button type="button" class="btn ghost job-modal-close">Close</button></div></div>'+
+        (n ? '<div class="sub" style="margin:10px 0 14px;">Real size in millimetres (1:1). These are the finished sizes: add your own cutter or laser allowance and the clamping margin. How many = for the whole job.</div>'+
+          '<div style="overflow-x:auto;"><table class="dsg-table cut-table"><thead><tr><th></th><th>Part</th><th>Material</th><th>Size (mm)</th><th>How many</th><th>Cut by</th><th></th></tr></thead><tbody>'+
+          cut.parts.map(function(p,i){ return '<tr><td class="cut-pic">'+window.BattenDxf.picture(p)+'</td><td><b>'+esc(p.name)+'</b>'+(p.note?'<div class="sub">'+esc(p.note)+'</div>':'')+'</td><td>'+esc(p.material)+(p.thickness && window.BattenDrawings.matThick(p.material)!==p.thickness?'<div class="sub">'+esc(p.thickness)+' mm thick</div>':'')+'</td><td>'+esc(p.w)+' x '+esc(p.h)+'</td><td>'+esc(p.qty)+'</td><td>'+esc(CUT_HOW_[p.how]||p.how)+'</td><td><button type="button" class="btn small cut-one" data-i="'+i+'">DXF</button></td></tr>'; }).join('')+'</tbody></table></div>'
+          : '<div class="empty" style="margin-top:14px;">'+(cut.skipped.length?'No cutting files for this design.':'Nothing in this design is cut to a shape. Its parts are all straight cuts: use the cutting list on the workshop drawing.')+'</div>')+
+        (cut.skipped.length?'<div class="sub" style="margin-top:12px;"><b>No file for:</b> '+cut.skipped.map(esc).join(' ')+'</div>':''), true);
+      document.querySelectorAll('#job-modal-body .cut-one').forEach(function(x){ x.addEventListener('click', function(){ var f=files[Number(x.dataset.i)]; saveFile_(f.name, f.text, 'application/dxf'); }); });
+      if($id_('cut-all')) $id_('cut-all').addEventListener('click', function(){ saveFile_(window.BattenDxf.title(spec).replace(/[\\\/:*?"<>|]+/g,'-')+' - cutting files.zip', window.BattenDxf.zip(files), 'application/zip'); });
+    }).catch(function(e){ alert((e&&e.message)||e); });
+  });
+
   // ---- new design: the only way to start a job ----
   function openNewDesign_(range, o){ todoNow_=null; newRange_=!!range; newWay_=''; rangeFor_=''; o=o||{}; resetUpload_(); $id_('nd-own').innerHTML=newRange_?ownBoxHtml_('nd-client'):''; $id_('nd-client').disabled=false; $id_('nd-client').value=o.client||''; $id_('nd-product').value=o.product||''; $id_('nd-qty').value=1; $id_('nd-status').innerHTML=''; showView('design-new'); }
   function renderDesignNew_(){
@@ -5352,7 +5376,7 @@
   // removeProductionDrawing_'s own comment in Code.gs).
   function prodDrawingsHtml_(j){
     if(j.designId) return '<div class="prod-drawings"><div class="label" style="margin-bottom:4px;">Drawing</div>'+
-      '<button type="button" class="btn small btn-workshop-drawing" data-job="'+esc(j.id)+'">Open the workshop drawing</button>'+ prodExtraDrawingsHtml_(j)+'</div>';
+      '<button type="button" class="btn small btn-workshop-drawing" data-job="'+esc(j.id)+'">Open the workshop drawing</button> <button type="button" class="btn small btn-cut-files" data-job="'+esc(j.id)+'">Cutting files (DXF)</button>'+ prodExtraDrawingsHtml_(j)+'</div>';
     var costing = (j.drawingFileUrls && j.drawingFileUrls.length)
       ? '<a class="drawing-link" href="'+esc(j.drawingFileUrls[0])+'" target="_blank" rel="noopener">view costing drawing</a>'
       : '<span class="sub" style="color:var(--ink-soft);display:block;">No costing drawing saved.</span>';
