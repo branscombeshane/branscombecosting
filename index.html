@@ -1409,7 +1409,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.1';
+  var BATTEN_VERSION = '2026-12-29.2';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -4434,7 +4434,7 @@
     });
   }
   function openNewOrder_(e){
-    var own=isOwn_(e), q=e.quote, one=computeTotals(atTodaysRates_(q)).total, sug=suggestProductionSections_(q), ps=q.productionSections||[];
+    var own=isOwn_(e), q=e.quote, now=computeTotals(atTodaysRates_(q)), one=now.total, cost=now.subtotal, sug=suggestProductionSections_(q), ps=q.productionSections||[];
     if(ps.length){ sug={ woodwork:ps.indexOf('woodwork')!==-1, steel:ps.indexOf('steel')!==-1, upholstery:ps.indexOf('upholstery')!==-1, finish:ps.indexOf('spray')!==-1?'spray':'oil_varnish' }; }
     var chk=function(k,l){ return '<label class="chk-label"><input type="checkbox" class="ord-sec" value="'+k+'"'+(sug[k]?' checked':'')+'> '+l+'</label>'; };
     var rad=function(k,l){ return '<label class="chk-label"><input type="radio" name="ord-finish" class="ord-fin" value="'+k+'"'+(sug.finish===k?' checked':'')+'> '+l+'</label>'; };
@@ -4444,7 +4444,7 @@
       '<div class="field-row"><div class="field" style="min-width:90px;width:90px;"><span class="label">Quantity *</span><input type="number" id="ord-qty" min="1" step="1" value="1"></div>'+(e.design?'':'<div class="field" style="flex:1;"><span class="label">Colour and finish</span><input type="text" id="ord-colour" value="'+esc(q.colour||'')+'"></div>')+'</div>'+
       (e.design?'<div class="ord-prod" id="ord-fin"><div class="status-msg thinking" style="margin:0;">Loading the materials…</div></div>':'')+
       '<div class="field" style="margin-top:14px;"><span class="label">What is different on this order</span><textarea id="ord-changes" rows="2" placeholder="e.g. black handles, 50 mm shorter. Printed on the drawing and shown on the production card."></textarea></div>'+
-      '<div class="ord-price"><span class="label">Price excl. VAT, '+(q.fixedPrice?'fixed price':'today\'s rate card')+'</span><b id="ord-total"></b></div>'+
+      '<div class="ord-price"><label class="field" style="width:190px;"><span class="label">Selling price each, excl. VAT</span><input type="number" id="ord-each" step="any" min="0" value="'+one.toFixed(2)+'"'+(cost>0?'':' disabled title="Fill in the costs of the product first"')+'></label><div style="text-align:right;"><b id="ord-total"></b><div class="sub" id="ord-price-note"></div></div></div>'+
       (isOwner_()?'<div class="ord-prod"><div class="label" style="margin-bottom:8px;">For production</div><div class="field-row" style="margin-top:0;"><div class="field"><span class="label">Due date</span><input type="date" id="ord-due" min="'+todayYmd_()+'"></div><div class="field"><span class="label">Made by</span><select id="ord-joiner">'+joinerOptionsHtml_()+'</select></div></div>'+
         '<div class="field-row" style="margin-top:10px;">'+chk('woodwork','Woodwork')+chk('steel','Steel shop')+chk('upholstery','Upholstery')+'</div><div class="field-row" style="margin-top:4px;">'+rad('spray','Spraying')+rad('oil_varnish','Oiling &amp; varnish')+'</div></div>':'')+
       '<div class="job-modal-status"></div><div class="field-row">'+(isOwner_()?'<button type="button" class="btn primary" data-mode="production">Put into production</button>':'')+'<button type="button" class="btn'+(isOwner_()?'':' primary')+'" data-mode="quote">Send a quote first</button>'+
@@ -4457,12 +4457,21 @@
         var el=$id_('ord-fin'); if(el) el.innerHTML='<div class="flag" style="margin:0;">⚠ Couldn\'t load the materials ('+esc((err&&err.message)||err)+'). Close this and try again, or make the order and pick the colours on its Design tab.</div>';
       }).then(function(){ box.querySelectorAll('[data-mode]').forEach(function(x){ x.disabled=false; }); });
     }
-    function show(){ var n=Math.round(Number($id_('ord-qty').value)||0); $id_('ord-total').textContent = n>0 ? money(one*n)+(n>1?'  ('+money(one)+' each)':'') : '–'; }
-    $id_('ord-qty').addEventListener('input', show); show(); if(own) clientHint_($id_('ord-client'));
+    // the price can be typed for this order only (Shane, 29 Dec 2026); untouched = the product's own price
+    var each=$id_('ord-each'), typed=function(){ return !each.disabled && each.value.trim()!==one.toFixed(2); };
+    function show(){
+      box.querySelector('.job-modal-status').innerHTML='';
+      var n=Math.round(Number($id_('ord-qty').value)||0), p=typed() ? Number(each.value)||0 : one, note=$id_('ord-price-note');
+      $id_('ord-total').textContent = n>0 && p>0 ? (n>1?n+' for ':'')+money(p*n) : '–';
+      note.style.color = typed() && p<cost ? 'var(--warn)' : '';
+      note.textContent = !typed() ? (q.fixedPrice?'The fixed price of this product':'At today\'s rate card') : !(p>0) ? 'Fill in the price' : p<cost ? 'Below what it costs to make ('+money(cost)+' each)' : 'For this order only. Normal price '+money(one)+' each; markup now '+pct2_((p/cost-1)*100)+'%';
+    }
+    $id_('ord-qty').addEventListener('input', show); each.addEventListener('input', show); show(); if(own) clientHint_($id_('ord-client'));
     box.querySelectorAll('[data-mode]').forEach(function(btn){ btn.addEventListener('click', function(){
       var mode=btn.dataset.mode, n=Number($id_('ord-qty').value), b={ jobId:q.id, quantity:n, colour:$id_('ord-colour') ? $id_('ord-colour').value : '', changes:$id_('ord-changes').value, mode:mode };
       if(own){ b.customerName=$id_('ord-client').value.trim(); if(!b.customerName || clientKey_(b.customerName)===clientKey_(OWN_CLIENT_)){ $id_('ord-client').focus(); return modalError_(box, 'Fill in which client this order is for.'); } }
       if(!(n>=1) || n!==Math.round(n)) return modalError_(box, 'Fill in how many, as a whole number.');
+      if(typed()){ b.priceEach=Number(each.value); if(!(b.priceEach>0)){ each.focus(); return modalError_(box, 'Fill in the selling price.'); } }
       if(mode==='production'){
         b.customDueDate=$id_('ord-due').value; b.assignedJoiner=$id_('ord-joiner').value;
         if(!b.customDueDate) return modalError_(box, 'Pick the due date.');
@@ -4478,7 +4487,7 @@
       withBusy_(btn, jobAction_('orderFromRange', b).then(function(r){
         return loadJobData_().then(function(){
           closeJobModal_(); TAB_STATE_.jobs='current';
-          return openJob_(r.designId||r.jobId, mode).then(function(){ var x=entryByKey_(r.designId||r.jobId); jobMsg_(mode==='production'?'Job '+r.number+' is in production.':'Order '+r.number+' made. Change what is needed, then send it.'); if(mode==='quote' && x) openSendClient_(x); });
+          return openJob_(r.designId||r.jobId, mode).then(function(){ var x=entryByKey_(r.designId||r.jobId); jobMsg_(mode==='production'?'Job '+r.number+' is in production.':'Order '+r.number+' made. Change what is needed, then send it. The selling price is on the Quote tab.'); if(mode==='quote' && x) openSendClient_(x); });
         });
       }), 'Making the order…').catch(function(err){ box.querySelectorAll('[data-mode]').forEach(function(x){ x.disabled=false; }); modalError_(box, err); });
     }); });
@@ -4798,7 +4807,8 @@
       var f=pool[key]; if(!f){ r.removed.push(li); return; }
       delete pool[key];
       var was=li.srcQty!=null ? Number(li.srcQty) : Number(li.qty)||0;
-      if(Math.abs(f.srcQty-was)>0.005){ r.changed.push({ d:li.description, unit:li.unit, from:Number(li.qty)||0, to:f.qty }); c.qty=f.qty; c.sizeMissing=f.sizeMissing; }
+      var tol=/^\s*m\s*(³|3)/i.test(li.unit||'') ? 0.00002 : 0.005;                // solid wood: 0.005 m³ is already more than R200 of oak
+      if(Math.abs(f.srcQty-was)>tol){ r.changed.push({ d:li.description, unit:li.unit, from:Number(li.qty)||0, to:f.qty }); c.qty=f.qty; c.sizeMissing=f.sizeMissing; }
       if(!li.srcDesc || li.srcDesc===li.description) c.description=f.description;      // wording nobody changed follows the design's colour
       c.srcKey=key; c.srcQty=f.srcQty; c.srcDesc=f.description; r.lines.push(c);
     });
@@ -4810,7 +4820,7 @@
     var have={}; (job_.q.lineItems||[]).forEach(function(li){ have[lineKey_(li.type, li.srcDesc||li.description)]=1; });
     withBusy_(btn, costDesign_(btn, have), 'Comparing…').then(function(c){
       quoteStatus_('');
-      var q=job_.q, m=mergeQuote_(q, c.bom.lineItems), was=Number(q.quantity)||1, times=c.qty/was, n2=function(v){ return String(Math.round(v*100)/100); };
+      var q=job_.q, m=mergeQuote_(q, c.bom.lineItems), was=Number(q.quantity)||1, times=c.qty/was, n2=function(v){ return String(Math.abs(v)<1 ? round5_(v) : Math.round(v*100)/100); };
       var list=function(t, a, f){ return a.length?'<div class="label" style="margin:12px 0 4px;">'+t+' ('+a.length+')</div><ul class="job-diff">'+a.map(function(x){ return '<li>'+f(x)+'</li>'; }).join('')+'</ul>':''; };
       var same=!m.changed.length && !m.added.length && !m.removed.length && times===1;
       var before=computeTotals(q).total, lab=c.bom.lineItems.filter(function(x){ return x.type==='labour'; })[0], labQ=(q.lineItems||[]).filter(function(x){ return x.type==='labour'; }).reduce(function(a,x){ return a+(Number(x.qty)||0); },0);
@@ -4822,11 +4832,13 @@
         list('Taken off, no longer in the design', m.removed, function(x){ return esc(x.description)+' ('+money(lineTotal(x))+')'; })+
         list('Stays as it is', m.kept, function(x){ return esc(x.description||'a line without a description')+': '+n2(Number(x.qty)||0)+' '+esc(x.unit||''); })+
         (lab?'<div class="sub" style="margin-top:8px;">Batten\'s own labour estimate for this design is '+n2(lab.qty)+' hours; the '+word+' has '+n2(labQ)+'.</div>':'')+
-        '<div class="ord-price"><span class="label">Price excl. VAT</span><b id="upd-total"></b></div><div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="upd-go">'+(same?'OK':'Update the '+word)+'</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
+        '<div class="ord-price"><span class="label">Price excl. VAT</span><b id="upd-total"></b></div>'+(!q.fixedPrice && before>0 && !same?'<label class="chk-label" style="margin-top:10px;"><input type="checkbox" id="upd-keep"> Keep the selling price at '+money(before*times)+(times!==1?' (the same per piece)':'')+' (the markup changes instead)</label>':'')+'<div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="upd-go">'+(same?'OK':'Update the '+word)+'</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
+      var mk1=q.markupPct; if($id_('upd-keep')) $id_('upd-keep').addEventListener('change', function(){ show(); });
       var tick=$id_('upd-times'), hand0=m.hand.map(function(x){ return Number(x.qty)||0; });
-      var show=function(){ m.hand.forEach(function(x,i){ x.qty=round5_(hand0[i]*(tick && tick.checked ? times : 1)); }); $id_('upd-total').textContent=money(before)+' → '+money(computeTotals(holdPrice_({ lineItems:m.lines, markupPct:q.markupPct, fixedPrice:q.fixedPrice })).total)+(q.fixedPrice?' (fixed)':''); };
+      var show=function(){ m.hand.forEach(function(x,i){ x.qty=round5_(hand0[i]*(tick && tick.checked ? times : 1)); }); var keep=$id_('upd-keep'), nj=holdPrice_({ lineItems:m.lines, markupPct:q.markupPct, fixedPrice:keep && keep.checked ? before*times : q.fixedPrice }); mk1=nj.markupPct; $id_('upd-total').textContent=money(before)+' → '+money(computeTotals(nj).total)+(keep && keep.checked?' (markup '+pct2_(mk1)+'%)':q.fixedPrice?' (fixed)':''); };
       if(tick) tick.addEventListener('change', show); show();
       $id_('upd-go').addEventListener('click', function(){
+        if($id_('upd-keep') && $id_('upd-keep').checked) q.markupPct=mk1;
         q.lineItems=m.lines; q.quantity=c.qty; q.costKey=c.key; q.revision=c.data.revision; q.overallDimensions=c.data.overallDimensions; if(!q.colour) q.colour=c.data.colour||'';
         q.flags=c.bom.flags.filter(function(f){ return !/^Labour line/.test(f); });
         withBusy_(this, saveQuote_().then(function(){ closeJobModal_(); return reloadJob_('quote'); }), 'Updating…').then(function(){ quoteStatus_('Updated and saved.'); }, function(err){ modalError_(box, err); });
