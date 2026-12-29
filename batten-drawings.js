@@ -74,7 +74,7 @@
   function ownBoardRef_(s, key, more) {
     var sb = s[key], o = {}, used = {}, edges = {}, k;
     for (k in sb) o[k] = sb[k];
-    [[s.board, 'M1'], [s.doorBoard], [s.slats], [s.slats && s.slats.doorBoard], [s.back, 'M2'], [s.base], [s.topWrap], [s.legs, 'M3']].concat((more || []).map(function (x) { return [x]; })).forEach(function (q) {
+    [[s.board, 'M1'], [s.doorBoard], [s.slats], [s.slats && s.slats.doorBoard], [s.back, 'M2'], [s.base], [s.topWrap], [key !== 'doorFace' && archOn_(s) ? s.doorFace : null], [s.legs, 'M3']].concat((more || []).map(function (x) { return [x]; })).forEach(function (q) {
       var x = q[0], c = x && (x.code || q[1]);
       if (!x) return;
       if (c) used[c] = used[c] || String(x.material || '');
@@ -91,6 +91,16 @@
       if (!o.edgingCode) { used[o.code] = used[o.code] || String(o.material); for (var e = 1; used['M' + e] !== undefined; e++); o.edgingCode = 'M' + e; }
     }
     return o;
+  }
+  // Arched doors (Shane, 29 Dec 2026, AOC2124 Arc sideboard: "6 mm oak veneer on 17 mm oak veneer door"): s.doorFace = { type
+  // none | arch, code, material, thickness, colour, finish, side (what stays of the face each side of the arch, 10), top (above
+  // it, 15) }: a thin board the size of the door with an arch cut out, open at the bottom, glued on every door. The arch is a
+  // full half circle over the opening's width. The overall depth includes it. Goes on the units on top / beside as well.
+  function archOn_(s) { return !!(s.doorFace && s.doorFace.type === 'arch'); }
+  function archOf_(m, w, h) { var a = m.arch, ow = n2(w - 2 * a.side), oh = n2(h - a.top); return { side: a.side, top: a.top, w: ow, h: oh, r: n2(ow / 2) }; }   // the opening in a door w x h
+  function archPath_(a, x, y, h, k) {        // (x, y) = the door's top left corner on the sheet, h = its real height
+    var x0 = x + a.side * k, x1 = x0 + a.w * k, r = a.r * k, yc = y + (a.top + a.r) * k, yb = y + h * k;
+    return 'M' + n2(x0) + ' ' + n2(yb) + 'V' + n2(yc) + 'A' + n2(r) + ' ' + n2(r) + ' 0 0 1 ' + n2(x1) + ' ' + n2(yc) + 'V' + n2(yb);
   }
   function buildCarcass(s) {
     var T = s.board.thickness, db = (s.doorBoard && s.doorBoard.material) ? s.doorBoard : s.board, Td = db.thickness, B = s.back.thickness, R = s.back.rebate || 8, W = s.width, D = s.depth, H = s.carcassHeight;
@@ -120,7 +130,16 @@
       if (nc === 2 && doorsPer[0] === 1 && doorsPer[1] === 1) { nc = 1; doorsPer = [2]; cwIn = []; paired = true; }
       else throw new Error('The Inside layout (hanging space, drawers, split lower part) is for one compartment: set Compartments to 1 and Doors per compartment to 2, or empty the Inside boxes (0)');
     }
-    var Dc = D - Td;                       // carcass depth (sides, top, bottom), the back sits inside it
+    var arch = null, fcb = null;             // arched doors: a thin face with an arch cut out on every door
+    if (archOn_(s)) {
+      var fv = s.doorFace, numOr = function (v, d) { return v === '' || v == null || isNaN(Number(v)) ? d : Number(v); };
+      fcb = ownBoardRef_(s, 'doorFace', [ownBoardOn_(s, 'innerBoard') ? ibd : null, shelfBoardOn_(s) ? sbd : null].filter(Boolean));
+      if (!String(fcb.material || '').trim()) fcb.material = 'Door face (pick its material)';
+      arch = { side: numOr(fv.side, 10), top: numOr(fv.top, 15), T: Number(fv.thickness) || 6 };
+      if (arch.side < 0 || arch.top < 0) throw new Error('Arched doors: what stays beside and above the arch cannot be less than 0');
+    }
+    var Tf = arch ? arch.T : 0;
+    var Dc = D - Td - Tf;                  // carcass depth (sides, top, bottom), the back sits inside it
     var Din = Dc - B;                      // usable depth in front of the back
     var sideH = H - T;                     // sides: from under the top down to the floor
     var divH = H - 2 * T;                  // dividers: between top and bottom
@@ -251,6 +270,19 @@
       doorRows[key].qty++;
     });
     var slatInfo = null;
+    if (arch) {
+      if (slatDoors.length) throw new Error('Arched doors: not together with slatted doors');
+      [[doorH, tier ? ' (upper)' : '']].concat(tier ? [[tier.h, ' (lower)']] : []).forEach(function (row) {
+        var fr = {}; doors.forEach(function (w) { fr[w] = (fr[w] || 0) + 1; });
+        Object.keys(fr).sort().reverse().forEach(function (w) {
+          w = Number(w); var o = archOf_({ arch: arch }, w, row[0]);
+          if (o.w < 50) throw new Error('Arched doors: ' + arch.side + ' each side leaves no arch in a door ' + w + ' wide');
+          if (o.h < o.r) throw new Error('Arched doors: a door ' + w + ' wide needs an arch ' + o.r + ' high, but it is only ' + row[0] + ' high: use narrower doors');
+          part('Door face, arch' + row[1], fr[w], row[0], w, Tf, { code: fcb.code, material: fcb.material }, '', 0, 'arch ' + o.w + ' x ' + o.h + ' high, R' + o.r + '; glue on door');
+          parts[parts.length - 1].noFinish = true;            // the door under it already counts for the finish
+        });
+      });
+    }
     if (tier) { if (slatDoors.length) throw new Error('Lower doors: not with slatted doors'); var lowRows = {}; doors.forEach(function (w) { lowRows[w] = (lowRows[w] || 0) + 1; });
       Object.keys(lowRows).sort().reverse().forEach(function (w) { part('Door (lower)', lowRows[w], tier.h, Number(w), Td, db, 'all round', 2 * (tier.h + Number(w)), 'under the fixed shelf'); }); }
     Object.keys(doorRows).sort().reverse().forEach(function (k) {
@@ -323,10 +355,10 @@
     }
     var list = Object.keys(totals).sort().map(function (k) { return totals[k]; }).concat(Object.keys(edging).sort().map(function (k) { return edging[k]; }));
     var den = pickScale(function (k) { return (W + D) * k <= 255 && (H + baseH) * k <= 80 && D * k <= 62; });
-    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([s.board, db, nc > 1 || ins || tier ? ibd : null, (s.shelves || []).some(Number) || (ins && ins.shelves) || (tier && tier.shelves) ? sbd : null, s.slats && slatDoors.length ? sl.doorBoard : null, slatDoors.length ? sl : null, s.back, plinth || noBase ? null : s.base, wrapTop]),
+    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([s.board, db, fcb, nc > 1 || ins || tier ? ibd : null, (s.shelves || []).some(Number) || (ins && ins.shelves) || (tier && tier.shelves) ? sbd : null, s.slats && slatDoors.length ? sl.doorBoard : null, slatDoors.length ? sl : null, s.back, plinth || noBase ? null : s.base, wrapTop]),
       nc: nc, doorsPer: doorsPer, doorComp: doorComp, ins: ins, tier: tier, hingesLow: perLow, wrapTop: wrapTop, noBase: noBase, baseH: baseH,
       topOver: topOver, dGap: dGap, doorH: doorH, hingesPerDoor: perDoor, plinth: plinth, handleDoors: handleDoors, holeD: holeD, holeV: holeV, holeH: holeH,
-      T: T, Td: Td, Ts: Ts, Ti: Ti, boardInner: ibd, boardShelf: sbd, B: B, R: R, W: W, D: D, H: H, n: n, Dc: Dc, Din: Din, sideH: sideH, divH: divH, bays: bays, doors: doors, cuts: cuts, hinge: hinge, slatDoors: slatDoors, slatInfo: slatInfo,
+      T: T, Td: Td, Tf: Tf, arch: arch, boardFace: fcb, Ts: Ts, Ti: Ti, boardInner: ibd, boardShelf: sbd, B: B, R: R, W: W, D: D, H: H, n: n, Dc: Dc, Din: Din, sideH: sideH, divH: divH, bays: bays, doors: doors, cuts: cuts, hinge: hinge, slatDoors: slatDoors, slatInfo: slatInfo,
       crossN: plinth ? (base.crossMembers == null ? nc - 1 : Number(base.crossMembers) || 0) : 0,
       frameL: frameL, frameW: frameW, legH: legH, parts: parts, steel: steel, hardware: hw, totals: list, shelfAt: shelfAt, overall: { width: W, depth: D, height: H + baseH } };
   }
@@ -405,6 +437,7 @@
       if (m.topOver) out += rect(ox, top, W, T, 0.3, '#d9c4a0');
       var doorRow = function (dTop, dH, op) { x = ox; m.doors.forEach(function (d, i) {
         out += rect(x, dTop, d * k, dH, 0.3, '#e8d9c0');
+        if (m.arch) { var ao = archOf_(m, d, dH / k); out += '<path d="' + archPath_(ao, x, dTop, dH / k, k) + '" fill="#d6c29d" stroke="#111" stroke-width="0.25"/>'; if (i === 0) out += text(x + d * k / 2, dTop + (ao.top + ao.r) * k, 'R' + ao.r, 1.8, { anchor: 'middle', fill: '#555' }); }
         if (op.type === 'handle' && m.handleDoors.indexOf(i + 1) !== -1) {
           var hy = dTop + (op.fromTop || 150) * k, hl = (op.length || 160) * k;
           if (op.mount === 'edge') { var lw = Math.max(0.8, 10 * k), lx2 = m.hinge[i] === 'L' ? x + d * k - lw : x; out += rect(lx2, hy, lw, hl, 0.2, '#333'); }   // lip handle on the door edge
@@ -617,17 +650,19 @@
     if (m.topOver) out += rect(ox, top, D, T, 0.3, '#d9c4a0') + rect(ox + Dc, top + (m.T + m.dGap) * k, m.Td * k, m.doorH * k, 0.3, '#e8d9c0');   // top over the door
     else if (m.tier) out += rect(ox + Dc, top, m.Td * k, m.tier.upH * k, 0.3, '#e8d9c0') + rect(ox + Dc, top + (m.H - m.tier.h) * k, m.Td * k, m.tier.h * k, 0.3, '#e8d9c0');   // upper and lower doors
     else out += rect(ox + Dc, top, m.Td * k, H, 0.3, '#e8d9c0');                  // door
+    if (m.Tf) { var fx = ox + Dc + m.Td * k, fr = m.topOver ? [[m.T + m.dGap, m.doorH]] : m.tier ? [[0, m.tier.upH], [m.H - m.tier.h, m.tier.h]] : [[0, m.H]]; fr.forEach(function (q) { out += rect(fx, top + q[0] * k, m.Tf * k, q[1] * k, 0.2, '#d6c29d'); }); }   // the arched face on the door
+    var dpX = [ox + Dc, ox + Dc + m.Td * k], dpV = [n2(m.Td + m.Tf)]; if (m.Tf) { dpX[1] = ox + D; if (!opt.noTopDims) out += text(ox + D + 1.5, top - 3.3, m.Td + ' + ' + m.Tf, 1.8, { fill: '#555' }); }   // door with its face, and the two apart
     var by = (s.base.insetY || 0) * k, tb = (s.base.tube || 0) * k, pb = (s.base.insetBack || 0) * k, pf = (s.base.insetFront || 0) * k;
     if (m.noBase) {
       out += hChain([ox, ox + D], [m.D], top - 9, top);
-      out += section ? hChain([ox, ox + B, ox + Dc, ox + D], [m.B, m.Din, m.Td], top - 4, top) : hChain([ox, ox + Dc, ox + D], [m.Dc, m.Td], top - 4, top);
+      out += section ? hChain([ox, ox + B].concat(dpX), [m.B, m.Din].concat(dpV), top - 4, top) : hChain([ox].concat(dpX), [m.Dc].concat(dpV), top - 4, top);
       return out + vChain([top, oy], [m.H], ox + D + 5, ox + D);
     }
     if (m.plinth) out += rect(ox + pb, oy - b, D - pb - pf, b, 0.3, '#c9ab7f');
     else { out += rect(ox + by, oy - b, tb, b, 0.3, '#222') + rect(ox + D - by - tb, oy - b, tb, b, 0.3, '#222'); out += rect(ox + by, oy - b, D - 2 * by, tb, 0.3, '#222'); }
     if (!opt.noTopDims) {
     out += hChain([ox, ox + D], [m.D], top - 9, top);
-    out += section ? hChain([ox, ox + B, ox + Dc, ox + D], [m.B, m.Din, m.Td], top - 4, top) : hChain([ox, ox + Dc, ox + D], [m.Dc, m.Td], top - 4, top);
+    out += section ? hChain([ox, ox + B].concat(dpX), [m.B, m.Din].concat(dpV), top - 4, top) : hChain([ox].concat(dpX), [m.Dc].concat(dpV), top - 4, top);
     }
     if (opt.noVDims) return out;                      // a shorter unit drawn behind a taller one beside it
     out += vChain([top, oy - b, oy], [m.H, m.baseH], ox + D + 5, ox + D);
@@ -646,7 +681,7 @@
     m.bays.forEach(function (bay, i) { cx += bay * k; if (i < m.bays.length - 1) out += line(cx, oy + B, cx, oy + Dc, 0.2, DASH) + line(cx + TI, oy + B, cx + TI, oy + Dc, 0.2, DASH); cx += TI; });
     out += line(ox + T, oy + B, ox + W - T, oy + B, 0.2, DASH);                  // back, hidden in its rebate
     out += hChain([ox, ox + W], [m.W], oy - 4, oy);
-    out += m.topOver ? vChain([oy, oy + D], [m.D], ox + W + 5, ox + W) : vChain([oy, oy + Dc, oy + D], [m.Dc, m.Td], ox + W + 5, ox + W);
+    out += m.topOver ? vChain([oy, oy + D], [m.D], ox + W + 5, ox + W) : vChain([oy, oy + Dc, oy + D], [m.Dc, n2(m.Td + m.Tf)], ox + W + 5, ox + W);
     return out;
   }
   // the setting-out door's scale: 1:10 when it fits (its width beside the notes, its height above the cutting list), else smaller
@@ -683,7 +718,13 @@
       else out += circle(hingeLeft ? x0 + (op.fromEdge || 50) * kd : x0 + dw - (op.fromEdge || 50) * kd, y0 + ft * kd, 1, '#333', 0.2);
       out += vChain([y0, y0 + ft * kd].concat(len ? [y0 + (ft + len) * kd] : []), [ft].concat(len ? [len] : []), hingeLeft ? x0 - 5 : x0 + dw + 5, edgeX);
     }
-    out += text(x0 + dw / 2, y0 + dh + 4, m.tier ? 'upper door 1, inside face' : 'door 1, inside face', 1.7, { anchor: 'middle', fill: '#555' });
+    if (m.arch) {
+      var ar = archOf_(m, d, H), acx = x0 + dw / 2, acy = y0 + (ar.top + ar.r) * kd;
+      out += '<path d="' + archPath_(ar, x0, y0, H, kd) + '" fill="none" stroke="#111" stroke-width="0.25"' + DASH + '/>' + line(acx - 1.5, acy, acx + 1.5, acy, 0.15) + line(acx, acy - 1.5, acx, acy + 1.5, 0.15) + text(acx + 2, acy - 1, 'R' + ar.r, 1.8);
+      out += vChain([y0, y0 + ar.top * kd, y0 + dh], [ar.top, ar.h], hingeLeft ? x0 - (op.type === 'knob' || op.type === 'handle' ? 10 : 5) : x0 + dw + (op.type === 'knob' || op.type === 'handle' ? 10 : 5), hingeLeft ? x0 : x0 + dw);
+      out += hChain([x0, x0 + ar.side * kd, x0 + dw - ar.side * kd, x0 + dw], [ar.side, ar.w, ar.side], y0 + dh + 4, y0 + dh);
+    }
+    out += text(x0 + dw / 2, y0 + dh + (m.arch ? 8 : 4), (m.tier ? 'upper door 1, inside face' : 'door 1, inside face') + (m.arch ? '; arch dashed' : ''), 1.7, { anchor: 'middle', fill: '#555' });
     var notes = setoutNotes(s, m);
     var nx = x0 + dw + 14, nw = pw - dw - 14, ny = y0 + 2;
     if (!lay.beside) { nx = x0; nw = pw; ny = y0 + dh + 8; }
@@ -696,6 +737,7 @@
       'Hinges: Ø' + cup + ' cups, centre ' + cupE + ' from the hinge edge, ' + fromEnd + ' from top and bottom; ' + (m.tier ? m.hingesPerDoor + ' per upper door, ' + m.hingesLow + ' per lower door' : m.hingesPerDoor + ' per door') + '.',
       'Hinge plates: on the side / divider at the same heights, ' + rows + ' in from the front.'
     ];
+    if (m.arch) notes.push('Door face: ' + m.Tf + ' mm ' + m.boardFace.code + ', the size of the door, arch cut out ' + m.arch.side + ' in from each side and ' + m.arch.top + ' below the top, a half circle, open at the bottom; glued on the outside of the door.');
     if (op.type === 'handle') notes.push((op.mount === 'edge' ? 'Lip handle on the door edge' : 'Bar handle') + ' away from the hinge, ' + (op.fromTop || 150) + ' from the door top, ' + (op.length || 160) + ' long' + (op.mount === 'edge' ? '' : ', ' + (op.fromEdge || 30) + ' from the edge') + '.');
     if (op.type === 'knob') notes.push('Knob ' + (op.fromEdge || 50) + ' from the edge away from the hinge, ' + (op.fromTop || 110) + ' from the top' + (m.tier ? ' of the upper doors; on the lower doors ' + (tierOp(op, m).fromTop || 110) + ' from their top' : '') + '.');
     if (m.tier) notes.push('Lower doors: ' + m.tier.h + ' high from the carcass bottom, the upper doors ' + m.tier.upH + ' above a ' + s.doorGap + ' gap; a fixed shelf behind the gap, underside ' + m.tier.shelfBot + ' above the carcass bottom' + (m.tier.shelves ? '; ' + m.tier.shelves + ' shelf' + (m.tier.shelves > 1 ? 'ves' : '') + ' on pins under it' : '') + '.');
@@ -788,6 +830,10 @@
       var slat = m.slatDoors.indexOf(i + 1) !== -1;
       if (!m.topOver) out += top(x, x + d, dTop, Dc, D, '#e6d6b8', 0.2);                                         // door top edge
       out += front(x, x + d, dBot, dTop, D, slat ? '#dcc6a3' : '#e8d8bb', 0.3);
+      if (m.arch) {
+        var av = archOf_(m, d, dTop - dBot), ap = [P(x + av.side, dBot, D)]; for (var aq = 0; aq <= 24; aq++) { var th = Math.PI * (1 - aq / 24); ap.push(P(x + d / 2 + av.r * Math.cos(th), dTop - av.top - av.r + av.r * Math.sin(th), D)); }
+        ap.push(P(x + d - av.side, dBot, D)); out += poly(ap, '#cfb98f', 0.25);
+      }
       if (i === m.doors.length - 1) out += side(x + d, dBot, dTop, Dc, D, '#cbb48d', 0.2);                    // last door's edge
       if (slat && m.slatInfo) for (var q = 0; q < m.slatInfo.count; q++) {
         var sx = x + m.slatInfo.margin + q * (m.slatInfo.width + m.slatInfo.gap);
@@ -808,6 +854,7 @@
     isoRow(dBot, dTop, op0);
     var dbc = ((s.doorBoard && s.doorBoard.material) ? s.doorBoard : s.board).code, tD = P(m.doors[0] * 0.5, (dBot + dTop) / 2, D), tTop = P(W * 0.55, y1, D * 0.5);
     var tB = m.noBase ? null : m.plinth ? P(s.base.insetX + 80, b * 0.5, D - (s.base.insetFront || 0)) : P(s.base.insetX + 10, b * 0.5, D - s.base.insetY);
+    if (m.arch) { var tF = P(W - 0.09 * m.doors[m.n - 1], dTop - 0.09 * m.doors[m.n - 1], D); out += tag(tF[0], tF[1], m.boardFace.code); }
     out += tag(tD[0], tD[1], dbc) + tag(tTop[0], tTop[1], m.wrapTop ? m.wrapTop.code : s.board.code) + (tB ? tag(tB[0] - 4, tB[1] + 4, m.plinth ? s.board.code : s.base.code) : '');
     return out;
   }
@@ -1011,6 +1058,7 @@
   function buildCarcassJob(s) {
     var main = buildCarcass(s), su = upperSpec(s), sb = besideSpec(s);
     if (!su && !sb) return main;
+    if (main.boardFace) [su, sb].forEach(function (u) { if (!u) return; var f = {}; for (var kf in s.doorFace) f[kf] = s.doorFace[kf]; f.code = main.boardFace.code; u.doorFace = f; });   // the arched face: one ref on both units
     if (su && sb) throw new Error('A unit on top and a unit beside in one design are not drawn yet: use one of them (or make two designs)');
     var units;
     if (su) {
