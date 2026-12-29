@@ -572,6 +572,13 @@
   .job-old{ border-color:var(--amber); background:var(--amber-soft); }
   .job-del-btn{ color:var(--warn) !important; }
   .job-other{ margin-bottom:14px; } .job-other > summary{ cursor:pointer; font-size:13px; font-weight:600; margin-bottom:8px; }
+  .todo-sum{ cursor:pointer; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline; } .todo-sum h2{ margin:0; } .todo-sum::before{ content:'▸'; } details[open] > .todo-sum::before{ content:'▾'; } .todo-sum::-webkit-details-marker{ display:none; }
+  .todo-bar{ height:6px; background:var(--line); margin:10px 0 6px; } .todo-bar i{ display:block; height:100%; background:var(--accent); }
+  .todo-row{ display:grid; grid-template-columns:minmax(150px,280px) 1fr; gap:8px 14px; align-items:center; padding:9px 0; border-top:1px solid var(--line); }
+  .todo-its{ display:flex; flex-wrap:wrap; gap:8px; }
+  .todo-it{ font:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--ink-soft); background:var(--paper-raised); color:var(--ink); cursor:pointer; text-align:left; }
+  .todo-it:hover{ background:var(--accent-soft); } .todo-it.done{ border-color:var(--line); color:var(--ink-soft); } .todo-it.half{ border-color:var(--accent); background:var(--accent-soft); }
+  @media (max-width:640px){ .todo-row{ grid-template-columns:1fr; } }
   .job-diff{ margin:0; padding-left:18px; font-size:13px; }
   .ord-diff{ border-left:4px solid var(--amber); background:var(--amber-soft); padding:8px 12px; font-size:14px; margin:0 0 12px; white-space:normal; }
   .ord-price{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; border:1px solid var(--line); background:var(--accent-soft); padding:10px 14px; margin-top:14px; }
@@ -1409,7 +1416,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.2';
+  var BATTEN_VERSION = '2026-12-29.3';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -4178,7 +4185,7 @@
       if(!r[0] || r[0].error) throw new Error((r[0]&&r[0].error)||'no answer');
       if(!r[1] || r[1].error) throw new Error((r[1]&&r[1].error)||'no answer');
       jobsCache = (r[0].jobs||[]).slice().sort(function(a,b){ return (b.createdAt||'').localeCompare(a.createdAt||''); });
-      productionJobsCache = jobsCache; designList_ = r[1].designs||[];
+      productionJobsCache = jobsCache; designList_ = r[1].designs||[]; todoTie_();
     });
   }
   // A change was saved: refresh whichever Jobs screen is open.
@@ -4230,6 +4237,70 @@
       return g[k];
     });
   }
+  // ---- to-do list: products still to be added to our own range (Shane, 29 Dec 2026) ----
+  // The list is settings.rangeTodo (Code.gs rangeTodo_); what is finished comes from the products themselves: in our own range
+  // under that name or linked = started, with a price = finished. todoNow_ = the item somebody just started a product for.
+  var todoNow_=null, todoAll_=false, todoOpen_=true; try { todoOpen_=localStorage.getItem('batten_todo')!=='0'; } catch(e){}
+  function todoName_(t){ return t.group+(t.name?' - '+t.name:''); }
+  function todoEntry_(t, all){
+    all=all.filter(isOwn_);
+    return (t.link && all.filter(function(e){ return e.key===t.link || e.quotes.some(function(q){ return q.id===t.link; }); })[0]) || all.filter(function(e){ return clientKey_(e.product)===clientKey_(todoName_(t)); })[0] || null;
+  }
+  function todoState_(t, all){ var e=todoEntry_(t, all); return { t:t, e:e, s:e ? (hasLines_(e.quote)?'done':'half') : t.link==='done'?'done':'open' }; }
+  function rangeTodoHtml_(all){
+    var list=settings.rangeTodo||[]; if(!canCost_() && !canDesign_()) return '';
+    if(!list.length) return '';
+    var st=list.map(function(t){ return todoState_(t, all); }), n=function(k){ return st.filter(function(x){ return x.s===k; }).length; }, done=n('done'), half=n('half'), g=[], by={};
+    st.forEach(function(x){ var k=clientKey_(x.t.group); if(!by[k]){ by[k]={ name:x.t.group, list:[] }; g.push(by[k]); } by[k].list.push(x); });
+    var isDone=function(x){ return x.list.every(function(y){ return y.s==='done'; }); }, fin=g.filter(isDone).length;
+    return '<details class="panel" id="range-todo"'+(todoOpen_?' open':'')+' style="margin-bottom:16px;"><summary class="todo-sum"><h2>To do: products to add to our range</h2><span class="sub">'+done+' of '+list.length+' finished'+(half?' · '+half+' without a price':'')+'</span></summary>'+
+      '<div class="todo-bar"><i style="width:'+(done/list.length*100).toFixed(1)+'%"></i></div><div class="sub" style="margin-bottom:8px;">Click one to start it. It ticks itself off once the product is in our range with its price.</div>'+
+      g.filter(function(x){ return todoAll_ || !isDone(x); }).map(function(x){
+        return '<div class="todo-row"><b>'+esc(x.name)+'</b><div class="todo-its">'+x.list.map(function(y){
+          return '<button type="button" class="todo-it '+y.s+'" data-todo="'+esc(y.t.id)+'">'+(y.s==='done'?'☑ ':'☐ ')+esc(y.t.name||(y.s==='open'?'Start':y.s==='half'?'Started':'Finished'))+(y.s==='half'?' · make its price':'')+'</button>'; }).join('')+'</div></div>';
+      }).join('')+
+      '<div class="field-row" style="margin-top:12px;"><button type="button" class="btn small" id="todo-add">+ Add to the list</button>'+(fin?'<button type="button" class="btn small ghost" id="todo-all">'+(todoAll_?'Hide finished products':'Show finished products ('+fin+')')+'</button>':'')+'</div></details>';
+  }
+  function todoSave_(b){ return jobAction_('rangeTodo', b).then(function(r){ settings.rangeTodo=r.list; if(view==='jobs') renderJobs_(); }); }
+  // After every reload: the product made for the item somebody started is tied to it, whatever it ended up being called.
+  function todoTie_(){
+    if(!todoNow_) return;
+    var t=todoNow_, made=jobEntries_().filter(function(e){ return isOwn_(e) && !t.before[e.key]; }); if(!made.length) return;
+    todoNow_=null; todoSave_({ op:'link', id:t.id, link:made[0].key }).catch(function(){});       // the name still ticks it off
+  }
+  function todoStart_(t){ var b={}; jobEntries_().forEach(function(e){ b[e.key]=1; }); todoNow_={ id:t.id, before:b }; }
+  function openTodo_(id){
+    var t=(settings.rangeTodo||[]).filter(function(x){ return x.id===id; })[0], all=jobEntries_(); if(!t) return;
+    var st=todoState_(t, all), name=todoName_(t); if(st.e) return openJob_(st.e.key, st.s==='half' && canCost_() && st.e.quote ? 'quote' : st.s==='half' && canCost_() ? 'quote' : 'design');
+    if(st.s==='done'){
+      var bx=jobModal_('<h2 style="margin:0 0 6px;">'+esc(name)+'</h2><div class="sub">Ticked off by hand.</div><div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn" id="todo-back">Put it back on the list</button><button type="button" class="btn ghost job-modal-close">Close</button></div>');
+      $id_('todo-back').addEventListener('click', function(){ withBusy_(this, todoSave_({ op:'link', id:t.id, link:'' }), 'Saving…').then(closeJobModal_, function(err){ modalError_(bx, err); }); });
+      return;
+    }
+    // what to copy: another version of the same product first, then anything with the same first word
+    var first=normalize(t.group).split(' ')[0], score=function(e){ var k=clientKey_(e.product); return (k.indexOf(clientKey_(t.group))===0?4:normalize(e.product).split(' ')[0]===first?2:0)+(isOwn_(e)?1:0)+(hasLines_(e.quote)?0.5:0); };
+    var from=all.filter(function(e){ return !e.choose; }).map(function(e){ return { e:e, n:score(e) }; }).sort(function(a,b){ return b.n-a.n || String(b.e.at).localeCompare(String(a.e.at)); }), best=from[0] && from[0].n>=2 ? from[0] : null;
+    var opts=function(own, l){ var o=from.filter(function(x){ return isOwn_(x.e)===own; }); return o.length?'<optgroup label="'+l+'">'+o.map(function(x){ return '<option value="'+esc(x.e.key)+'"'+(x===best?' selected':'')+'>'+esc(x.e.no+' '+x.e.product+(own||!x.e.client?'':' · '+x.e.client))+'</option>'; }).join('')+'</optgroup>':''; };
+    var box=jobModal_('<h2 style="margin:0 0 6px;">'+esc(name)+'</h2><div class="sub">Goes into our own range under this name.</div><div class="dsg-cards" style="margin-top:14px;">'+
+      (canCost_() && from.length?'<div class="panel dsg-card"><h2>Copy one you have</h2><div class="sub" style="margin-bottom:12px;">Takes over its design and price. Then you change only what is different. The one you copy stays as it is.</div><select id="todo-from" aria-label="Which one to copy" style="width:100%;margin-bottom:12px;"><option value="">Choose…</option>'+opts(true,'Our own range')+opts(false,'Jobs and customer range')+'</select><button type="button" class="btn'+(best?' primary':'')+'" id="todo-copy">Copy it</button></div>':'')+
+      '<div class="panel dsg-card"><h2>Start from nothing</h2><div class="sub" style="margin-bottom:12px;">Draw it in Batten or upload the drawing. The name is filled in for you.</div><button type="button" class="btn'+(best?'':' primary')+'" id="todo-new">Start the design</button></div></div>'+
+      '<div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn small" id="todo-tick">Tick it off, it is done</button><button type="button" class="btn small ghost" id="todo-del">Take it off the list</button><button type="button" class="btn small ghost job-modal-close">Cancel</button></div>');
+    if($id_('todo-copy')) $id_('todo-copy').addEventListener('click', function(){
+      var e=entryByKey_($id_('todo-from').value); if(!e) return modalError_(box, 'Choose which one to copy.');
+      todoStart_(t);
+      withBusy_(this, jobAction_('addToRange', { jobId:e.quote?e.quote.id:'', designId:e.design?e.design.id:'', customerName:OWN_CLIENT_, productName:name }).then(function(r){
+        return loadJobData_().then(function(){ closeJobModal_(); return openJob_(r.designId||r.jobId, 'design'); }).then(function(){ jobMsg_('Copied from '+e.no+' '+e.product+'. Change what is different on this one and save'+(hasLines_(e.quote)?', then update its price on the Price tab.':', then make its price.')); });
+      }), 'Copying…').catch(function(err){ todoNow_=null; modalError_(box, err); });
+    });
+    $id_('todo-new').addEventListener('click', function(){ closeJobModal_(); openNewDesign_(true, { product:name }); setOwnBox_('nd-client', true); todoStart_(t); });
+    $id_('todo-tick').addEventListener('click', function(){ withBusy_(this, todoSave_({ op:'link', id:t.id, link:'done' }), 'Saving…').then(closeJobModal_, function(err){ modalError_(box, err); }); });
+    $id_('todo-del').addEventListener('click', function(){ if(!confirm('Take "'+name+'" off the to-do list?')) return; withBusy_(this, todoSave_({ op:'remove', id:t.id }), 'Saving…').then(closeJobModal_, function(err){ modalError_(box, err); }); });
+  }
+  function openTodoAdd_(){
+    var box=jobModal_('<h2 style="margin:0 0 10px;">Add to the to-do list</h2><div class="field"><span class="label">Product *</span><input type="text" id="todo-group" maxlength="100" placeholder="e.g. Arc Sideboard"></div><div class="field" style="margin-top:12px;"><span class="label">Versions, with a comma between them</span><input type="text" id="todo-names" placeholder="e.g. Solid Carcass, Veneer Carcass. Leave empty if there is only one."></div><div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="todo-save">Add</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
+    $id_('todo-group').focus();
+    $id_('todo-save').addEventListener('click', function(){ withBusy_(this, todoSave_({ op:'add', group:$id_('todo-group').value, names:$id_('todo-names').value.split(',') }), 'Adding…').then(closeJobModal_, function(err){ modalError_(box, err); }); });
+  }
   function shortDate_(iso){ return iso ? new Date(iso).toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }) : ''; }
   // A range product is priced at today's rate card, like the order made from it (Code.gs scaleLines_).
   function atTodaysRates_(j){
@@ -4264,7 +4335,7 @@
     $id_('jobs-new').textContent = tab==='range' ? '+ Add a product' : '+ New design';
     $id_('jobs-sub').textContent = tab==='range' ? 'Our own standard items, and products you make again and again for the same customer. The original never changes when you order from it.'
       : tab==='finished' ? 'Every job that is completed in production.' : 'Every piece starts with its design; the quote and production follow on the same job number.';
-    if(tab==='range') h=rangeListHtml_(all.filter(function(e){ return e.range; }));
+    if(tab==='range') h=(jobsQuery_?'':rangeTodoHtml_(all))+rangeListHtml_(all.filter(function(e){ return e.range; }));
     else {
       var list=all.filter(function(e){ return !e.range && (tab==='finished' ? e.stage===5 : e.stage<5); });
       if(tab==='current') h+='<div class="job-tiles">'+[1,2,3,4].map(function(s){ var n=list.filter(function(e){ return e.stage===s; }).length; return '<button type="button" class="job-tile'+(jobsStage_===s?' on':'')+'" data-stage="'+s+'" aria-pressed="'+(jobsStage_===s)+'"><b>'+n+'</b>'+JOB_STAGES_[s]+'</button>'; }).join('')+'</div>';
@@ -4313,7 +4384,11 @@
       }).join('');
     }).join('')+'</tbody></table>';
   }
+  $id_('jobs-body').addEventListener('toggle', function(ev){ if(ev.target.id==='range-todo'){ todoOpen_=ev.target.open; try { localStorage.setItem('batten_todo', todoOpen_?'1':'0'); } catch(e){} } }, true);
   $id_('jobs-body').addEventListener('click', function(ev){
+    var td=ev.target.closest('[data-todo]'); if(td) return openTodo_(td.dataset.todo);
+    if(ev.target.id==='todo-add') return openTodoAdd_();
+    if(ev.target.id==='todo-all'){ todoAll_=!todoAll_; renderJobs_(); return; }
     var t=ev.target.closest('[data-stage]');
     if(t){ jobsStage_ = jobsStage_===+t.dataset.stage ? 0 : +t.dataset.stage; renderJobs_(); return; }
     if(ev.target.id==='jobs-clear'){ jobsStage_=0; jobsQuery_=''; $id_('jobs-search').value=''; renderJobs_(); return; }
@@ -4370,6 +4445,7 @@
     if(quoteOutdated_(e)) $id_('approve-modal-body').insertAdjacentHTML('afterbegin', '<div class="flag" style="margin-bottom:14px;">⚠ The design changed after this was quoted. The workshop will see the new drawing with the old material list. Update the quote first.</div>');
   }
   function openAddProduct_(){
+    todoNow_=null;
     var list=jobEntries_().filter(function(e){ return !e.range && !e.choose; });
     var box=jobModal_('<h2 style="margin:0 0 6px;">Add a product to the range</h2><div class="dsg-cards" style="margin-top:14px;">'+
       '<div class="panel dsg-card"><h2>From a job</h2><div class="sub" style="margin-bottom:12px;">Copies a job you already have, with its price. The job itself stays as it is.</div><select id="adp-job" style="width:100%;margin-bottom:12px;"><option value="">Choose the job…</option>'+
@@ -4380,6 +4456,7 @@
     $id_('adp-new').addEventListener('click', function(){ closeJobModal_(); openNewDesign_(true, {}); });
   }
   function openAddToRange_(e){
+    todoNow_=null;
     var box=jobModal_('<h2 style="margin:0 0 6px;">Add to the range</h2><div class="sub" style="margin-bottom:12px;">Saves a copy of job '+esc(e.no)+(hasLines_(e.quote)?', with its price for one piece':' (no price yet)')+'. This job stays as it is.</div>'+
       '<div class="field-row"><div class="field" style="flex:1;"><span class="label">Customer *</span><input type="text" id="rng-client" class="client-box" autocomplete="off" placeholder="Customer\'s name" value="'+esc(e.client)+'"><div id="rng-client-hint" class="client-hint" role="status"></div>'+ownBoxHtml_('rng-client')+'</div><div class="field" style="flex:1;"><span class="label">Product name *</span><input type="text" id="rng-product" value="'+esc(e.product)+'"></div></div>'+
       '<div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="rng-save">Add to the range</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
@@ -4879,7 +4956,7 @@
   });
 
   // ---- new design: the only way to start a job ----
-  function openNewDesign_(range, o){ newRange_=!!range; newWay_=''; rangeFor_=''; o=o||{}; resetUpload_(); $id_('nd-own').innerHTML=newRange_?ownBoxHtml_('nd-client'):''; $id_('nd-client').disabled=false; $id_('nd-client').value=o.client||''; $id_('nd-product').value=o.product||''; $id_('nd-qty').value=1; $id_('nd-status').innerHTML=''; showView('design-new'); }
+  function openNewDesign_(range, o){ todoNow_=null; newRange_=!!range; newWay_=''; rangeFor_=''; o=o||{}; resetUpload_(); $id_('nd-own').innerHTML=newRange_?ownBoxHtml_('nd-client'):''; $id_('nd-client').disabled=false; $id_('nd-client').value=o.client||''; $id_('nd-product').value=o.product||''; $id_('nd-qty').value=1; $id_('nd-status').innerHTML=''; showView('design-new'); }
   function renderDesignNew_(){
     $id_('nd-title').textContent = newRange_ ? 'New product for the range' : 'New design';
     $id_('nd-sub').textContent = newRange_ ? 'Made for one piece; how many comes with each order.' : 'Every job starts here, whichever way the design comes in.';
