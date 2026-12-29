@@ -1907,7 +1907,9 @@
     var M = CNC_MARGIN;
     part('Mirror', 1, H - 2 * mr.inset, W - 2 * mr.inset, mr.thickness, mr, 'cut to the arch (R' + (Rc - mr.inset) + ' / R' + (Rs + mr.inset) + '), polished edge; glued onto the ' + (ring ? 'ring' : 'tube frame'));
     part('Back (CNC blank)', 1, H - 2 * bk.inset + M, W - 2 * bk.inset + M, bk.thickness, bk, 'CNC to the arch, ' + (W - 2 * bk.inset) + ' x ' + (H - 2 * bk.inset) + ' (+' + M + ' to clamp)');
-    var hw = (ring ? [{ name: ring.item, qty: 1 }] : []).concat(s.fittings && s.fittings.items || []).filter(function (x) { return x && x.name && x.qty; }).map(function (x, i) { return { code: 'H' + (i + 1), qty: x.qty, name: x.name }; });
+    // the ring is priced by its length, along the middle of its width, so the price follows the design's size (Shane, 29 Dec 2026)
+    if (ring) ring.metres = Math.round(perimOf(archOutline(W, H, Rc, Rs, ring.inset + ring.w / 2)) / 10) / 100;
+    var hw = (ring ? [{ name: ring.item, qty: 1, metres: ring.metres }] : []).concat(s.fittings && s.fittings.items || []).filter(function (x) { return x && x.name && x.qty; }).map(function (x, i) { var h = { code: 'H' + (i + 1), qty: x.qty, name: x.name }; if (x.metres) h.metres = x.metres; return h; });
     // bought ready cut: on the cutting list for its size, costed as one hardware item; its two faces are sprayed with the frame
     var bought = ring ? [['H1', 'Ring (laser cut)', 1, n2(ring.L), n2(ring.W), ring.t, ring.t + 'mm mild steel', ring.w + ' wide, cut by the laser cutters, see their sheet']] : [];
     var finishOnly = ring ? [{ name: ring.item, as: rim.material, area: n4_(perimOf(archOutline(W, H, Rc, Rs, ring.inset + ring.w / 2)) * ring.w * 2 / 1e6) }] : [];
