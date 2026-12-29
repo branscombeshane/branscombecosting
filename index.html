@@ -1328,7 +1328,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-29.21"></script>
+<script src="batten-drawings.js?v=2026-12-29.22"></script>
 <script src="batten-dxf.js?v=2026-12-29.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -1429,7 +1429,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.21';
+  var BATTEN_VERSION = '2026-12-29.22';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -1941,6 +1941,7 @@
     return rate ? isVolumeUnit_(rate.unit) && (/\bsolid\b/i.test(rate.name||'') || /solid/i.test(rate.subcategory||'')) : /\bsolid\b/i.test(name||'');
   }
   function wasteFor_(rate, name, round){
+    if(/\blaser[- ]?cut/i.test((rate && rate.name) || name || '')) return 0;      // bought ready cut: nothing is wasted here
     var solid=isSolidWood_(rate, name) ? (settings.solidWastePct!=null ? Number(settings.solidWastePct)||0 : 35) : null;
     if(round) return Math.max(Number(settings.cylinderWastePct)||0, solid||0);
     return solid!=null ? solid : Number(settings.defaultWastePct)||0;
@@ -3081,13 +3082,9 @@
       var suggestion = m && !m.exact ? m.rate : null;
       var hQty = (h.quantity!=null? h.quantity : 1);
       totalHardwareQty += Number(hQty)||0;
-      // the laser-cut ring is priced by the m² of steel in it, so it follows the mirror's size and the ring's width; a rate card
-      // price in any other unit is taken as one ring (the design form says so)
-      var perM2 = Number(h.area)>0 && (!match || isAreaUnit_(match.unit));
-      if(perM2) hQty = Number(h.area)*(Number(hQty)||1);
       lineItems.push({
         id: uid(), type:'hardware', description: h.description || 'Hardware item',
-        qty: hQty, unit: perM2 ? 'm²' : 'each', sku: h.sku||null, measured: Number(h.area)>0 || undefined,
+        qty: hQty, unit:'each', sku: h.sku||null,
         rateId: match? match.id : null, unitPrice: match? Number(match.price)||0 : 0,
         suggestedRateId: suggestion ? suggestion.id : null,
         suggestedScore: suggestion ? m.score : null
@@ -4930,13 +4927,13 @@
       var c=clone_(li), key=li.srcKey, byName=lineKey_(li.type, li.description);
       if(!key && li.type!=='labour' && pool[byName]) key=byName;           // quotes made before 28 Dec 2026: same name = same line
       if(!key){ r.kept.push(li); r.hand.push(c); r.lines.push(c); return; }
+      var moved=key.replace(/^hardware\|/, 'material|'); if(!pool[key] && pool[moved]){ key=moved; c.type='material'; c.wastagePct=pool[key].wastagePct; }      // an item moved from hardware to materials (the laser-cut ring)
       var f=pool[key];
       if(!f && plateWithHinge_(li.srcDesc||li.description) && Number(li.unitPrice)>0){ r.kept.push(li); r.lines.push(c); return; }   // a hinge plate someone priced by hand
       if(!f){ r.removed.push(li); return; }
       delete pool[key];
       var was=li.srcQty!=null ? Number(li.srcQty) : Number(li.qty)||0;
-      if(f.measured && String(li.unit||'')!==f.unit){ c.unit=f.unit; c.unitPrice=f.unitPrice; c.rateId=f.rateId; }      // priced each before, by the m² now
-      var tol=/^\s*m\s*(³|3)/i.test(li.unit||'') ? 0.00002 : f.measured ? 0.0001 : 0.005;                // solid wood: 0.005 m³ is already more than R200 of oak
+      var tol=/^\s*m\s*(³|3)/i.test(li.unit||'') ? 0.00002 : 0.005;                // solid wood: 0.005 m³ is already more than R200 of oak
       if(Math.abs(f.srcQty-was)>tol){ r.changed.push({ d:li.description, unit:li.unit, from:Number(li.qty)||0, to:f.qty }); c.qty=f.qty; c.sizeMissing=f.sizeMissing; }
       if(!li.srcDesc || li.srcDesc===li.description) c.description=f.description;      // wording nobody changed follows the design's colour
       c.srcKey=key; c.srcQty=f.srcQty; c.srcDesc=f.description; r.lines.push(c);
@@ -10053,14 +10050,15 @@
       label: 'Round table',
       blurb: 'A round top with a mitre under its edge, on blade legs (tucked into a sub-base) or turned round legs.',
       sections: [
-        { title:'Size (mm)', fields:[['diameter','Top diameter','number'],['height','Overall height','number']] },
-        { title:'Top', path:'top', fields: MAT_([['edgeThickness','Edge left at the mitre (mm; = thickness for a square edge)','number'],['bevelAngle','Mitre angle (°)','number']]) },
-        { title:'Sub-base', path:'subBase', opt:{ sw:{'subBase.diameter':0}, need:'Fill in the diameter. Until then there is no sub-base.' }, fields: MAT_([['diameter','Diameter (mm)','number'],['cutoutClearance','Leg cut-outs: clearance all round (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}]]) },
-        { title:'Legs', path:'legs', fields:[['type','Leg type','select',{options:[['blade','Blade legs (flat, rounded ends)'],['round','Round legs (turned)']]}],['code','Ref','text'],['count','Number of legs','number'],
+        { title:'Size (mm)', fields:[['diameter','Top diameter','number',{show:function(s){ return Number((s.top||{}).thickness)>0; }}],['height','Overall height','number']] },
+        // base only (Shane, 29 Dec 2026: some customers put their own stone top on). Without a top the legs stop under the sub-base; with one they go up through it
+        { title:'Top', note:'Off = the base only, for a customer who puts their own top on. The overall height is then the height of the base.', path:'top', opt:{ sw:{'top.thickness':0}, need:'Pick the material. Until then only the base is drawn.', turned:function(s, on){ if(s.legs) s.legs.join=on?'through':'under'; } }, fields: MAT_([['edgeThickness','Edge left at the mitre (mm; = thickness for a square edge)','number'],['bevelAngle','Mitre angle (°)','number']]) },
+        { title:'Sub-base', path:'subBase', opt:{ sw:{'subBase.diameter':0}, need:'Fill in the diameter. Until then there is no sub-base.' }, fields: MAT_([['diameter','Diameter (mm)','number'],['cutoutClearance','Leg cut-outs: clearance all round (mm)','number',{show:function(s){ return s.legs.type!=='round' && s.legs.join!=='under'; }}]]) },
+        { title:'Legs', path:'legs', fields:[['type','Leg type','select',{options:[['blade','Blade legs (flat, rounded ends)'],['round','Round legs (turned)']]}],['join','Legs and sub-base','select',{options:[['through','Up through cut-outs in the sub-base'],['under','Under the sub-base, no cut-outs']], show:function(s){ return s.legs.type!=='round' && Number((s.subBase||{}).diameter)>0; }}],['code','Ref','text'],['count','Number of legs','number'],
           ['thickness','Leg thickness (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],['length','Leg length in plan (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],['fromEdge','Leg end in from the sub-base / top edge (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],
           ['diameter','Leg diameter (mm)','number',{show:function(s){ return s.legs.type==='round'; }}],['placeRadius','Leg centres from the middle (mm)','number',{show:function(s){ return s.legs.type==='round'; }}],
           ['material','Material','text'],['colour','Colour','text'],['finish','Finish (oil, stain, varnish…)','text']] },
-        { title:'Fixings', path:'fixings', opt:{ sw:{'fixings.topQty':0}, need:'Fill in how many.' }, fields:[['topItem','Top fixing','text'],['topQty','Top fixings','number']] }
+        { title:'Fixings', path:'fixings', show:function(s){ return Number((s.top||{}).thickness)>0; }, opt:{ sw:{'fixings.topQty':0}, need:'Fill in how many.' }, fields:[['topItem','Top fixing','text'],['topQty','Top fixings','number']] }
       ]
     },
     desk: {
@@ -10123,8 +10121,8 @@
         { title:'Arch', path:'arch', show:function(s){ return s.style==='arch'; }, fields:[['crownRadius','Crown radius (mm)','number'],['shoulderRadius','Shoulder radius (mm)','number']] },
         { title:'Rim (flat bar)', path:'rim', show:function(s){ return s.style==='arch'; }, fields: MAT_([['width','Depth of the rim (mm)','number']]) },
         { title:'Laser-cut ring', note:'A flat steel ring following the outline, cut by the laser cutters. The flat bar is welded around its edge, the tube frame on its back; the mirror is glued on its front.', path:'ring', show:function(s){ return s.style==='arch'; },
-          opt:{ sw:{'ring.width':0}, set:{'ring.width':40,'ring.thickness':3,'ring.fromFront':10,'ring.item':'Laser-cut steel ring - 3mm'}, need:'Fill in the ring width.' },
-          fields:[['width','Ring width (mm)','number'],['thickness','Steel thickness (mm)','number'],['fromFront','In from the front of the flat bar (mm)','number'],['item','Laser-cut ring (priced per m²)','text']] },
+          opt:{ sw:{'ring.width':0}, set:{'ring.width':40,'ring.thickness':3,'ring.fromFront':10,'ring.material':'Laser-cut steel ring - 3mm'}, need:'Fill in the ring width.' },
+          fields:[['width','Ring width (mm)','number'],['thickness','Steel thickness (mm)','number'],['fromFront','In from the front of the flat bar (mm)','number'],['material','Laser-cut ring (priced per m² of steel in it)','text']] },
         { title:'Tube frame', path:'tube', show:function(s){ return s.style==='arch'; }, fields:[['code','Ref','text'],['size','Tube size (mm)','number'],['inset','In from the outside (mm)','number'],['rows','Rows','number'],['cols','Columns','number'],['rowHeights','Row heights from the top (blank = even)','intlist'],['material','Material','text'],['colour','Colour','text'],['finish','Finish','text']] },
         { title:'Section, front to back (mm)', path:'section', show:function(s){ return s.style==='arch' && noRing_(s); }, fields:[['frontLip','Rim in front of the mirror','number'],['gap','Mirror glue layer (mirror glued onto the tube)','number'],['backLip','Rim behind the back','number']] },
         { title:'Backing', path:'backing', fields: MAT_([['inset','In from the outer edge (mm)','number']]) },
@@ -10350,12 +10348,11 @@
   // Knobs, handles, openers and runners come from the rate card's hardware too (Shane, 28 Dec 2026: "doesn't ask which knob to
   // choose from rate card"). The box lists its own kind first (by subcategory or name), then the other hardware. A name that is
   // not on the rate card (the standard "Knob", an older design) stays, in red, until one is picked; it never blocks anything.
-  var HW_KINDS_={ runner:[/runner/i,'Choose the runner'], handle:[/handle|knob|pull/i,'Choose the knob / handle'], push:[/push/i,'Choose the opener'], laser:[/laser/i,'Choose the laser-cut ring'] };
+  var HW_KINDS_={ runner:[/runner/i,'Choose the runner'], handle:[/handle|knob|pull/i,'Choose the knob / handle'], push:[/push/i,'Choose the opener'] };
   function hwKindFor_(path, s){
     if(path==='runners.item') return 'runner';
     if(path==='handles.item') return 'handle';
     if(path==='openers.item') return (s.openers||{}).type==='pushToOpen' ? 'push' : (s.openers||{}).type==='none' ? '' : 'handle';
-    if(path==='ring.item') return 'laser';
     return path==='openers.slattedItem' ? 'push' : '';
   }
   function hwPool_(){ return (rates||[]).filter(function(r){ return r.category==='hardware' && r.name; }).sort(function(a,b){ return a.name.localeCompare(b.name); }); }
@@ -10372,11 +10369,11 @@
   function hwSelectHtml_(kind, v, path){
     var off=hwOff_(v);
     return '<select data-path="'+esc(path)+'" data-type="text" data-hw="'+kind+'"'+(off?' class="dsg-mat-off"':'')+'>'+hwOptionsHtml_(kind, v)+'</select>'+
-      '<span class="sub dsg-hw-note" style="margin-top:3px;display:'+(off?'block':'none')+';">'+HW_KINDS_[kind][1]+' from the rate card. Not there? Add it under Rate card, Hardware'+(kind==='laser'?', with the unit m²':'')+'.</span>'+(kind==='laser'?'<span class="sub" id="dsg-ring-m2" style="margin-top:3px;display:block;">'+ringNote_()+'</span>':'');
+      '<span class="sub dsg-hw-note" style="margin-top:3px;display:'+(off?'block':'none')+';">'+HW_KINDS_[kind][1]+' from the rate card. Not there? Add it under Rate card, Hardware'+'.</span>';
   }
   // How much steel is in the ring, so the laser cutters' price for one can be turned into a price per m²
   function ringNote_(){
-    var m=null, r=null; try{ var x=window.BattenDrawings.buildMirror(design_.spec); m=x && x.ring && x.ring.area; r=hwRate_(design_.spec.ring.item); }catch(e){}
+    var m=null, r=null; try{ var x=window.BattenDrawings.buildMirror(design_.spec); m=x && x.ring && x.ring.area; r=matRate_(design_.spec.ring.material); }catch(e){}
     return !m ? '' : 'There is '+m+' m² of steel in this ring. Price per m² = the laser cutters\' price for one ring ÷ '+m+'.'+(r && !isAreaUnit_(r.unit) ? ' <b style="color:var(--warn);">The rate card has it per '+esc(r.unit||'each')+': change it to a price per m², or every size costs the same.</b>' : '');
   }
   function refreshRing_(){ var el=document.getElementById('dsg-ring-m2'); if(el){ var h=ringNote_(); if(el.innerHTML!==h) el.innerHTML=h; } }
@@ -10409,7 +10406,7 @@
       : type==='textarea'
       ? '<textarea data-path="'+esc(path)+'" data-type="'+type+'" rows="3">'+esc(v)+'</textarea>'
       : '<input type="'+(type==='number'?'number':'text')+'" data-path="'+esc(path)+'" data-type="'+type+'" value="'+esc(v)+'"'+(type==='number'?' step="any"':'')+((opts||{}).readonly?' readonly title="Set by the material" class="dsg-from-mat"':'')+(type==='text' && /(^|\.)(material|edging)$/.test(path)?' list="dsg-mat-list" autocomplete="off"':'')+(type==='text' && /(leg|top|clip|insert|other)Item$|(^|\.)hanging$/.test(path)?' list="dsg-hw-list" autocomplete="off"':'')+(/finish$/.test(path)?' placeholder="e.g. oil, or stain + 2 coats matt varnish"':'')+'>';
-    return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span>'+input+(path==='stoneTop.material'?'<span class="sub" style="display:block;margin-top:4px;">Type any stone. It is not in the price: charge it separately.</span>':'')+'</label>';
+    return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span>'+input+(path==='stoneTop.material'?'<span class="sub" style="display:block;margin-top:4px;">Type any stone. It is not in the price: charge it separately.</span>':'')+(path==='ring.material'?'<span class="sub" id="dsg-ring-m2" style="margin-top:3px;display:block;">'+ringNote_()+'</span>':'')+'</label>';
   }
   function renderDesignEditor_(){
     var host=document.getElementById('dsg-editor'); if(!host || !design_) return;
@@ -10417,7 +10414,8 @@
     ['shelfBoard','innerBoard'].forEach(function(k){ if(s[k] && !s[k].own) s[k].own = String(s[k].material||'').trim() ? 'yes' : 'no'; });   // boards of their own (14 Dec)
     if(s.template==='carcass' && !s.doorFace) s.doorFace=clone_(DESIGN_DEFAULTS_.carcass.doorFace);      // cabinets from before the arched doors
     slatPushPick_(s);
-    if(s.ring && 'fromBack' in s.ring){ delete s.ring.fromBack; if(s.ring.fromFront==null) s.ring.fromFront=10; }      // the first hours of 29 Dec 2026 measured the ring from the back
+    if(s.ring && 'fromBack' in s.ring){ delete s.ring.fromBack; if(s.ring.fromFront==null) s.ring.fromFront=10; }
+    if(s.ring && 'item' in s.ring){ if(!s.ring.material) s.ring.material=s.ring.item; delete s.ring.item; }      // a hardware item until 29 Dec 2026, now a material (Steel)      // the first hours of 29 Dec 2026 measured the ring from the back
     var rev=(s.revisions||[])[s.revisions.length-1]||{};
     var html = '<div class="dsg-bar">'+
       '<div><div class="sub">'+esc(t.label)+' · revision '+esc(rev.rev||'A')+(design_.updatedAt?' · last saved '+esc(saWhen_(design_.updatedAt))+(design_.updatedBy?' by '+esc(design_.updatedBy):''):'')+'</div></div>'+
@@ -10605,6 +10603,7 @@
       if(/\.thickness$/.test(key) && !secUsed_(s, sec)){ var mt=matThick_(getPath_(s, key.replace(/thickness$/,'material'))); if(mt) setPath_(s, key, mt); }
       design_.openSecs[key]=true;
     }
+    if(sec.opt.turned) sec.opt.turned(s, !!design_.openSecs[key]);
     designDirty_=true;
     var fs=document.getElementById('dsg-form').scrollTop, ws=window.pageYOffset, top=btn.getBoundingClientRect().top;
     renderDesignEditor_();
@@ -11066,6 +11065,8 @@
       var t=b.t||(spec.base&&spec.base.tube)||25, w=b.w||t;
       mat(b.material, colourOf[b.code]).components.push({ name:b.name, shape:'flat', length_mm:b.length, width_mm:w, thickness_mm:t, quantity:b.qty, confidence:'given' });
     });
+    // the laser-cut ring: on the workshop's hardware list, costed as a material by the m² of steel in it (its spray is finishOnly)
+    (m.hardware||[]).forEach(function(h){ if(h.area) mat(h.name).components.push({ name:'Laser-cut ring', shape:'flat', length_mm:h.area*1e6/spec.ring.width, width_mm:Number(spec.ring.width), thickness_mm:Number(spec.ring.thickness)||3, quantity:h.qty, noFinish:true, confidence:'given' }); });
     var edgeCodes={}; (m.materials||[]).forEach(function(x){ if(x.edgingCode) edgeCodes[x.edgingCode]=x; });
     m.totals.forEach(function(t){
       if(!edgeCodes[t.code] || t.unit!=='m' || !t.amount) return;
@@ -11087,7 +11088,7 @@
       quantity: Number(spec.quantity)||1, colour: (m.materials[0] && m.materials[0].colour) || null,
       overallDimensions: { width_mm:W, height_mm:H, depth_mm:D },
       materials: order.map(function(k){ return mats[k]; }),
-      hardware: (m.hardware||[]).map(function(h){ var o={ description:h.name, quantity:h.qty, sku:null }; if(h.area) o.area=h.area; return o; }),
+      hardware: (m.hardware||[]).filter(function(h){ return !h.area; }).map(function(h){ return { description:h.name, quantity:h.qty, sku:null }; }),
       finishOnly: m.finishOnly||[],                 // bought ready cut, but sprayed here with the rest (the laser-cut ring)
       flags: ['From design '+(spec.job||'')+' rev '+(rev.rev||'')+': sizes, cutting list and hardware come from the design itself, not read off a drawing. Check each line is linked to the right rate card entry.']
     };
@@ -11133,7 +11134,7 @@
       return c.join(', ');
     };
     return (data.materials||[]).map(function(m, i){ return { kind:'material', idx:i, name:m.description, uses:(m.unitHint==='m'?'Edging ':'')+used(m.description) }; }).filter(function(r){ return !isStone_(r.name); })
-      .concat((data.hardware||[]).map(function(h, i){ return { kind:'hardware', idx:i, name:h.description, uses:'Hardware × '+(h.quantity||1)+(h.area?', '+h.area+' m² of steel: priced per m²':'') }; }).filter(function(r){ return !plateWithHinge_(r.name); }))
+      .concat((data.hardware||[]).map(function(h, i){ return { kind:'hardware', idx:i, name:h.description, uses:'Hardware × '+(h.quantity||1) }; }).filter(function(r){ return !plateWithHinge_(r.name); }))
       .map(function(r){ r.guess=designRateGuess_(r.kind, r.name); return r; });
   }
   function designRateLinkStep_(s, data, model, go, cancelled){

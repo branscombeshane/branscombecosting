@@ -993,7 +993,8 @@
     out += wrap(s.informationFromClient || '-', 210, BAND_Y + 10, 112, 2.3);
     out += text(210, BAND_Y + 25, 'NOTES', 2.6, { weight: 'bold' });
     (s.notes || []).forEach(function (n, i) { out += wrap((i + 1) + '. ' + n, 210, BAND_Y + 29.5 + i * 7, 112, 2.2); });
-    if (m.materials.some(function (x) { return isStone(x.material); })) out += text(210, PAGE_H - M - 7.5, 'Stone is not included in our price. It is charged separately, once chosen.', 2.4, { weight: 'bold' });
+    if (m.hasTop === false) out += text(210, PAGE_H - M - 7.5, 'Base only: the top is not included in our price.', 2.4, { weight: 'bold' });
+    else if (m.materials.some(function (x) { return isStone(x.material); })) out += text(210, PAGE_H - M - 7.5, 'Stone is not included in our price. It is charged separately, once chosen.', 2.4, { weight: 'bold' });
     out += text(210, PAGE_H - M - 3, 'Solid wood and veneer move with the seasons and vary in colour; samples are indicative only. Indoor and covered outdoor use.', 1.8, { fill: '#666' });
     return svgDoc(out);
   }
@@ -1537,13 +1538,17 @@
   // each blade ends `fromEdge` in from the sub-base edge and runs `length` towards the centre.
   // Option legs.type 'round' (from AOC1690 Contour side table): turned round legs, centres on a
   // circle of radius legs.placeRadius, fixed straight to the top. subBase.diameter 0 = no sub-base.
+  // top.thickness 0 = base only (Shane, 29 Dec 2026: some customers put their own stone top on): the sub-base is then the
+  // highest part and sets the size. legs.join 'under' = blade legs stop under the sub-base instead of going up through it.
   function buildTable(s) {
-    var D = s.diameter, H = s.height, tp = s.top, sb = s.subBase || {}, lg = s.legs, fx = s.fixings || {};
-    var round = lg.type === 'round', hasSub = Number(sb.diameter) > 0;
-    var T = tp.thickness, St = hasSub ? sb.thickness : 0, Ds = hasSub ? sb.diameter : 0, n = lg.count;
+    var H = s.height, tp = s.top || {}, sb = s.subBase || {}, lg = s.legs, fx = s.fixings || {};
+    var round = lg.type === 'round', hasSub = Number(sb.diameter) > 0, hasTop = Number(tp.thickness) > 0;
+    if (!hasTop && !hasSub) throw new Error('A table without a top needs a sub-base to hold the legs: switch on the sub-base, or the top');
+    var D = hasTop ? s.diameter : Number(sb.diameter), under = hasSub && (round || lg.join === 'under');
+    var T = hasTop ? tp.thickness : 0, St = hasSub ? sb.thickness : 0, Ds = hasSub ? sb.diameter : 0, n = lg.count;
     var t = round ? lg.diameter : lg.thickness, L = round ? lg.diameter : lg.length, base = hasSub ? Ds : D, baseName = hasSub ? 'sub-base' : 'top';
     var clr = sb.cutoutClearance == null ? 1 : sb.cutoutClearance, r1, r2, bladeH;
-    var edge = tp.edgeThickness == null ? T : tp.edgeThickness, ang = tp.bevelAngle || 45;
+    var edge = !hasTop || tp.edgeThickness == null ? T : tp.edgeThickness, ang = tp.bevelAngle || 45;
     var bevel = edge < T ? Math.round((T - edge) / Math.tan(ang * Math.PI / 180)) : 0;
     if (hasSub && Ds > D) throw new Error('The sub-base (Ø' + Ds + ') is bigger than the top (Ø' + D + ')');
     if (!(n >= 1)) throw new Error('A table needs at least 1 leg');
@@ -1553,7 +1558,7 @@
       if (n > 1 && 2 * r1 * Math.sin(Math.PI / n) < t + 1) throw new Error('The legs overlap: put their centres at least ' + Math.ceil((t + 1) / (2 * Math.sin(Math.PI / n))) + ' mm from the middle');
       if (r1 + t / 2 > base / 2) throw new Error('The legs stick out past the ' + baseName + ': centres at most ' + Math.floor(base / 2 - t / 2) + ' mm from the middle');
     } else {
-      r2 = base / 2 - lg.fromEdge; r1 = r2 - L; bladeH = H - T;                    // blades tuck into sub-base cut-outs (Shane, 26 Nov) and run up to the top
+      r2 = base / 2 - lg.fromEdge; r1 = r2 - L; bladeH = H - T - (under ? St : 0);   // blades tuck into sub-base cut-outs (Shane, 26 Nov) and run up to the top, or stop under it
       if (r1 < 0) throw new Error('The legs (' + L + ' long, ' + lg.fromEdge + ' in from the edge) run past the centre of the ' + baseName);
       if (n < 2) throw new Error('A table needs at least 2 blade legs');
       var minR1 = n === 2 ? 0 : (t / 2) / Math.sin(Math.PI / n) + 2;
@@ -1562,17 +1567,17 @@
     if (bladeH <= St) throw new Error('The height is less than the top and sub-base');
     var parts = [];
     function part(name, qty, l, w, th, mat, note, unit) { parts.push({ name: name, qty: qty, length: l, width: w, thickness: th, code: mat.code, material: mat.material, edge: '', edgeLen: 0, note: note || '', unit: unit }); }
-    part('Top (CNC blank)', 1, D + CNC_MARGIN, D + CNC_MARGIN, T, tp, 'CNC to Ø' + D + ' (+' + CNC_MARGIN + ' to clamp)' + (bevel ? '; ' + ang + '° mitre under the edge, ' + edge + ' left' : ''));
-    if (hasSub) part('Sub-base (CNC blank)', 1, Ds + CNC_MARGIN, Ds + CNC_MARGIN, St, sb, 'CNC to Ø' + Ds + ' (+' + CNC_MARGIN + ' to clamp)' + (round ? '' : '; ' + n + ' leg cut-outs, leg + ' + clr + ' all round'));
+    if (hasTop) part('Top (CNC blank)', 1, D + CNC_MARGIN, D + CNC_MARGIN, T, tp, 'CNC to Ø' + D + ' (+' + CNC_MARGIN + ' to clamp)' + (bevel ? '; ' + ang + '° mitre under the edge, ' + edge + ' left' : ''));
+    if (hasSub) part('Sub-base (CNC blank)', 1, Ds + CNC_MARGIN, Ds + CNC_MARGIN, St, sb, 'CNC to Ø' + Ds + ' (+' + CNC_MARGIN + ' to clamp)' + (under ? '' : '; ' + n + ' leg cut-outs, leg + ' + clr + ' all round'));
     if (round) part('Leg', n, bladeH, t, t, lg, 'turned Ø' + t + ', round', 'm');
     else part('Blade leg', n, bladeH, L, t, lg, 'both ends rounded R' + n2(t / 2) + ' (in plan)');
     var hw = [], hc = 1;
     if (fx.perLeg) hw.push({ code: 'H' + hc++, qty: fx.perLeg * n, name: fx.legItem || 'Leg fixing' });
-    if (fx.topQty) hw.push({ code: 'H' + hc++, qty: fx.topQty, name: fx.topItem || 'Top fixing' });
+    if (fx.topQty && hasTop) hw.push({ code: 'H' + hc++, qty: fx.topQty, name: fx.topItem || 'Top fixing' });
     var angles = [];
     for (var i = 0; i < n; i++) angles.push(-Math.PI / 2 + i * 2 * Math.PI / n);   // first blade points to the back
     var den = pickScale(function (k) { return D * k <= 86 && H * k <= 78; });
-    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([tp, hasSub ? sb : null, lg]), D: D, H: H, T: T, St: St, Ds: Ds, n: n, t: t, L: L, r1: r1, r2: r2, clr: clr,
+    return { scale: '1:' + den, k: 1 / den, materials: materialsOf([hasTop ? tp : null, hasSub ? sb : null, lg]), hasTop: hasTop, under: under, D: D, H: H, T: T, St: St, Ds: Ds, n: n, t: t, L: L, r1: r1, r2: r2, clr: clr,
       round: round, hasSub: hasSub, base: base, baseName: baseName,
       bladeH: bladeH, edge: edge, bevel: bevel, ang: ang, angles: angles, parts: parts, hardware: hw, totals: totalsOf(parts),
       overall: { width: D, depth: D, height: H } };
@@ -1595,15 +1600,21 @@
       out += rect(x0, oy - bh, Math.max(x1 - x0, 0.4), bh, 0.3, Math.sin(a) > 0.01 ? FACE : OAK);
     });
     if (m.hasSub) out += rect(cx - sbw / 2, top + T, sbw, St, 0.3, '#d9d4c8', ' fill-opacity="0.85"');
-    out += poly2([[ox, top], [ox + D, top], [ox + D, top + e], [ox + D - b, top + T], [ox + b, top + T], [ox, top + e]], OAK, 0.35);
+    if (m.hasTop) out += poly2([[ox, top], [ox + D, top], [ox + D, top + e], [ox + D - b, top + T], [ox + b, top + T], [ox, top + e]], OAK, 0.35);
     out += hChain([ox, ox + D], [m.D], top - 5, top);
-    out += vChain([oy - bh, oy], [m.bladeH], ox + D + 5, ox + D) + text(ox + D + 3, top - 1.2, 'top ' + m.T + (!m.hasSub ? '' : m.round ? '; sub-base ' + m.St : '; legs run up through the ' + m.St + ' sub-base'), 1.8, { fill: '#555' });
+    if (!m.hasTop) return out + (m.under ? vChain([top, oy - bh, oy], [m.St, m.bladeH], ox + D + 8, ox + D) : '') + vChain([top, oy], [m.H], ox + D + 15, ox + D) + text(ox, oy + 4, 'base only, no top; ' + (m.under ? 'sub-base ' + m.St : 'legs run up through the ' + m.St + ' sub-base'), 1.8, { fill: '#555' });
+    out += vChain([oy - bh, oy], [m.bladeH], ox + D + 5, ox + D) + text(ox + D + 3, top - 1.2, 'top ' + m.T + (!m.hasSub ? '' : m.under ? '; sub-base ' + m.St : '; legs run up through the ' + m.St + ' sub-base'), 1.8, { fill: '#555' });
     out += vChain([top, oy], [m.H], ox + D + 12, ox + D);
     return out;
   }
   // plan; mode 'top' (client: top with the base dashed under it) or 'layout' (workshop: sub-base + legs)
   function tablePlan(s, m, cx, cy, mode) {
     var k = m.k, R = m.D / 2 * k, Rs = m.base / 2 * k, out = '';
+    if (mode === 'top' && !m.hasTop) {
+      out += circle(cx, cy, R, '#e3dccd', 0.35);
+      m.angles.forEach(function (a) { out += m.round ? circle(cx + Math.cos(a) * m.r1 * k, cy + Math.sin(a) * m.r1 * k, m.t / 2 * k, 'none', 0.2, DASH) : bladePlan(m, cx, cy, a, k, m.under ? 'none' : OAK, m.under ? DASH : ''); });
+      return out + hChain([cx - R, cx + R], [m.D], cy - R - 5, cy - R) + text(cx, cy + R + 4.5, m.under ? 'legs shown dashed' : 'legs flush with the sub-base', 1.8, { anchor: 'middle', fill: '#666' });
+    }
     if (mode === 'top') {
       out += circle(cx, cy, R, OAK, 0.35);
       if (m.bevel) out += circle(cx, cy, R - m.bevel * k, 'none', 0.15, DASH);
@@ -1618,10 +1629,10 @@
     if (m.round) {
       if (m.n > 1) out += circle(cx, cy, m.r1 * k, 'none', 0.15, DASH);
       m.angles.forEach(function (a) { out += circle(cx + Math.cos(a) * m.r1 * k, cy + Math.sin(a) * m.r1 * k, m.t / 2 * k, OAK, 0.3); });
-    } else if (m.hasSub) {
+    } else if (m.hasSub && !m.under) {
       m.angles.forEach(function (a) { out += bladePlan(m, cx, cy, a, k, '#fff', '', m.clr) + bladePlan(m, cx, cy, a, k, OAK, ' fill-opacity="0.55"'); });
       out += text(cx + Rs + 6, cy + Rs - 6, 'leg cut-outs right through', 1.8, { fill: '#555' }) + text(cx + Rs + 6, cy + Rs - 3.6, 'the sub-base: leg + ' + m.clr + ' mm all round', 1.8, { fill: '#555' });
-    } else m.angles.forEach(function (a) { out += bladePlan(m, cx, cy, a, k, OAK); });
+    } else { m.angles.forEach(function (a) { out += bladePlan(m, cx, cy, a, k, OAK); }); if (m.under) out += text(cx + Rs + 6, cy + Rs - 6, 'legs fixed under the', 1.8, { fill: '#555' }) + text(cx + Rs + 6, cy + Rs - 3.6, 'sub-base, no cut-outs', 1.8, { fill: '#555' }); }
     out += circle(cx, cy, 0.5, '#111', 0.1);
     var a0 = m.angles[0];
     if (m.round) out += text(cx + Rs + 6, cy - 2, m.n + ' legs Ø' + m.t + (m.n > 1 ? ', centres on R' + m.r1 : ''), 1.9, { fill: '#333' }) + text(cx + Rs + 6, cy + 1, (m.hasSub ? 'under the sub-base' : 'fixed to the underside of the top'), 1.8, { fill: '#555' });
@@ -1689,12 +1700,17 @@
       });
       blades = [{ pts: [P(0, 0, m.r1 + lr)] }];
     } else blades.forEach(function (b) { out += poly2(hull(b.pts), '#c4a378', 0.3); });
-    var top = P(0, H, 0), bot = P(0, H - m.T, 0);
+    var top = P(0, H, 0), bot = P(0, H - (m.hasTop ? m.T : m.St), 0), side = m.hasTop ? '#b8956a' : '#bdb29c', face = m.hasTop ? '#d6b88f' : '#ddd5c4';
     out += '<path d="M' + n2(top[0] - rx) + ',' + n2(top[1]) + ' L' + n2(bot[0] - rx) + ',' + n2(bot[1]) + ' A' + n2(rx) + ' ' + n2(ry) + ' 0 0 0 ' + n2(bot[0] + rx) + ',' + n2(bot[1]) +
-      ' L' + n2(top[0] + rx) + ',' + n2(top[1]) + ' Z" fill="#b8956a" stroke="#111" stroke-width="0.3"/>';
-    out += '<ellipse cx="' + n2(top[0]) + '" cy="' + n2(top[1]) + '" rx="' + n2(rx) + '" ry="' + n2(ry) + '" fill="#d6b88f" stroke="#111" stroke-width="0.3"/>';
+      ' L' + n2(top[0] + rx) + ',' + n2(top[1]) + ' Z" fill="' + side + '" stroke="#111" stroke-width="0.3"/>';
+    out += '<ellipse cx="' + n2(top[0]) + '" cy="' + n2(top[1]) + '" rx="' + n2(rx) + '" ry="' + n2(ry) + '" fill="' + face + '" stroke="#111" stroke-width="0.3"/>';
+    if (!m.hasTop && !m.under) m.angles.forEach(function (a) {                       // the leg ends, flush with the sub-base
+      var ca = Math.cos(a), sa = Math.sin(a), pts = [];
+      [[m.r2, -1], [m.r1, 1]].forEach(function (e) { for (var i = 0; i <= 8; i++) { var f = Math.PI * i / 8 - Math.PI / 2, u = e[0] - e[1] * Math.cos(f) * m.t / 2, v = -e[1] * Math.sin(f) * m.t / 2; pts.push(P(ca * u - sa * v, H, sa * u + ca * v)); } });
+      out += poly2(pts, '#c4a378', 0.25);
+    });
     var tT = P(-R * 0.2, H, -R * 0.2), near = blades[blades.length - 1].pts, foot = near.reduce(function (a, p) { return p[1] > a[1] ? p : a; });
-    out += tag(tT[0], tT[1], s.top.code) + tag(foot[0] + 7, foot[1] - 4, s.legs.code);
+    out += tag(tT[0], tT[1], m.hasTop ? s.top.code : s.subBase.code) + tag(foot[0] + 7, foot[1] - 4, s.legs.code);
     return out;
   }
   TEMPLATES.table = {
@@ -1709,8 +1725,8 @@
       var k = m.k;
       return tablePlan(s, m, 24 + m.base * k / 2 + 4, 110 - m.base * k / 2, 'layout') + viewTitle(24, 124, 1, (m.hasSub ? 'SUB-BASE' : 'UNDERSIDE') + ' & LEG LAYOUT', m.scale) +
         tableBlade(s, m, 150, 96) + viewTitle(150, 124, 2, (m.round ? 'LEG' : 'BLADE LEG') + ' (make ' + m.n + ')', m.scale) +
-        tableEdge(s, m, 236, 40) + viewTitle(232, 124, 3, 'EDGE DETAIL', '1:2') +
-        tableFront(s, m, 150, 200) + viewTitle(150 + m.D * k + 22, 200, 4, 'FRONT VIEW', m.scale);
+        (m.hasTop ? tableEdge(s, m, 236, 40) + viewTitle(232, 124, 3, 'EDGE DETAIL', '1:2') : '') +
+        tableFront(s, m, m.hasTop ? 150 : 222, m.hasTop ? 200 : 96) + viewTitle(m.hasTop ? 150 + m.D * k + 22 : 222, m.hasTop ? 200 : 124, m.hasTop ? 4 : 3, 'FRONT VIEW', m.scale);
     }
   };
 
@@ -1841,7 +1857,7 @@
   // Build, front to back: a flat-bar rim all round (rolled to the outline, the full depth), the
   // mirror behind a front lip, a square-tube frame (outline + a middle upright + cross bars), and
   // an MDF back.
-  // Laser-cut ring (Shane, 29 Dec 2026, from the AOC1828 section): `ring` {width 40, thickness 3, fromFront 10, item} = a flat
+  // Laser-cut ring (Shane, 29 Dec 2026, from the AOC1828 section): `ring` {width 40, thickness 3, fromFront 10, material} = a flat
   // ring following the outline, laser cut from 3 mm mild steel by an outside shop. It fits inside the flat bar, which is welded
   // around its edge at 90 degrees; its front face is `fromFront` in from the front edge of the bar. Front to back: 5 lip, 5
   // mirror glued onto the ring, 3 ring, 19 tube frame welded on its back, 6 MDF back hiding the steel work, 2 lip = 40. The
@@ -1852,7 +1868,7 @@
     var front = n2(ff - s.mirror.thickness), back = n2(rim.width - ff - t - s.tube.size - s.backing.thickness);
     if (front < 0) throw new Error('The mirror is ' + s.mirror.thickness + ' thick, but the laser-cut ring is only ' + ff + ' in from the front of the flat bar');
     if (back < 0) throw new Error(ff + ' in front of the ring + ring ' + t + ' + tube ' + s.tube.size + ' + back ' + s.backing.thickness + ' do not fit in a ' + rim.width + ' deep flat bar: ' + n2(-back) + ' too much');
-    return { w: w, t: t, fromFront: ff, inset: rim.thickness, frontLip: front, backLip: back, item: g.item || 'Laser-cut steel ring - ' + t + 'mm' };
+    return { w: w, t: t, fromFront: ff, inset: rim.thickness, frontLip: front, backLip: back, item: g.material || g.item || 'Laser-cut steel ring - ' + t + 'mm' };
   }
   function n4_(v) { return Math.round(v * 1e4) / 1e4; }
   function archGeom(W, H, Rc, Rs) {
@@ -3836,13 +3852,13 @@
       var w = m.cw, d = m.sideLen, r = m.notchR, dx = m.L / 2 - m.cx0, dz = m.L / 2 - m.cz0, a = Math.sqrt(r * r - dz * dz) + dx, b = Math.sqrt(r * r - dx * dx) + dz, vx = dx + r * Math.SQRT1_2, vz = dz + r * Math.SQRT1_2;
       if (m.S > 0) add('Stone top', 1, spec.stoneTop, m.S, 'stone', [{ layer: 'CUT', start: [a, 0], segs: [[w - a, 0], [w, b, w - vx, vz], [w, d - b], [w - a, d, w - vx, d - vz], [a, d], [0, d - b, vx, d - vz], [0, b], [a, 0, vx, vz]] }], 'notches R' + r + ' round the legs');
     } else if (t === 'table') {
-      add('Top', 1, spec.top, m.T, 'cnc', [{ layer: 'CUT', circle: [m.D / 2, m.D / 2, m.D / 2] }], m.bevel ? m.ang + '° mitre under the edge, ' + m.edge + ' left (not in the file)' : '');
+      if (m.hasTop) add('Top', 1, spec.top, m.T, 'cnc', [{ layer: 'CUT', circle: [m.D / 2, m.D / 2, m.D / 2] }], m.bevel ? m.ang + '° mitre under the edge, ' + m.edge + ' left (not in the file)' : '');
       if (m.hasSub) {
         var c0 = m.Ds / 2, g = m.t / 2 + m.clr;
-        add('Sub-base', 1, spec.subBase, m.St, 'cnc', [{ layer: 'CUT', circle: [c0, c0, c0] }].concat(m.round ? [] : m.angles.map(function (an) {
+        add('Sub-base', 1, spec.subBase, m.St, 'cnc', [{ layer: 'CUT', circle: [c0, c0, c0] }].concat(m.under ? [] : m.angles.map(function (an) {
           var co = Math.cos(an), si = Math.sin(an), p = function (rr, side) { return [c0 + co * rr - si * g * side, c0 + si * rr + co * g * side]; };
           return { layer: 'CUT_INSIDE', start: p(m.r1, 1), segs: [p(m.r2, 1), p(m.r2, -1).concat(p(m.r2 + g, 0)), p(m.r1, -1), p(m.r1, 1).concat(p(m.r1 - g, 0))] };
-        })), m.round ? '' : m.n + ' leg cut-outs, leg + ' + m.clr + ' all round');
+        })), m.under ? '' : m.n + ' leg cut-outs, leg + ' + m.clr + ' all round');
       }
     } else if (t === 'mirror' && m.arch) {
       if (m.ring) add('Laser-cut ring', 1, { material: m.ring.t + 'mm mild steel' }, m.ring.t, 'laser', [archShape_('CUT', m, m.ring.inset), archShape_('CUT_INSIDE', m, m.ring.inset + m.ring.w)], m.ring.w + ' wide');
