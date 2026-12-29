@@ -1426,7 +1426,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.12';
+  var BATTEN_VERSION = '2026-12-29.13';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -3551,7 +3551,7 @@
     var labourMatch = matchRate('labour','Labour',null);
     lineItems.push({ id: uid(), type:'labour', description:'Workshop labour', qty: labourHoursEst, unit:'hour', rateId: labourMatch?labourMatch.id:null, unitPrice: labourMatch? Number(labourMatch.price)||0 : settings.labourRate });
 
-    return { lineItems: lineItems, flags: (data.flags || []).concat(volumeFlags).concat(labourFlags) };
+    return { lineItems: lineItems, flags: (data.flags || []).concat(volumeFlags).concat(labourFlags), labourPlain: (labourMinutes-solidAreaM2*solidHrs*60)/60 };   // labourPlain: as estimated before solid wood got its own hours
   }
 
   // Wastage % inflates the quantity actually charged for, to cover offcuts,
@@ -4794,7 +4794,8 @@
     }
     var parts=jobEditorParts(q), old=q.id===e.quote.id && quoteOutdated_(e), flags=(q.flags||[]).map(function(f){ return '<div class="flag">⚠ '+esc(f)+'</div>'; }).join('');
     box.innerHTML=otherQuotesHtml_(e, q)+
-      (old?'<div class="status-msg job-old"><b>The design changed after this was '+(e.range?'priced':'quoted')+'.</b> Update it? Your markup, prices, labour and any lines you added stay. <button type="button" class="btn small" data-qact="update">Update the '+word+'</button></div>':'')+
+      (old?'<div class="status-msg job-old"><b>The design changed after this was '+(e.range?'priced':'quoted')+'.</b> Update it? Your markup and any lines you added stay; you choose about labour and rate card prices. <button type="button" class="btn small" data-qact="update">Update the '+word+'</button></div>':'')+
+      (!old && e.range && e.design && !(q.fixedPrice>0) && rates.length && Math.abs(computeTotals(atTodaysRates_(q)).total-computeTotals(q).total)>=0.5?'<div class="status-msg job-old"><b>The rate card changed after this was priced.</b> The range list and new orders already use '+esc(money(computeTotals(atTodaysRates_(q)).total))+'; the lines below still have the old prices. <button type="button" class="btn small" data-qact="update">Update the price</button></div>':'')+
       '<div class="field-row" style="margin:0 0 14px;"><div class="field"><span class="label">Colour / finish</span><input type="text" data-f="colour" value="'+esc(q.colour||'')+'"></div>'+
         (q.fromRangeId?'<div class="field" style="flex:1;"><span class="label">Different on this order (the workshop sees this)</span><input type="text" data-f="orderChanges" value="'+esc(q.orderChanges||'')+'"></div>':'')+
         (e.range?'':'<div class="field" style="max-width:220px;"><span class="label">Actual hours worked (once built)</span><input type="number" data-f="actualHours" step="0.5" min="0" value="'+(q.actualHours!=null?q.actualHours:'')+'"></div>')+'</div>'+
@@ -4869,11 +4870,12 @@
     var bom=buildBomFromExtraction_(data), seen={};
     bom.lineItems=bom.lineItems.filter(function(li){ return !(li.type==='hardware' && plateWithHinge_(li.description)); });
     bom.lineItems.forEach(function(li){
-      li.qty=round5_((Number(li.qty)||0)*qty); if(li.type==='labour') return;
+      li.qty=round5_((Number(li.qty)||0)*qty); if(li.type==='labour'){ li.srcQty=li.qty; return; }
       var k=lineKey_(li.type, li.description); seen[k]=(seen[k]||0)+1;
       li.srcKey=k+(seen[k]>1?'#'+seen[k]:''); li.srcQty=li.qty; li.srcDesc=li.description;
     });
     if(qty>1) bom.flags=bom.flags.map(function(f){ return f.replace(/^Labour line estimated at /,'Labour line (per piece, times '+qty+') estimated at '); });
+    bom.labourPlain=(bom.labourPlain||0)*qty;
     return bom;
   }
   // Checks the design, links it to the rate card, saves it, then hands over { lines, extraction, model, key, qty }.
@@ -4910,7 +4912,8 @@
       return addDesignQuote_({ quantity:c.qty, colour:c.data.colour||'', overallDimensions:c.data.overallDimensions, revision:c.data.revision, flags:c.bom.flags, lineItems:c.bom.lineItems, costKey:c.key, notes:c.notes });
     }).then(function(){ return reloadJob_('quote'); }), 'Working…').then(function(){ quoteStatus_('Made and saved. Check the lines and the markup.'); }, function(err){ quoteStatus_(err?err.message:'', 'error'); });
   }
-  // Puts the design's new quantities into the quote. Prices, waste, wording, markup, labour and lines added by hand stay.
+  // Puts the design's new quantities into the quote. Prices, waste, wording, markup, labour and lines added by hand stay
+  // (labour and rate card prices only follow when ticked in the Update box, see updateQuoteFromDesign_).
   function mergeQuote_(q, fresh){
     var pool={}, r={ lines:[], changed:[], added:[], removed:[], kept:[], hand:[] };
     fresh.forEach(function(f){ if(f.srcKey) pool[f.srcKey]=f; });
@@ -4940,19 +4943,29 @@
       var list=function(t, a, f){ return a.length?'<div class="label" style="margin:12px 0 4px;">'+t+' ('+a.length+')</div><ul class="job-diff">'+a.map(function(x){ return '<li>'+f(x)+'</li>'; }).join('')+'</ul>':''; };
       var same=!m.changed.length && !m.added.length && !m.removed.length && times===1;
       var before=computeTotals(q).total, lab=c.bom.lineItems.filter(function(x){ return x.type==='labour'; })[0], labQ=(q.lineItems||[]).filter(function(x){ return x.type==='labour'; }).reduce(function(a,x){ return a+(Number(x.qty)||0); },0);
+      // Labour and rate card prices (Shane, 29 Dec 2026: R4 did not take the solid wood hours or the new labour rate). Ticked to
+      // start with only where nobody typed other hours / for a range product, whose list price is today's rate card anyway.
+      var labs=m.hand.filter(function(x){ return x.type==='labour'; }), L=labs.length===1 && lab ? labs[0] : null, sent=!!(q.approved||q.sageQuoteId||q.clientSentAt);
+      var labCh=!!L && Math.abs(lab.qty-labQ*times)>0.005, labOwn=!!L && !(L.srcQty!=null ? Math.abs(labQ-L.srcQty)<0.006 : Math.abs(labQ*times-c.bom.labourPlain)<0.02*Math.max(1,c.qty));
+      var rch=m.lines.filter(function(x){ var t=x.rateId && !isStone_(x.description) && rates.find(function(y){ return y.id===x.rateId; }); return t && Number(t.price)>0 && Math.abs(Number(t.price)-(Number(x.unitPrice)||0))>0.004; })
+        .map(function(x){ return { x:x, was:Number(x.unitPrice)||0, now:Number(rates.find(function(y){ return y.id===x.rateId; }).price) }; });
+      var choice=labCh||rch.length>0, on=function(id){ var t=$id_(id); return !!(t && t.checked); };
       var box=jobModal_('<h2 style="margin:0 0 6px;">Update the '+word+'</h2>'+(q.approved?'<div class="flag">⚠ This job is already approved. The workshop\'s material list changes too.</div>':q.sageQuoteId||q.clientSentAt?'<div class="flag">⚠ The client already has this quote. Send it again if the price changes.</div>':'')+
-        (same?'<div class="sub">Nothing to change: the '+word+' already has the design\'s materials and quantities.</div>':'')+
+        (same?'<div class="sub">'+(choice?'The materials and quantities already match the design.':'Nothing to change: the '+word+' already has the design\'s materials and quantities.')+'</div>':'')+
+        (labCh?'<div style="margin-top:10px;"><label class="chk-label"><input type="checkbox" id="upd-lab"'+(!labOwn && !sent?' checked':'')+'><span>Use Batten\'s labour estimate: '+n2(labQ*times)+' → <b>'+n2(lab.qty)+' hours</b></span></label></div>'+(labOwn?'<div class="sub" style="margin-left:24px;">The hours on this '+word+' look typed in by hand, so they stay unless you tick this.</div>':''):'')+
+        (rch.length?'<div style="margin-top:10px;"><label class="chk-label"><input type="checkbox" id="upd-rates"'+(job_.e.range && !sent?' checked':'')+'><span>Use today\'s rate card prices ('+rch.length+' changed)</span></label></div><ul class="job-diff">'+rch.map(function(o){ return '<li>'+esc(o.x.description)+': '+money(o.was)+' → <b>'+money(o.now)+'</b> per '+esc(o.x.unit||'each')+'</li>'; }).join('')+'</ul>':'')+
         (times!==1?'<label class="chk-label" style="margin:8px 0;"><input type="checkbox" id="upd-times" checked> The quantity goes from '+was+' to '+c.qty+': also change labour and the lines you added to match</label>':'')+
         list('Quantity changes', m.changed, function(x){ return esc(x.d)+': '+n2(x.from)+' → <b>'+n2(x.to)+' '+esc(x.unit||'')+'</b>'; })+
         list('Added', m.added, function(x){ return esc(x.description)+': '+n2(x.qty)+' '+esc(x.unit||'')+(noPrice_(x)?' <span class="chip warn">no price</span>':''); })+
         list('Taken off, no longer in the design', m.removed, function(x){ return esc(x.description)+' ('+money(lineTotal(x))+')'; })+
-        list('Stays as it is', m.kept, function(x){ return esc(x.description||'a line without a description')+': '+n2(Number(x.qty)||0)+' '+esc(x.unit||''); })+
-        (lab?'<div class="sub" style="margin-top:8px;">Batten\'s own labour estimate for this design is '+n2(lab.qty)+' hours; the '+word+' has '+n2(labQ)+'.</div>':'')+
-        '<div class="ord-price"><span class="label">Price excl. VAT</span><b id="upd-total"></b></div>'+(!q.fixedPrice && before>0 && !same?'<label class="chk-label" style="margin-top:10px;"><input type="checkbox" id="upd-keep"> Keep the selling price at '+money(before*times)+(times!==1?' (the same per piece)':'')+' (the markup changes instead)</label>':'')+'<div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="upd-go">'+(same?'OK':'Update the '+word)+'</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
+        list('Stays as it is', m.kept.filter(function(x){ return !(labCh && x.type==='labour'); }), function(x){ return esc(x.description||'a line without a description')+': '+n2(Number(x.qty)||0)+' '+esc(x.unit||''); })+
+        (lab && !L?'<div class="sub" style="margin-top:8px;">Batten\'s own labour estimate for this design is '+n2(lab.qty)+' hours; the '+word+' has '+n2(labQ)+'.</div>':'')+
+        '<div class="ord-price"><span class="label">Price excl. VAT</span><b id="upd-total"></b></div>'+(!q.fixedPrice && before>0 && (!same||choice)?'<label class="chk-label" style="margin-top:10px;"><input type="checkbox" id="upd-keep"> Keep the selling price at '+money(before*times)+(times!==1?' (the same per piece)':'')+' (the markup changes instead)</label>':'')+'<div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn primary" id="upd-go">'+(same && !choice?'OK':'Update the '+word)+'</button><button type="button" class="btn ghost job-modal-close">Cancel</button></div>');
       var mk1=q.markupPct; if($id_('upd-keep')) $id_('upd-keep').addEventListener('change', function(){ show(); });
-      var tick=$id_('upd-times'), hand0=m.hand.map(function(x){ return Number(x.qty)||0; });
-      var show=function(){ m.hand.forEach(function(x,i){ x.qty=round5_(hand0[i]*(tick && tick.checked ? times : 1)); }); var keep=$id_('upd-keep'), nj=holdPrice_({ lineItems:m.lines, markupPct:q.markupPct, fixedPrice:keep && keep.checked ? before*times : q.fixedPrice }); mk1=nj.markupPct; $id_('upd-total').textContent=money(before)+' → '+money(computeTotals(nj).total)+(keep && keep.checked?' (markup '+pct2_(mk1)+'%)':q.fixedPrice?' (fixed)':''); };
-      if(tick) tick.addEventListener('change', show); show();
+      var tick=$id_('upd-times'), hand0=m.hand.map(function(x){ return Number(x.qty)||0; }), src0=L && L.srcQty!=null ? Number(L.srcQty) : null;
+      var show=function(){ m.hand.forEach(function(x,i){ x.qty=round5_(hand0[i]*(tick && tick.checked ? times : 1)); if(x===L){ if(on('upd-lab')) x.qty=x.srcQty=lab.qty; else if(src0!=null) x.srcQty=round5_(src0*(tick && tick.checked ? times : 1)); else delete x.srcQty; } });
+        rch.forEach(function(o){ o.x.unitPrice=on('upd-rates')?o.now:o.was; }); var keep=$id_('upd-keep'), nj=holdPrice_({ lineItems:m.lines, markupPct:q.markupPct, fixedPrice:keep && keep.checked ? before*times : q.fixedPrice }); mk1=nj.markupPct; $id_('upd-total').textContent=money(before)+' → '+money(computeTotals(nj).total)+(keep && keep.checked?' (markup '+pct2_(mk1)+'%)':q.fixedPrice?' (fixed)':''); };
+      [tick, $id_('upd-lab'), $id_('upd-rates')].forEach(function(t){ if(t) t.addEventListener('change', show); }); show();
       $id_('upd-go').addEventListener('click', function(){
         if($id_('upd-keep') && $id_('upd-keep').checked) q.markupPct=mk1;
         q.lineItems=m.lines; q.quantity=c.qty; q.costKey=c.key; q.revision=c.data.revision; q.overallDimensions=c.data.overallDimensions; if(!q.colour) q.colour=c.data.colour||'';
