@@ -1539,7 +1539,7 @@
   // Option legs.type 'round' (from AOC1690 Contour side table): turned round legs, centres on a
   // circle of radius legs.placeRadius, fixed straight to the top. subBase.diameter 0 = no sub-base.
   // top.thickness 0 = base only (Shane, 29 Dec 2026: some customers put their own stone top on): the sub-base is then the
-  // highest part and sets the size. legs.join 'under' = blade legs stop under the sub-base instead of going up through it.
+  // highest part and sets the size; subBase.edgeThickness = a mitre under its edge, like the top's. legs.join 'under' = blade legs stop under the sub-base instead of going up through it.
   function buildTable(s) {
     var H = s.height, tp = s.top || {}, sb = s.subBase || {}, lg = s.legs, fx = s.fixings || {};
     var round = lg.type === 'round', hasSub = Number(sb.diameter) > 0, hasTop = Number(tp.thickness) > 0;
@@ -1550,6 +1550,7 @@
     var clr = sb.cutoutClearance == null ? 1 : sb.cutoutClearance, r1, r2, bladeH;
     var edge = !hasTop || tp.edgeThickness == null ? T : tp.edgeThickness, ang = tp.bevelAngle || 45;
     var bevel = edge < T ? Math.round((T - edge) / Math.tan(ang * Math.PI / 180)) : 0;
+    var sEdge = !hasSub || !(Number(sb.edgeThickness) > 0) ? St : Math.min(St, Number(sb.edgeThickness)), sAng = sb.bevelAngle || 45, sBevel = sEdge < St ? Math.round((St - sEdge) / Math.tan(sAng * Math.PI / 180)) : 0;   // blank = a square edge
     if (hasSub && Ds > D) throw new Error('The sub-base (Ø' + Ds + ') is bigger than the top (Ø' + D + ')');
     if (!(n >= 1)) throw new Error('A table needs at least 1 leg');
     if (round) {
@@ -1564,11 +1565,12 @@
       var minR1 = n === 2 ? 0 : (t / 2) / Math.sin(Math.PI / n) + 2;
       if (r1 < minR1) throw new Error('The legs touch in the middle: start them at least ' + Math.ceil(minR1) + ' mm from the centre (shorter legs or further in from the edge)');
     }
+    if (sBevel && (round ? r1 + t / 2 : r2) > Ds / 2 - sBevel) throw new Error('The legs reach into the mitre under the sub-base: keep them at least ' + sBevel + ' mm in from its edge');
     if (bladeH <= St) throw new Error('The height is less than the top and sub-base');
     var parts = [];
     function part(name, qty, l, w, th, mat, note, unit) { parts.push({ name: name, qty: qty, length: l, width: w, thickness: th, code: mat.code, material: mat.material, edge: '', edgeLen: 0, note: note || '', unit: unit }); }
     if (hasTop) part('Top (CNC blank)', 1, D + CNC_MARGIN, D + CNC_MARGIN, T, tp, 'CNC to Ø' + D + ' (+' + CNC_MARGIN + ' to clamp)' + (bevel ? '; ' + ang + '° mitre under the edge, ' + edge + ' left' : ''));
-    if (hasSub) part('Sub-base (CNC blank)', 1, Ds + CNC_MARGIN, Ds + CNC_MARGIN, St, sb, 'CNC to Ø' + Ds + ' (+' + CNC_MARGIN + ' to clamp)' + (under ? '' : '; ' + n + ' leg cut-outs, leg + ' + clr + ' all round'));
+    if (hasSub) part('Sub-base (CNC blank)', 1, Ds + CNC_MARGIN, Ds + CNC_MARGIN, St, sb, 'CNC to Ø' + Ds + ' (+' + CNC_MARGIN + ' to clamp)' + (under ? '' : '; ' + n + ' leg cut-outs, leg + ' + clr + ' all round') + (sBevel ? '; ' + sAng + '° mitre under the edge, ' + sEdge + ' left' : ''));
     if (round) part('Leg', n, bladeH, t, t, lg, 'turned Ø' + t + ', round', 'm');
     else part('Blade leg', n, bladeH, L, t, lg, 'both ends rounded R' + n2(t / 2) + ' (in plan)');
     var hw = [], hc = 1;
@@ -1579,7 +1581,7 @@
     var den = pickScale(function (k) { return D * k <= 86 && H * k <= 78; });
     return { scale: '1:' + den, k: 1 / den, materials: materialsOf([hasTop ? tp : null, hasSub ? sb : null, lg]), hasTop: hasTop, under: under, D: D, H: H, T: T, St: St, Ds: Ds, n: n, t: t, L: L, r1: r1, r2: r2, clr: clr,
       round: round, hasSub: hasSub, base: base, baseName: baseName,
-      bladeH: bladeH, edge: edge, bevel: bevel, ang: ang, angles: angles, parts: parts, hardware: hw, totals: totalsOf(parts),
+      bladeH: bladeH, edge: edge, bevel: bevel, ang: ang, sEdge: sEdge, sBevel: sBevel, sAng: sAng, angles: angles, parts: parts, hardware: hw, totals: totalsOf(parts),
       overall: { width: D, depth: D, height: H } };
   }
   // stadium (blade with rounded ends) in plan, centred on (cx, cy), at angle a (radians)
@@ -1599,7 +1601,8 @@
       var x0 = cx + (xs[0] - m.t / 2 * sn) * k, x1 = cx + (xs[1] + m.t / 2 * sn) * k;
       out += rect(x0, oy - bh, Math.max(x1 - x0, 0.4), bh, 0.3, Math.sin(a) > 0.01 ? FACE : OAK);
     });
-    if (m.hasSub) out += rect(cx - sbw / 2, top + T, sbw, St, 0.3, '#d9d4c8', ' fill-opacity="0.85"');
+    if (m.sBevel) { var sx = cx - sbw / 2, se = m.sEdge * k, sv = m.sBevel * k; out += poly2([[sx, top + T], [sx + sbw, top + T], [sx + sbw, top + T + se], [sx + sbw - sv, top + T + St], [sx + sv, top + T + St], [sx, top + T + se]], '#d9d4c8', 0.3) + line(sx, top + T + se, sx + sbw, top + T + se, 0.12); }
+    else if (m.hasSub) out += rect(cx - sbw / 2, top + T, sbw, St, 0.3, '#d9d4c8', ' fill-opacity="0.85"');
     if (m.hasTop) out += poly2([[ox, top], [ox + D, top], [ox + D, top + e], [ox + D - b, top + T], [ox + b, top + T], [ox, top + e]], OAK, 0.35);
     out += hChain([ox, ox + D], [m.D], top - 5, top);
     if (!m.hasTop) return out + (m.under ? vChain([top, oy - bh, oy], [m.St, m.bladeH], ox + D + 8, ox + D) : '') + vChain([top, oy], [m.H], ox + D + 15, ox + D) + text(ox, oy + 4, 'base only, no top; ' + (m.under ? 'sub-base ' + m.St : 'legs run up through the ' + m.St + ' sub-base'), 1.8, { fill: '#555' });
@@ -1612,6 +1615,7 @@
     var k = m.k, R = m.D / 2 * k, Rs = m.base / 2 * k, out = '';
     if (mode === 'top' && !m.hasTop) {
       out += circle(cx, cy, R, '#e3dccd', 0.35);
+      if (m.sBevel) out += circle(cx, cy, R - m.sBevel * k, 'none', 0.15, DASH);
       m.angles.forEach(function (a) { out += m.round ? circle(cx + Math.cos(a) * m.r1 * k, cy + Math.sin(a) * m.r1 * k, m.t / 2 * k, 'none', 0.2, DASH) : bladePlan(m, cx, cy, a, k, m.under ? 'none' : OAK, m.under ? DASH : ''); });
       return out + hChain([cx - R, cx + R], [m.D], cy - R - 5, cy - R) + text(cx, cy + R + 4.5, m.under ? 'legs shown dashed' : 'legs flush with the sub-base', 1.8, { anchor: 'middle', fill: '#666' });
     }
@@ -1626,6 +1630,7 @@
     }
     out += circle(cx, cy, Rs, m.hasSub ? '#efebe3' : '#e6d3b6', 0.35);
     if (!m.hasSub && m.bevel) out += circle(cx, cy, Rs - m.bevel * k, 'none', 0.15, DASH);
+    if (m.sBevel) out += circle(cx, cy, Rs - m.sBevel * k, 'none', 0.15, DASH);
     if (m.round) {
       if (m.n > 1) out += circle(cx, cy, m.r1 * k, 'none', 0.15, DASH);
       m.angles.forEach(function (a) { out += circle(cx + Math.cos(a) * m.r1 * k, cy + Math.sin(a) * m.r1 * k, m.t / 2 * k, OAK, 0.3); });
@@ -1672,9 +1677,14 @@
   }
   // edge detail of the top on the sub-base, (ox, oy) = outer top corner, 1:2
   function tableEdge(s, m, ox, oy) {
-    var k = 0.5, T = m.T * k, e = m.edge * k, b = m.bevel * k, w = Math.max(m.bevel + 40, 60) * k, St = m.St * k, gap = (m.D - m.Ds) / 2 * k, out = '';
+    var k = 0.5, T = m.T * k, e = m.edge * k, b = m.bevel * k, w = Math.max(m.bevel + 40, 60) * k, St = m.St * k, gap = (m.D - m.Ds) / 2 * k, out = '', sv = m.sBevel * k, se = m.sEdge * k;
+    if (!m.hasTop) {                                                               // base only: the mitre under the sub-base's own edge
+      w = Math.max(m.sBevel + 40, 60) * k;
+      return poly2([[ox, oy], [ox + w, oy], [ox + w, oy + St], [ox + sv, oy + St], [ox, oy + se]], '#d9d4c8', 0.35) + vChain([oy, oy + se], [m.sEdge], ox - 4, ox) + vChain([oy, oy + St], [m.St], ox + w + 4, ox + w) + hChain([ox, ox + sv], [m.sBevel], oy + St + 4, oy + St) + text(ox + sv + 2, oy + St - 1, m.sAng + '°', 2);
+    }
     out += poly2([[ox, oy], [ox + w, oy], [ox + w, oy + T], [ox + b, oy + T], [ox, oy + e]], OAK, 0.35);
     if (!m.hasSub) out += '';
+    else if (gap < w && m.sBevel) out += poly2([[ox + gap, oy + T], [ox + w, oy + T], [ox + w, oy + T + St], [Math.min(ox + w, ox + gap + sv), oy + T + St], [ox + gap, oy + T + se]], '#d9d4c8', 0.3) + text(ox + gap + sv + 2, oy + T + St - 1, m.sAng + '°, ' + m.sEdge + ' left', 2);
     else if (gap < w) out += rect(ox + gap, oy + T, w - gap, St, 0.3, '#d9d4c8');  // (legs: see the layout)
     else out += text(ox, oy + T + 10, 'sub-base starts ' + n2((m.D - m.Ds) / 2) + ' in from the edge', 1.8, { fill: '#555' });
     out += vChain([oy, oy + e], [m.edge], ox - 4, ox) + vChain([oy, oy + T], [m.T], ox + w + 4, ox + w);
@@ -1700,7 +1710,11 @@
       });
       blades = [{ pts: [P(0, 0, m.r1 + lr)] }];
     } else blades.forEach(function (b) { out += poly2(hull(b.pts), '#c4a378', 0.3); });
-    var top = P(0, H, 0), bot = P(0, H - (m.hasTop ? m.T : m.St), 0), side = m.hasTop ? '#b8956a' : '#bdb29c', face = m.hasTop ? '#d6b88f' : '#ddd5c4';
+    var top = P(0, H, 0), bot = P(0, H - (m.hasTop ? m.T : m.St), 0), side = m.hasTop ? '#b8956a' : '#bdb29c', cut = m.hasTop ? 0 : m.sBevel, face = m.hasTop ? '#d6b88f' : '#ddd5c4';
+    if (cut) {                                                                     // the mitre under the edge: a smaller ellipse at the bottom, under the straight part
+      var bx2 = rx * (1 - cut / R), by2 = ry * (1 - cut / R), under = '<ellipse cx="' + n2(bot[0]) + '" cy="' + n2(bot[1]) + '" rx="' + n2(bx2) + '" ry="' + n2(by2) + '" fill="#a89d87" stroke="#111" stroke-width="0.3"/>';
+      out += under; bot = P(0, H - m.sEdge, 0);
+    }
     out += '<path d="M' + n2(top[0] - rx) + ',' + n2(top[1]) + ' L' + n2(bot[0] - rx) + ',' + n2(bot[1]) + ' A' + n2(rx) + ' ' + n2(ry) + ' 0 0 0 ' + n2(bot[0] + rx) + ',' + n2(bot[1]) +
       ' L' + n2(top[0] + rx) + ',' + n2(top[1]) + ' Z" fill="' + side + '" stroke="#111" stroke-width="0.3"/>';
     out += '<ellipse cx="' + n2(top[0]) + '" cy="' + n2(top[1]) + '" rx="' + n2(rx) + '" ry="' + n2(ry) + '" fill="' + face + '" stroke="#111" stroke-width="0.3"/>';
@@ -1725,7 +1739,7 @@
       var k = m.k;
       return tablePlan(s, m, 24 + m.base * k / 2 + 4, 110 - m.base * k / 2, 'layout') + viewTitle(24, 124, 1, (m.hasSub ? 'SUB-BASE' : 'UNDERSIDE') + ' & LEG LAYOUT', m.scale) +
         tableBlade(s, m, 150, 96) + viewTitle(150, 124, 2, (m.round ? 'LEG' : 'BLADE LEG') + ' (make ' + m.n + ')', m.scale) +
-        (m.hasTop ? tableEdge(s, m, 236, 40) + viewTitle(232, 124, 3, 'EDGE DETAIL', '1:2') : '') +
+        (m.hasTop ? tableEdge(s, m, 236, 40) + viewTitle(232, 124, 3, 'EDGE DETAIL', '1:2') : m.sBevel ? tableEdge(s, m, 34, 146) + viewTitle(24, 172, 4, 'EDGE DETAIL', '1:2') : '') +
         tableFront(s, m, m.hasTop ? 150 : 222, m.hasTop ? 200 : 96) + viewTitle(m.hasTop ? 150 + m.D * k + 22 : 222, m.hasTop ? 200 : 124, m.hasTop ? 4 : 3, 'FRONT VIEW', m.scale);
     }
   };
@@ -2082,10 +2096,18 @@
   // height: apron - wave. One drawer box per bay on undermount runners, the bay less the runner
   // clearance each side, directly behind its drawer face, `raise` above the bottom of the rails.
   function arches(len, pitch) { return Math.max(1, Math.round(len / pitch)); }
-  // bottom edge from x0 to x1 (paper), base line y (paper, the lowest point), arch depth d (paper)
-  function wavePath(x0, x1, y, flat0, flat1, n, d) {
+  // Two shapes. Smooth: an even curve up and down. Rounds (`wave.shape` 'rounds', the original Quinn desk AOC2250): big rounds
+  // hanging down with tighter round gaps between them, two arcs running into each other; `gap` = radius of the gap's arc.
+  function roundsSum(w, d) { return (w * w / 4 + d * d) / (2 * d); }          // radius of the round + radius of the gap
+  function waveRise(u, w, d, gap) {                       // height above the lowest line at u (0..1) of one wave, w wide, d deep
+    if (!gap) return d * (1 - Math.cos(2 * Math.PI * u)) / 2;
+    var S = roundsSum(w, d), x = Math.abs(u - 0.5) * w, xt = gap * (w / 2) / S, r = S - gap, t = w / 2 - x;
+    return x <= xt ? d - gap + Math.sqrt(Math.max(0, gap * gap - x * x)) : r - Math.sqrt(Math.max(0, r * r - t * t));
+  }
+  // bottom edge from x0 to x1 (paper), base line y (paper, the lowest point), arch depth d and gap radius (paper; 0 = smooth)
+  function wavePath(x0, x1, y, flat0, flat1, n, d, gap) {
     var a = x0 + flat0, b = x1 - flat1, w = (b - a) / n, pts = [[x0, y], [a, y]];
-    for (var i = 0; i < n; i++) for (var j = 1; j <= 24; j++) { var u = j / 24; pts.push([a + (i + u) * w, y - d * (1 - Math.cos(2 * Math.PI * u)) / 2]); }   // smooth: rounded up and down
+    for (var i = 0; i < n; i++) for (var j = 1; j <= 24; j++) { var u = j / 24; pts.push([a + (i + u) * w, y - waveRise(u, w, d, gap)]); }
     pts.push([x1, y]);
     return pts;
   }
@@ -2095,13 +2117,22 @@
     var faceH = A - tg, fw = (W - (n - 1) * g) / n, legH = H - T, inner = W - 2 * (ta + d + rt), bay = (inner - (n - 1) * rt) / n;
     var depth0 = (s.wave || {}).depth || 0, rh = A - depth0, frameIn = D - 2 * ta;
     var depthIn = D - 2 * ta, railLen = frameIn, clr = rn.sideClearance, bt = dr.box.thickness, boxW = bay - 2 * clr, boxIn = boxW - 2 * bt, boxLen = rn.boxLength;
-    var depth = wv.depth || 0, pitch = wv.pitch || 90, flat = wv.cornerFlat == null ? ta : wv.cornerFlat;
+    var depth = wv.depth || 0, pitch = wv.pitch || 90, flat = wv.cornerFlat == null ? ta : wv.cornerFlat, flatS = Number(wv.cornerFlatSide) > 0 ? Number(wv.cornerFlatSide) : flat, gapR = 0;
     if (n < 1) throw new Error('A desk needs at least 1 drawer');
     if (boxW < 100) throw new Error('The drawer bays are only ' + Math.round(bay) + ' wide: fewer drawers or a wider desk');
     if (boxLen > depthIn - rt) throw new Error('Drawer boxes ' + boxLen + ' long do not fit the ' + depthIn + ' inside depth');
     if (dr.box.height + (dr.box.raise || 0) > rh) throw new Error('Drawer boxes ' + dr.box.height + ' high (+' + (dr.box.raise || 0) + ' above the rail bottom) do not fit the ' + rh + ' high frame');
     if (D - 2 * (ta + d + rt) < 50) throw new Error('The desk is too shallow for the legs and blocks');
     if (legH <= A) throw new Error('The height is less than the top and the aprons');
+    if (depth && (2 * flatS >= D || 2 * flat >= W)) throw new Error('The flats at the corners leave no room for the waves');
+    if (depth && wv.shape === 'rounds') {
+      var wid = function (L) { return L / arches(L, pitch); }, ws = [wid(n === 1 ? W - 2 * flat : fw - flat), wid(D - 2 * flatS)];
+      if (n > 2) ws.push(wid(fw)); if (wv.back !== false) ws.push(wid(W - 2 * flat));
+      var narrow = Math.min.apply(null, ws), Smin = Math.min.apply(null, ws.map(function (x) { return roundsSum(x, depth); }));
+      if (narrow / 2 <= depth) throw new Error('Round waves ' + n2(narrow) + ' wide can be at most ' + (Math.ceil(narrow / 2) - 1) + ' deep: wider waves or less deep');
+      gapR = Number(wv.gapRadius) > 0 ? Number(wv.gapRadius) : Math.round(roundsSum(ws[0], depth) * 0.37);
+      if (gapR > Smin - 3) throw new Error('The radius of the gaps can be at most ' + Math.floor(Smin - 3) + ' mm with these waves');
+    }
     var parts = [], cnc = depth > 0;
     function part(name, qty, l, w, th, mat, note, unit) { parts.push({ name: name, qty: qty, length: l, width: w, thickness: th, code: mat.code, material: mat.material, edge: '', edgeLen: 0, note: note || '', unit: unit }); }
     var M = cnc ? CNC_MARGIN : 0, wnote = cnc ? 'CNC wave bottom edge (+' + CNC_MARGIN + ' to clamp); ' : '';
@@ -2122,7 +2153,7 @@
     var den = pickScale(function (k) { return W * k <= 132 && H * k <= 78 && D * k <= 62; });
     return { scale: '1:' + den, k: 1 / den, materials: materialsOf([tp, fc, ap, lg, rl, dr.box, bb]), W: W, D: D, H: H, T: T, A: A, ta: ta, n: n, g: g, tg: tg, d: d, rt: rt,
       faceH: faceH, fw: fw, legH: legH, inner: inner, bay: bay, depthIn: depthIn, railLen: railLen, clr: clr, rh: rh, frameIn: frameIn, bt: bt, boxW: boxW, boxIn: boxIn, boxLen: boxLen,
-      wave: depth, pitch: pitch, flat: flat, waveBack: wv.back !== false, parts: parts, hardware: hw, totals: totalsOf(parts), overall: { width: W, depth: D, height: H } };
+      wave: depth, pitch: pitch, flat: flat, flatS: flatS, gapR: gapR, waveBack: wv.back !== false, parts: parts, hardware: hw, totals: totalsOf(parts), overall: { width: W, depth: D, height: H } };
   }
   // front elevation; (ox, oy) = left end at floor level. section = faces off (carcass)
   function deskFront(s, m, ox, oy, section) {
@@ -2132,7 +2163,7 @@
       var x = ox;
       for (var i = 0; i < m.n; i++) {
         var w = m.fw * k, f0 = i === 0 ? m.flat * k : 0, f1 = i === m.n - 1 ? m.flat * k : 0, ft = top + T + m.tg * k;
-        var edge = m.wave ? wavePath(x, x + w, ab, f0, f1, arches(m.fw - (f0 + f1) / k, m.pitch), wd) : [[x, ab], [x + w, ab]];
+        var edge = m.wave ? wavePath(x, x + w, ab, f0, f1, arches(m.fw - (f0 + f1) / k, m.pitch), wd, m.gapR * k) : [[x, ab], [x + w, ab]];
         out += poly2([[x, ft]].concat(edge.slice().reverse().reverse()).concat([[x + w, ft]]), FACE, 0.3);
         x += w + m.g * k;
       }
@@ -2144,7 +2175,7 @@
       return out;
     }
     // carcass: back apron seen from the front, rails/dividers in section, drawer boxes
-    var back = m.wave && m.waveBack ? wavePath(ox, ox + W, ab, m.flat * k, m.flat * k, arches(m.W - 2 * m.flat, m.pitch), wd) : [[ox, ab], [ox + W, ab]];
+    var back = m.wave && m.waveBack ? wavePath(ox, ox + W, ab, m.flat * k, m.flat * k, arches(m.W - 2 * m.flat, m.pitch), wd, m.gapR * k) : [[ox, ab], [ox + W, ab]];
     out += poly2([[ox, top + T]].concat(back).concat([[ox + W, top + T]]), '#efe6d6', 0.25);
     var rx0 = ox + ta + d, rh = m.rh * k, fy = top + T + rh;
     out += rect(rx0, top + T, m.rt * k, rh, 0.3, VENEER) + rect(ox + W - ta - d - m.rt * k, top + T, m.rt * k, rh, 0.3, VENEER);
@@ -2172,11 +2203,11 @@
   function deskSide(s, m, ox, oy) {
     var k = m.k, D = m.D * k, H = m.H * k, T = m.T * k, A = m.A * k, ta = m.ta * k, d = m.d * k, top = oy - H, ab = top + T + A, wd = m.wave * k, out = '';
     out += rect(ox + ta, top + T, d, oy - top - T, 0.3, OAK) + rect(ox + D - ta - d, top + T, d, oy - top - T, 0.3, OAK);
-    var edge = m.wave ? wavePath(ox, ox + D, ab, m.flat * k, m.flat * k, arches(m.D - 2 * m.flat, m.pitch), wd) : [[ox, ab], [ox + D, ab]];
+    var edge = m.wave ? wavePath(ox, ox + D, ab, m.flatS * k, m.flatS * k, arches(m.D - 2 * m.flatS, m.pitch), wd, m.gapR * k) : [[ox, ab], [ox + D, ab]];
     out += poly2([[ox, top + T]].concat(edge).concat([[ox + D, top + T]]), FACE, 0.3);
     out += rect(ox, top, D, T, 0.35, OAK);
     out += hChain([ox, ox + D], [m.D], top - 5, top);
-    out += hChain([ox, ox + m.flat * k, ox + D - m.flat * k, ox + D], [m.flat, n2(m.D - 2 * m.flat), m.flat], ab + 4, ab);
+    if (m.wave) out += hChain([ox, ox + m.flatS * k, ox + D - m.flatS * k, ox + D], [m.flatS, n2(m.D - 2 * m.flatS), m.flatS], ab + (m.flatS * k < 5 ? 7 : 4), ab);
     out += vChain([top, top + T, ab, oy], [m.T, m.A, n2(m.legH - m.A)], ox + D + 5, ox + D);
     return out;
   }
@@ -2221,11 +2252,11 @@
   // one arch of the wave, 1:2; (ox, oy) = start of the arch on the bottom edge
   function deskWave(s, m, ox, oy) {
     var k = 0.5, n = arches(m.fw - m.flat, m.pitch), w = (m.fw - m.flat) / n * k, dd = m.wave * k, out = '';
-    var pts = [[ox - 6, oy]].concat(wavePath(ox, ox + w, oy, 0, 0, 1, dd)).concat([[ox + w + 6, oy], [ox + w + 6, oy - dd - 10], [ox - 6, oy - dd - 10]]);
+    var pts = [[ox - 6, oy]].concat(wavePath(ox, ox + w, oy, 0, 0, 1, dd, m.gapR * k)).concat([[ox + w + 6, oy], [ox + w + 6, oy - dd - 10], [ox - 6, oy - dd - 10]]);
     out += poly2(pts, FACE, 0.3);
     out += hChain([ox, ox + w], [n2(w / k)], oy + 5, oy) + vChain([oy - dd, oy], [m.wave], ox + w + 10, ox + w);
-    out += text(ox - 6, oy + 11, 'waves: ' + n + ' per face, ' + arches(m.D - 2 * m.flat, m.pitch) + ' per side; flat ' + m.flat + ' at each corner', 1.8, { fill: '#555' });
-    out += text(ox - 6, oy + 14, 'rounded up and down (no points)', 1.8, { fill: '#555' });
+    out += text(ox - 6, oy + 11, 'waves: ' + n + ' per face, ' + arches(m.D - 2 * m.flatS, m.pitch) + ' per side; flat ' + m.flat + ' at each corner' + (m.flatS !== m.flat ? ', ' + m.flatS + ' on the sides' : ''), 1.8, { fill: '#555' });
+    out += text(ox - 6, oy + 14, m.gapR ? 'rounds R' + Math.round((roundsSum(w / k, m.wave) - m.gapR) * 10) / 10 + ', gaps between them R' + m.gapR + ' (arcs running into each other)' : 'rounded up and down (no points)', 1.8, { fill: '#555' });
     return out;
   }
   function deskIso(s, m, bx, by, bw, bh) {
@@ -2239,16 +2270,16 @@
     var i0 = m.ta + r;
     out += leg(i0, i0);
     // apron box: front (z = D) and right side (x = W) faces, with the wave
-    function waveFace(len, n, map) {
-      var pts = [], a = m.flat, b = len - m.flat, w = (b - a) / n;
+    function waveFace(len, n, map, fl) {
+      var pts = [], a = fl, b = len - fl, w = (b - a) / n;
       pts.push(map(0, H - m.T)); pts.push(map(0, y0)); pts.push(map(a, y0));
-      for (var i = 0; i < n; i++) for (var j = 1; j <= 16; j++) { var u = j / 16; pts.push(map(a + (i + u) * w, y0 + m.wave * (1 - Math.cos(2 * Math.PI * u)) / 2)); }
+      for (var i = 0; i < n; i++) for (var j = 1; j <= 16; j++) { var u = j / 16; pts.push(map(a + (i + u) * w, y0 + waveRise(u, w, m.wave, m.gapR))); }
       pts.push(map(len, y0)); pts.push(map(len, H - m.T));
       return pts;
     }
     out += leg(W - i0, i0) + leg(i0, D - i0) + leg(W - i0, D - i0);
-    out += poly(waveFace(D, arches(D - 2 * m.flat, m.pitch), function (z, y) { return P(W, y, D - z); }), '#b8956a');
-    out += poly(waveFace(W, Math.max(1, m.n * arches(m.fw - m.flat, m.pitch)), function (x, y) { return P(x, y, D); }), '#d2b48b');
+    out += poly(waveFace(D, arches(D - 2 * m.flatS, m.pitch), function (z, y) { return P(W, y, D - z); }, m.flatS), '#b8956a');
+    out += poly(waveFace(W, Math.max(1, m.n * arches(m.fw - m.flat, m.pitch)), function (x, y) { return P(x, y, D); }, m.flat), '#d2b48b');
     for (var f = 1; f < m.n; f++) { var gx = f * (m.fw + m.g) - m.g / 2; out += line(P(gx, H - m.T, D)[0], P(gx, H - m.T, D)[1], P(gx, y0, D)[0], P(gx, y0, D)[1], 0.3); }
     out += poly([P(0, H, 0), P(W, H, 0), P(W, H, D), P(0, H, D)], '#d6b88f') + poly([P(0, H - m.T, D), P(W, H - m.T, D), P(W, H, D), P(0, H, D)], '#c4a378') + poly([P(W, H - m.T, D), P(W, H - m.T, 0), P(W, H, 0), P(W, H, D)], '#b8956a');
     var tT = P(W * 0.4, H, D * 0.4), tF = P(W * 0.25, y0 + m.A * 0.6, D), tL = P(i0, (H - m.T - m.A) * 0.4, D - i0);
@@ -3790,10 +3821,13 @@
     for (var i = 0; i < p.length; i += 2) s.push(p[(i + 2) % p.length].concat(p[i + 1]));
     return { layer: layer, start: p[0], segs: s };
   }
-  function waveEdge_(w, h, f0, f1, pitch, d) {           // an apron or drawer face with the wavy bottom edge, seen from the outside
+  function waveEdge_(w, h, f0, f1, pitch, d, gap) {           // an apron or drawer face with the wavy bottom edge, seen from the outside
     var L = w - f0 - f1, n = arches(L, pitch), N = 12, segs = [[w, 0], [w, h]], y = function (u) { return h - d * (1 - Math.cos(2 * Math.PI * u)) / 2; };
     if (f1 > 0) segs.push([w - f1, h]);
-    for (var i = n * N; i > 0; i--) segs.push([f0 + L * (i - 1) / (n * N), y((i - 1) / N), f0 + L * (i - 0.5) / (n * N), y((i - 0.5) / N)]);
+    if (gap) {                                           // rounds: true arcs, half a round, the gap, half a round
+      var ww = L / n, pt = function (i, u) { return [f0 + ww * (i + u), h - waveRise(u, ww, d, gap)]; }, ut = gap / roundsSum(ww, d) / 2;
+      for (var q = n - 1; q >= 0; q--) [[0.5 + ut, 0.75 + ut / 2, 1], [0.5 - ut, 0.5, 0.5 + ut], [0, 0.25 - ut / 2, 0.5 - ut]].forEach(function (a) { segs.push(pt(q, a[0]).concat(pt(q, a[1]))); });
+    } else for (var i = n * N; i > 0; i--) segs.push([f0 + L * (i - 1) / (n * N), y((i - 1) / N), f0 + L * (i - 0.5) / (n * N), y((i - 0.5) / N)]);
     if (f0 > 0) segs.push([0, h]);
     return { layer: 'CUT', start: [0, 0], segs: segs };
   }
@@ -3858,7 +3892,7 @@
         add('Sub-base', 1, spec.subBase, m.St, 'cnc', [{ layer: 'CUT', circle: [c0, c0, c0] }].concat(m.under ? [] : m.angles.map(function (an) {
           var co = Math.cos(an), si = Math.sin(an), p = function (rr, side) { return [c0 + co * rr - si * g * side, c0 + si * rr + co * g * side]; };
           return { layer: 'CUT_INSIDE', start: p(m.r1, 1), segs: [p(m.r2, 1), p(m.r2, -1).concat(p(m.r2 + g, 0)), p(m.r1, -1), p(m.r1, 1).concat(p(m.r1 - g, 0))] };
-        })), m.under ? '' : m.n + ' leg cut-outs, leg + ' + m.clr + ' all round');
+        })), (m.under ? '' : m.n + ' leg cut-outs, leg + ' + m.clr + ' all round') + (m.sBevel ? (m.under ? '' : '; ') + m.sAng + '° mitre under the edge, ' + m.sEdge + ' left (not in the file)' : ''));
       }
     } else if (t === 'mirror' && m.arch) {
       if (m.ring) add('Laser-cut ring', 1, { material: m.ring.t + 'mm mild steel' }, m.ring.t, 'laser', [archShape_('CUT', m, m.ring.inset), archShape_('CUT_INSIDE', m, m.ring.inset + m.ring.w)], m.ring.w + ' wide');
@@ -3872,10 +3906,10 @@
       add('Mirror glass', 1, spec.mirror, spec.mirror.thickness, 'glass', [waveShape_('CUT', m.circles, m.mi)], 'polished edge');
     } else if (t === 'desk') {
       if (m.wave) {
-        var face = function (nm, q, f0, f1) { add(nm, q, spec.faces, spec.faces.thickness, 'cnc', [waveEdge_(m.fw, m.faceH, f0, f1, m.pitch, m.wave)], 'seen from the front' + (nm === 'Drawer face, middle' ? '' : '; 45° mitre on the outer end' + (m.n === 1 ? 's' : ''))); };
+        var face = function (nm, q, f0, f1) { add(nm, q, spec.faces, spec.faces.thickness, 'cnc', [waveEdge_(m.fw, m.faceH, f0, f1, m.pitch, m.wave, m.gapR)], 'seen from the front' + (nm === 'Drawer face, middle' ? '' : '; 45° mitre on the outer end' + (m.n === 1 ? 's' : ''))); };
         if (m.n === 1) face('Drawer face', 1, m.flat, m.flat); else { face('Drawer face, left', 1, m.flat, 0); if (m.n > 2) face('Drawer face, middle', m.n - 2, 0, 0); face('Drawer face, right', 1, 0, m.flat); }
-        add('Side apron', 2, spec.apron, m.ta, 'cnc', [waveEdge_(m.D, m.A, m.flat, m.flat, m.pitch, m.wave)], '45° mitre both ends');
-        if (m.waveBack) add('Back apron', 1, spec.apron, m.ta, 'cnc', [waveEdge_(m.W, m.A, m.flat, m.flat, m.pitch, m.wave)], '45° mitre both ends');
+        add('Side apron', 2, spec.apron, m.ta, 'cnc', [waveEdge_(m.D, m.A, m.flatS, m.flatS, m.pitch, m.wave, m.gapR)], '45° mitre both ends');
+        if (m.waveBack) add('Back apron', 1, spec.apron, m.ta, 'cnc', [waveEdge_(m.W, m.A, m.flat, m.flat, m.pitch, m.wave, m.gapR)], '45° mitre both ends');
       }
     } else if (t === 'chair' && m.arm) add('Back frame', 1, spec.upholstery.base, spec.upholstery.base.thickness, 'cnc', [roundRect_('CUT', m.W, m.H - m.lh, 0)]);
     else if (t === 'chair') {

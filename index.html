@@ -161,14 +161,6 @@
   }
   .dropzone.drag{ border-color:var(--accent); color:var(--accent); }
   .dropzone strong{ color:var(--ink); display:block; margin-bottom:4px; font-size:15px; }
-  .thumbs{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
-  .thumbs canvas{ border:1px solid var(--line); max-height:120px; width:auto; display:block; }
-  .thumb-wrap{ position:relative; display:inline-block; }
-  .thumb-wrap .thumb-page-label{ position:absolute; left:4px; bottom:4px; background:rgba(0,0,0,0.6); color:#fff; font-size:10px; padding:1px 6px; border-radius:3px; font-family:"IBM Plex Sans",sans-serif; }
-  .thumb-remove{ position:absolute; top:-8px; right:-8px; width:22px; height:22px; border-radius:50%;
-    border:1px solid var(--warn); background:var(--warn); color:#fff; font-size:14px; line-height:1;
-    cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
-  .thumb-remove:hover{ filter:brightness(1.1); }
 
   button{ font-family:inherit; cursor:pointer; }
   .btn{
@@ -346,7 +338,6 @@
   .prod-note-input[readonly]{ border-color:transparent; background:none; padding-left:0; color:var(--ink-soft); font-style:italic; }
   .prod-drawings{ margin-top:12px; padding-top:10px; border-top:1px solid var(--line); font-size:12px; }
   .prod-drawings .drawing-link{ display:block; margin-bottom:4px; }
-  .prod-drawings .btn-add-drawing{ margin-top:4px; }
   .prod-bom{ margin-top:10px; }
   .prod-bom summary{ cursor:pointer; font-size:12px; color:var(--ink-soft); font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding-top:10px; border-top:1px solid var(--line); }
   .prod-bom table{ margin-top:8px; }
@@ -635,30 +626,6 @@
   </div>
 </div>
 
-<!-- Production-drawing upload modal: lets a multi-page PDF be trimmed down to just the
-     page(s) that matter before uploading, the same way the New Quote drawing upload
-     already works (see renderThumbs/renderPage below) — opened by the "+ Add drawing"
-     button on a Production card, see openProdDrawingModal_. One shared modal, reused for
-     whichever job's button was clicked (see pdModalState_). -->
-<div id="prod-drawing-modal" class="modal-overlay" hidden>
-  <div class="modal-panel">
-    <div class="sheet-head" style="margin-bottom:12px;">
-      <h1 style="font-size:18px;">Add production drawing</h1>
-    </div>
-    <div class="dropzone" id="pd-modal-dropzone">
-      <strong>Drop a drawing PDF or a photo here</strong>A multi-page PDF can be trimmed down to just the page(s) you need below before uploading
-      <div style="margin-top:14px;"><button type="button" class="btn" id="pd-modal-choose">Choose file</button></div>
-      <input type="file" id="pd-modal-file-input" accept="application/pdf,image/jpeg,image/png,image/jpg" multiple hidden>
-    </div>
-    <div id="pd-modal-status" class="status-msg" style="margin-top:12px;"></div>
-    <div class="thumbs" id="pd-modal-thumbs" style="margin-top:12px;"></div>
-    <div class="field-row" style="margin-top:16px;">
-      <button type="button" class="btn primary" id="pd-modal-upload" disabled>Upload</button>
-      <button type="button" class="btn" id="pd-modal-cancel">Cancel</button>
-    </div>
-  </div>
-</div>
-
 <!-- Send-to-Sage used to be an inline panel sitting directly above the full Quotes list
      — on a long list, whatever you'd just picked in the panel and the next unrelated
      quote card right below it were impossible to tell apart at a glance (that's the
@@ -838,26 +805,10 @@
     </div>
     <div class="dsg-cards" id="nd-ways">
       <div class="panel dsg-card" id="nd-card-draw"><h2>Draw it in Batten</h2><div class="sub" style="margin-bottom:12px;">Pick the kind of piece (cabinet, table, chest and so on) and fill in the sizes and materials.</div><button type="button" class="btn primary" data-way="draw">Choose the piece</button></div>
-      <div class="panel dsg-card" id="nd-card-upload"><h2>Client's drawing or photo</h2><div class="sub" style="margin-bottom:12px;">Upload what the client or designer sent. It becomes the design for this job, and Batten reads the materials and sizes from it for the quote.</div><button type="button" class="btn primary" data-way="upload">Upload a drawing</button></div>
       <div class="panel dsg-card" id="nd-card-range"><h2>From the range</h2><div class="sub" style="margin-bottom:12px;">One of our own standard items, or something you have made for this customer before, as it is or with a small change.</div><button type="button" class="btn primary" data-way="range">Choose the product</button></div>
     </div>
     <div style="margin-bottom:12px;"><button type="button" class="btn small ghost" id="nd-other" hidden>← Start another way</button></div>
     <div id="nd-draw" hidden><div id="dsg-templates" class="dsg-cards"></div></div>
-    <div id="nd-upload" class="panel" hidden>
-      <h2>Drawing or photo</h2>
-      <div id="upload-area"></div>
-      <div id="thumbs" class="thumbs"></div>
-      <div class="field" style="margin-top:14px;">
-        <span class="label">Notes about this drawing (optional)</span>
-        <textarea id="drawing-notes" rows="3" placeholder="Anything the drawing or photo doesn't show, or that should override it — e.g. &quot;use steel legs, not the wood shown&quot;, &quot;customer wants 2 coats of oil&quot;, or for a photo: dimensions, materials. Taken into account when reading the drawing/photo."></textarea>
-      </div>
-      <div class="field-row" id="extract-row" hidden>
-        <button type="button" class="btn primary" id="btn-upload-quote">Save and make the quote</button>
-        <button type="button" class="btn" id="btn-upload-only">Save the design only</button>
-        <button type="button" class="btn ghost" id="btn-cancel-upload" style="color:var(--warn);">Clear</button>
-      </div>
-      <div id="extract-status" style="margin-top:12px;"></div>
-    </div>
   </section>
 
   <section class="view" id="view-rates" hidden>
@@ -1328,9 +1279,8 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-29.22"></script>
+<script src="batten-drawings.js?v=2026-12-29.24"></script>
 <script src="batten-dxf.js?v=2026-12-29.19"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <!-- svg2pdf.js 2.9.0 (MIT, github.com/yWorks/svg2pdf.js): turns the design sheets into vector PDF pages -->
@@ -1347,11 +1297,9 @@
 
   var rates = [];
   var jobsCache = [];
-  var pdfImages = [];
   var view = '';
   var settings = { markupPct: 35, labourRate: 220, defaultWastePct: 0, cylinderWastePct: 0, solidWastePct: 35, solidLabourHoursPerM2: 1.5, finishCoats: 2, drawerSideClearanceMm: 10, drawerHeightDeductionMm: 40, drawerRunnerMarginMm: 25, labourMinutesPerComponent: 25, labourMinutesPerHardwareItem: 8, labourBaseHoursPerJob: 3, carcassSpeciesName: 'Solid Oak', carcassThicknessMm: 25, materialSubcategories: ['Wood','Steel','Veneer','Glass','Laminate'],
     payrollDepartments: ['Management','Production','Admin'], joiners: [], companyInfo: { name:'', payeNumber:'', uifNumber:'', sdlNumber:'', address:'', contactFirstName:'', contactSurname:'', contactBusTel:'', contactCellNo:'', contactEmail:'' } };
-  var currentFileName = null;
 
   var OVERTIME_RATE_MULTIPLIER = 1.5; // overtime pay = hours x hourly rate x this
   function uid(){ return Math.random().toString(36).slice(2) + Date.now().toString(36); }
@@ -1429,7 +1377,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.22';
+  var BATTEN_VERSION = '2026-12-29.24';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -2789,225 +2737,11 @@
     });
   });
 
-  // ================= UPLOAD + EXTRACT =================
-  function renderUploadArea(){
-    var area = document.getElementById('upload-area');
-    area.innerHTML = '<div class="dropzone" id="dropzone"><strong>Drop a drawing PDF or a product photo here</strong>Accepts CAD-exported PDFs with a materials / hardware schedule on the sheet, or a JPEG/PNG photo of the product — describe dimensions, materials etc. in the notes box below when using a photo'
-      + '<div style="margin-top:14px;"><button type="button" class="btn" id="btn-choose-file">Choose file</button></div>'
-      + '<input type="file" id="file-input" accept="application/pdf,image/jpeg,image/png,image/jpg" hidden></div>';
-    var dz = document.getElementById('dropzone');
-    var fi = document.getElementById('file-input');
-    var chooseBtn = document.getElementById('btn-choose-file');
-    dz.addEventListener('click', function(){ fi.click(); });
-    chooseBtn.addEventListener('click', function(e){ e.stopPropagation(); fi.click(); });
-    dz.addEventListener('dragover', function(e){ e.preventDefault(); dz.classList.add('drag'); });
-    dz.addEventListener('dragleave', function(){ dz.classList.remove('drag'); });
-    dz.addEventListener('drop', function(e){
-      e.preventDefault(); dz.classList.remove('drag');
-      if(e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
-    });
-    fi.addEventListener('change', function(){ if(fi.files[0]) handleFile(fi.files[0]); });
-  }
-
-  function handleFile(file){
-    currentFileName = file.name;
-    pdfImages = [];
-    document.getElementById('extract-row').hidden = true;
-    var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-    var isImage = /^image\//.test(file.type) || /\.(jpe?g|png)$/i.test(file.name);
-    if(isPdf){
-      document.getElementById('thumbs').innerHTML = '<div class="status-msg thinking">Reading pages of ' + esc(file.name) + '…</div>';
-      var reader = new FileReader();
-      reader.onload = function(){
-        var typedArray = new Uint8Array(reader.result);
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-        pdfjsLib.getDocument({ data: typedArray }).promise.then(function(pdf){
-          // Render every page up to a generous cap — a CAD export with a title sheet, a
-          // few elevations and a schedule rarely runs past this — so there's something
-          // to pick from. Extraction only ever sees whatever's still here after pages
-          // are removed below (see renderThumbs), so this cap only bounds the preview,
-          // not what gets sent to Claude or how many pages a quote ends up costing.
-          var RENDER_CAP = 20;
-          var maxPages = Math.min(pdf.numPages, RENDER_CAP);
-          var pagePromises = [];
-          for(var i=1;i<=maxPages;i++) pagePromises.push(renderPage(pdf, i));
-          return Promise.all(pagePromises).then(function(results){ return { results: results, total: pdf.numPages }; });
-        }).then(function(out){
-          pdfImages = out.results;
-          renderThumbs(out.total > out.results.length ? out.total : null);
-          document.getElementById('extract-row').hidden = false;
-        }).catch(function(e){
-          console.error(e);
-          document.getElementById('thumbs').innerHTML = '<div class="status-msg error">Couldn\'t read that PDF (' + esc(e.message||'unknown error') + '). Try a different file.</div>';
-        });
-      };
-      reader.readAsArrayBuffer(file);
-    } else if(isImage){
-      document.getElementById('thumbs').innerHTML = '<div class="status-msg thinking">Reading ' + esc(file.name) + '…</div>';
-      renderImageFile(file).then(function(r){
-        pdfImages = [r];
-        renderThumbs(null);
-        document.getElementById('extract-row').hidden = false;
-      }).catch(function(e){
-        console.error(e);
-        document.getElementById('thumbs').innerHTML = '<div class="status-msg error">Couldn\'t read that photo (' + esc(e.message||'unknown error') + '). Try a different file.</div>';
-      });
-    } else {
-      document.getElementById('thumbs').innerHTML = '<div class="status-msg error">That file type isn\'t supported — use a PDF drawing or a JPEG/PNG photo.</div>';
-    }
-  }
-
-  // Draws pdfImages as removable thumbnails — each gets a page-number label and an ×
-  // button so a multi-page export can be trimmed down to just the sheet(s) that actually
-  // matter (e.g. page 1 of an 8-page PDF) before extracting or saving, without having to
-  // re-upload. The last remaining page can't be removed this way — drop a new file, or Clear.
-  function renderThumbs(totalIfTruncated){
-    var thumbs = document.getElementById('thumbs');
-    thumbs.innerHTML = '';
-    if(!pdfImages.length){
-      thumbs.innerHTML = '<div class="status-msg error">All pages removed — drop a file to start again.</div>';
-      document.getElementById('extract-row').hidden = true;
-      return;
-    }
-    if(totalIfTruncated){
-      thumbs.appendChild(el('<div class="sub" style="width:100%;color:var(--ink-soft);">Showing the first '+pdfImages.length+' of '+totalIfTruncated+' pages.</div>'));
-    }
-    pdfImages.forEach(function(p, i){
-      var wrap = document.createElement('div');
-      wrap.className = 'thumb-wrap';
-      wrap.appendChild(p.canvas);
-      var label = document.createElement('span');
-      label.className = 'thumb-page-label';
-      label.textContent = 'p' + (i+1);
-      wrap.appendChild(label);
-      if(pdfImages.length > 1){
-        var rm = document.createElement('button');
-        rm.type = 'button';
-        rm.className = 'thumb-remove';
-        rm.title = 'Remove this page';
-        rm.textContent = '×';
-        rm.addEventListener('click', function(e){
-          e.stopPropagation();
-          pdfImages = pdfImages.filter(function(x){ return x !== p; });
-          renderThumbs();
-        });
-        wrap.appendChild(rm);
-      }
-      thumbs.appendChild(wrap);
-    });
-  }
-
-  function renderImageFile(file){
-    return new Promise(function(resolve, reject){
-      var url = URL.createObjectURL(file);
-      var img = new Image();
-      img.onload = function(){
-        URL.revokeObjectURL(url);
-        var maxDim = 1600;
-        var scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        var canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        var ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(function(blob){ resolve({ canvas: canvas, blob: blob }); }, 'image/png');
-      };
-      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error('could not load image')); };
-      img.src = url;
-    });
-  }
-
-  // A dense multi-view sheet (A3 or bigger — several views plus a title block crammed
-  // onto one page, like a "Top/Front/Side/Callout" set) still leaves each individual view
-  // only a small fraction of the overview image's width, with dimension text too small
-  // for the model to read reliably, no matter how big renderPage's own overview render
-  // is — not a prompt-wording problem, a legibility one: Claude's vision input gets
-  // resized down to ~1568px on its longest edge regardless, so a single image (even the
-  // ~3000px-wide overview renderPage now produces for a person's benefit) can only ever
-  // carry so much genuinely
-  // readable detail no matter how it's worded. PDFs are vector, so rendering BIGGER
-  // stays crisp (no blur the way upscaling a photo would) — this renders the page a
-  // second time at a much higher true resolution and slices it into 4 heavily-
-  // overlapping quadrant crops (60% of the page each way, so nothing sitting near the
-  // middle gets cut in half at a hard boundary), each still comfortably under that
-  // ~1568px resize limit. Returns [] for an ordinary single-view A4-ish drawing, where
-  // the normal overview is already plenty legible and this would just be extra cost for
-  // no benefit.
-  var DENSE_PAGE_AREA_PT2 = 560000; // a little over one A4 sheet's worth, in PDF points² (72pt/inch) — trips for A3 and bigger, not a normal single-view A4
-  function renderPageDetailCrops_(page, vp0){
-    if(vp0.width*vp0.height <= DENSE_PAGE_AREA_PT2) return Promise.resolve([]);
-    var hiScale = Math.min(4, 2500/vp0.width);
-    var viewport = page.getViewport({ scale: hiScale });
-    var full = document.createElement('canvas');
-    full.width = viewport.width; full.height = viewport.height;
-    var ctx = full.getContext('2d');
-    return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function(){
-      var W = full.width, H = full.height;
-      var qw = Math.round(W*0.6), qh = Math.round(H*0.6);
-      var positions = [ {x:0,y:0}, {x:W-qw,y:0}, {x:0,y:H-qh}, {x:W-qw,y:H-qh} ];
-      return Promise.all(positions.map(function(pos){
-        return new Promise(function(resolve){
-          var crop = document.createElement('canvas');
-          crop.width = qw; crop.height = qh;
-          crop.getContext('2d').drawImage(full, pos.x, pos.y, qw, qh, 0, 0, qw, qh);
-          crop.toBlob(function(blob){ resolve(blob); }, 'image/png');
-        });
-      }));
-    });
-  }
-
-  function renderPage(pdf, num){
-    return pdf.getPage(num).then(function(page){
-      var vp0 = page.getViewport({ scale:1 });
-      // This is the image a PERSON actually opens via "View drawing" — a plain PNG link,
-      // saved to Drive at exactly this resolution with no server-side resizing (see
-      // saveDrawingImages_). The old 1600px-wide cap was sized around what Claude's own
-      // vision input needs, which (per renderPageDetailCrops_ above) turned out to be too
-      // low for a dense multi-view sheet even for THAT purpose — but it was never raised
-      // for a human zooming into the saved drawing to actually read a dimension figure,
-      // which has no 1568px resize ceiling forcing it small the way Claude's vision input
-      // does. PDFs are vector, so rendering bigger costs nothing but file size (and PNG
-      // compresses line-art drawings well) — no blur the way upscaling a photo would have.
-      var scale = Math.min(3, 3000/vp0.width);
-      var viewport = page.getViewport({ scale: scale });
-      var canvas = document.createElement('canvas');
-      canvas.width = viewport.width; canvas.height = viewport.height;
-      var ctx = canvas.getContext('2d');
-      return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function(){
-        return Promise.all([
-          new Promise(function(resolve){ canvas.toBlob(function(blob){ resolve(blob); }, 'image/png'); }),
-          renderPageDetailCrops_(page, vp0)
-        ]);
-      }).then(function(results){
-        // detailBlobs stays OUT of the thumbnail UI deliberately (renderThumbs only ever
-        // draws .canvas) — a person removing/reviewing pages shouldn't have to look at 4
-        // extra cropped tiles per dense page; they only ever travel along for extraction
-        // (btn-extract) and get saved separately for later re-analysis (saveJob), never
-        // shown as "the drawing" anywhere a human looks.
-        return { canvas: canvas, blob: results[0], detailBlobs: results[1] };
-      });
-    });
-  }
-
-  function blobToBase64(blob){
-    return new Promise(function(resolve, reject){
-      var reader = new FileReader();
-      reader.onload = function(){ resolve(String(reader.result).split(',')[1]); };
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  // onProgress(seconds) is optional — the original New Quote flow uses it to update
-  // #think-msg; reExtractJob (re-analyzing a saved quote) passes its own callback so
-  // the two status areas never fight over the same element id.
+  // ================= READING THE SAVED DRAWING OF AN OLD JOB =================
+  // Jobs from before 29 Dec 2026 can have an uploaded drawing; "Read the drawing again" still works on those.
+  // onProgress(seconds) is optional.
   function pollExtraction(token, onProgress){
-    // 140 x 2s = ~280s — raised from the original ~90s once a dense multi-view sheet
-    // started sending its higher-res quadrant crops too (see renderPageDetailCrops_):
-    // more images to read genuinely takes Claude longer, and a client-side "timeout"
-    // bailing out while the backend call is still legitimately running (it has up to the
-    // cache's own 300s TTL — see runExtraction_/runReExtraction_ in Code.gs — well within
-    // Apps Script's own ~6-minute execution ceiling) is a worse failure than just waiting.
+    // 140 x 2s = ~280s: a dense sheet can take Claude minutes, and the server keeps its answer for 300 s.
     var attempts = 0, maxAttempts = 140;
     return new Promise(function(resolve, reject){
       function tick(){
@@ -4189,12 +3923,11 @@
     document.getElementById('sage-send-modal-body').innerHTML = '';
   }
 
-  // One rule for every .modal-overlay (currently: add production drawing, send to Sage)
+  // One rule for every .modal-overlay (send to Sage, approve, the job window)
   // instead of each one inventing its own close behaviour — a backdrop click or Escape
   // always closes whichever is open, back to exactly the screen you had underneath it.
   function closeAnyModal_(overlay){
-    if(overlay.id === 'prod-drawing-modal') closeProdDrawingModal_();
-    else if(overlay.id === 'sage-send-panel') closeSageSendModal_();
+    if(overlay.id === 'sage-send-panel') closeSageSendModal_();
     else if(overlay.id === 'approve-modal') closeApproveModal_();
     else if(overlay.id === 'job-modal') closeJobModal_();
     else { overlay.hidden = true; if(overlay.onclosed) overlay.onclosed(); }
@@ -4210,7 +3943,7 @@
 
   // ================= JOBS =================
   // One list and one page per job (Shane, 28 Dec 2026: "everything must start in design and then quote afterwards").
-  // A job = a design (drawn in Batten, or the client's own drawing) + the quote made from it + its production card, all on
+  // A job = a design (drawn in Batten; jobs from before 29 Dec 2026 can have the client's own drawing) + the quote made from it + its production card, all on
   // one job number. The server keeps designs and quotes apart (Designs / Jobs); jobEntries_ joins them (Code.gs "One job:
   // design, quote, production"). The customer range is the same pair of rows with range = 1 and quantity 1; New order
   // copies it, so the original never changes. Lines on a quote are always for the WHOLE quantity.
@@ -4325,7 +4058,7 @@
     var opts=function(own, l){ var o=from.filter(function(x){ return isOwn_(x.e)===own; }); return o.length?'<optgroup label="'+l+'">'+o.map(function(x){ return '<option value="'+esc(x.e.key)+'"'+(x===best?' selected':'')+'>'+esc(x.e.no+' '+x.e.product+(own||!x.e.client?'':' · '+x.e.client))+'</option>'; }).join('')+'</optgroup>':''; };
     var box=jobModal_('<h2 style="margin:0 0 6px;">'+esc(name)+'</h2><div class="sub">Goes into our own range under this name.</div><div class="dsg-cards" style="margin-top:14px;">'+
       (canCost_() && from.length?'<div class="panel dsg-card"><h2>Copy one you have</h2><div class="sub" style="margin-bottom:12px;">Takes over its design and price. Then you change only what is different. The one you copy stays as it is.</div><select id="todo-from" aria-label="Which one to copy" style="width:100%;margin-bottom:12px;"><option value="">Choose…</option>'+opts(true,'Our own range')+opts(false,'Jobs and customer range')+'</select><button type="button" class="btn'+(best?' primary':'')+'" id="todo-copy">Copy it</button></div>':'')+
-      '<div class="panel dsg-card"><h2>Start from nothing</h2><div class="sub" style="margin-bottom:12px;">Draw it in Batten or upload the drawing. The name is filled in for you.</div><button type="button" class="btn'+(best?'':' primary')+'" id="todo-new">Start the design</button></div></div>'+
+      (canDesign_()?'<div class="panel dsg-card"><h2>Start from nothing</h2><div class="sub" style="margin-bottom:12px;">Draw it in Batten. The name is filled in for you.</div><button type="button" class="btn'+(best?'':' primary')+'" id="todo-new">Start the design</button></div>':'')+'</div>'+
       '<div class="job-modal-status"></div><div class="field-row"><button type="button" class="btn small" id="todo-tick">Tick it off, it is done</button><button type="button" class="btn small ghost" id="todo-del">Take it off the list</button><button type="button" class="btn small ghost job-modal-close">Cancel</button></div>');
     if($id_('todo-copy')) $id_('todo-copy').addEventListener('click', function(){
       var e=entryByKey_($id_('todo-from').value); if(!e) return modalError_(box, 'Choose which one to copy.');
@@ -4334,7 +4067,7 @@
         return loadJobData_().then(function(){ closeJobModal_(); return openJob_(r.designId||r.jobId, 'design'); }).then(function(){ jobMsg_('Copied from '+e.no+' '+e.product+'. Change what is different on this one and save'+(hasLines_(e.quote)?', then update its price on the Price tab.':', then make its price.')); });
       }), 'Copying…').catch(function(err){ todoNow_=null; modalError_(box, err); });
     });
-    $id_('todo-new').addEventListener('click', function(){ closeJobModal_(); openNewDesign_(true, { product:name }); setOwnBox_('nd-client', true); todoStart_(t); });
+    if($id_('todo-new')) $id_('todo-new').addEventListener('click', function(){ closeJobModal_(); openNewDesign_(true, { product:name }); setOwnBox_('nd-client', true); todoStart_(t); });
     $id_('todo-tick').addEventListener('click', function(){ withBusy_(this, todoSave_({ op:'link', id:t.id, link:'done' }), 'Saving…').then(closeJobModal_, function(err){ modalError_(box, err); }); });
     $id_('todo-del').addEventListener('click', function(){ if(!confirm('Take "'+name+'" off the to-do list?')) return; withBusy_(this, todoSave_({ op:'remove', id:t.id }), 'Saving…').then(closeJobModal_, function(err){ modalError_(box, err); }); });
   }
@@ -4492,10 +4225,10 @@
     var box=jobModal_('<h2 style="margin:0 0 6px;">Add a product to the range</h2><div class="dsg-cards" style="margin-top:14px;">'+
       '<div class="panel dsg-card"><h2>From a job</h2><div class="sub" style="margin-bottom:12px;">Copies a job you already have, with its price. The job itself stays as it is.</div><select id="adp-job" style="width:100%;margin-bottom:12px;"><option value="">Choose the job…</option>'+
         list.map(function(e){ return '<option value="'+esc(e.key)+'">'+esc((e.client?e.client+' · ':'')+e.no+' '+e.product)+'</option>'; }).join('')+'</select><button type="button" class="btn primary" id="adp-from">Next</button></div>'+
-      '<div class="panel dsg-card"><h2>A new product</h2><div class="sub" style="margin-bottom:12px;">Draw it in Batten or upload the drawing, straight into the range.</div><button type="button" class="btn" id="adp-new">Start the design</button></div></div>'+
+      (canDesign_()?'<div class="panel dsg-card"><h2>A new product</h2><div class="sub" style="margin-bottom:12px;">Draw it in Batten, straight into the range.</div><button type="button" class="btn" id="adp-new">Start the design</button></div>':'')+'</div>'+
       '<div class="job-modal-status"></div><button type="button" class="btn ghost job-modal-close">Cancel</button>');
     $id_('adp-from').addEventListener('click', function(){ var e=entryByKey_($id_('adp-job').value); if(!e) return modalError_(box, 'Choose the job first.'); openAddToRange_(e); });
-    $id_('adp-new').addEventListener('click', function(){ closeJobModal_(); openNewDesign_(true, {}); });
+    if($id_('adp-new')) $id_('adp-new').addEventListener('click', function(){ closeJobModal_(); openNewDesign_(true, {}); });
   }
   function openAddToRange_(e){
     todoNow_=null;
@@ -4741,7 +4474,7 @@
     });
   }
 
-  // ---- design tab: the client's own drawing ----
+  // ---- design tab of a job from before 29 Dec 2026 with an uploaded drawing (they keep it; new ones are drawn) ----
   function renderUploadedDesign_(){
     var j=job_.q, box=$id_('dsg-editor'), ro=canCost_()?'':' readonly'; if(!j){ box.innerHTML=''; return; }
     var urls=j.drawingFileUrls||[];
@@ -4992,7 +4725,7 @@
     }
     var tick=canTickProgress_(currentUser); expandedProdJobs_[q.id]=true;
     box.innerHTML=productionStatusHtml_(q)+'<div class="prod-board" style="margin-top:12px;">'+(q.completedAt?prodCompletedCardHtml_(q, tick):prodCardHtml_(q, tick))+'</div>';
-    wireProdChecklists_(box, tick); wireProdDrawingUploads_(box);
+    wireProdChecklists_(box, tick); wireProdDrawings_(box);
   }
   function renderJobOrders_(){
     var box=$id_('job-orders'), e=job_.e; if(!e || !e.range){ box.innerHTML=''; return; }
@@ -5041,13 +4774,13 @@
   }
 
   // ---- new design: the only way to start a job ----
-  function openNewDesign_(range, o){ todoNow_=null; newRange_=!!range; newWay_=''; rangeFor_=''; o=o||{}; resetUpload_(); $id_('nd-own').innerHTML=newRange_?ownBoxHtml_('nd-client'):''; $id_('nd-client').disabled=false; $id_('nd-client').value=o.client||''; $id_('nd-product').value=o.product||''; $id_('nd-qty').value=1; $id_('nd-status').innerHTML=''; showView('design-new'); }
+  function openNewDesign_(range, o){ todoNow_=null; newRange_=!!range; newWay_=''; rangeFor_=''; o=o||{}; $id_('nd-own').innerHTML=newRange_?ownBoxHtml_('nd-client'):''; $id_('nd-client').disabled=false; $id_('nd-client').value=o.client||''; $id_('nd-product').value=o.product||''; $id_('nd-qty').value=1; $id_('nd-status').innerHTML=''; showView('design-new'); }
   function renderDesignNew_(){
     $id_('nd-title').textContent = newRange_ ? 'New product for the range' : 'New design';
-    $id_('nd-sub').textContent = newRange_ ? 'Made for one piece; how many comes with each order.' : 'Every job starts here, whichever way the design comes in.';
+    $id_('nd-sub').textContent = newRange_ ? 'Made for one piece; how many comes with each order.' : 'Every job is drawn in Batten, or taken from the range.';
     clientHint_($id_('nd-client')); $id_('nd-qty-box').hidden=newRange_;
-    $id_('nd-card-draw').hidden=!canDesign_(); $id_('nd-card-upload').hidden=!canCost_(); $id_('nd-card-range').hidden=newRange_ || !canCost_();
-    $id_('nd-ways').hidden=!!newWay_; $id_('nd-draw').hidden=newWay_!=='draw'; $id_('nd-upload').hidden=newWay_!=='upload'; $id_('nd-other').hidden=!newWay_;
+    $id_('nd-card-draw').hidden=!canDesign_(); $id_('nd-card-range').hidden=newRange_ || !canCost_();
+    $id_('nd-ways').hidden=!!newWay_; $id_('nd-draw').hidden=newWay_!=='draw'; $id_('nd-other').hidden=!newWay_;
     if(newWay_==='draw') renderDesignTemplates_();
     if(!jobsCache.length && !designList_.length) loadJobData_().then(function(){ if(view==='design-new') clientHint_($id_('nd-client')); }).catch(function(){});
   }
@@ -5064,27 +4797,6 @@
   }
   $id_('nd-ways').addEventListener('click', function(e){ var b=e.target.closest('[data-way]'); if(b) newWayPick_(b.dataset.way); });
   $id_('nd-other').addEventListener('click', function(){ newWay_=''; renderDesignNew_(); });
-  function saveUpload_(btn, andQuote){
-    if(!pdfImages.length) return;
-    var client=$id_('nd-client').value.trim(), product=$id_('nd-product').value.trim(), st=$id_('extract-status'), id='j_'+uid();
-    if(!client || !product){ st.innerHTML='<div class="status-msg error">Fill in the client and the product at the top first.</div>'; return; }
-    st.innerHTML='<div class="status-msg thinking">Saving the drawing…</div>'; $id_('btn-upload-only').disabled=$id_('btn-upload-quote').disabled=true;
-    var b64=function(l){ return Promise.all(l.map(blobToBase64)); };
-    withBusy_(btn, Promise.all([b64(pdfImages.map(function(p){ return p.blob; })), b64([].concat.apply([], pdfImages.map(function(p){ return p.detailBlobs||[]; })))]).then(function(b){
-      return apiWrite('addJob', { job:{ id:id, range:newRange_, customerName:client, productName:product, quantity:newRange_?1:Math.max(1, Math.round(Number($id_('nd-qty').value)||1)), notes:$id_('drawing-notes').value.trim(), sourceFileName:currentFileName, overallDimensions:{}, flags:[], lineItems:[], markupPct:settings.markupPct }, images:b[0], detailImages:b[1] });
-    }).then(function(){ return pollAddJobResult_(id); }).then(loadJobData_), 'Saving…').then(function(){
-      if(!entryByKey_(id)) throw new Error('The server did not confirm the save. Look in the Jobs list before trying again.');
-      resetUpload_(); openJob_(id, andQuote?'quote':'design').then(function(){ if(andQuote) makeQuote_($id_('jq-make')); });
-    }).catch(function(e){ st.innerHTML='<div class="status-msg error">'+esc((e&&e.message)||'Couldn\'t save the drawing. Try again.')+'</div>'; $id_('btn-upload-only').disabled=$id_('btn-upload-quote').disabled=false; });
-  }
-  function resetUpload_(){
-    pdfImages=[]; currentFileName=null; renderUploadArea(); $id_('thumbs').innerHTML=''; $id_('extract-row').hidden=true; $id_('drawing-notes').value=''; $id_('extract-status').innerHTML='';
-    $id_('btn-upload-only').disabled=$id_('btn-upload-quote').disabled=false;
-  }
-  $id_('btn-upload-quote').addEventListener('click', function(){ saveUpload_(this, true); });
-  $id_('btn-upload-only').addEventListener('click', function(){ saveUpload_(this, false); });
-  $id_('btn-cancel-upload').addEventListener('click', resetUpload_);
-
 
   // ================= PRODUCTION (approve -> job card -> board) =================
   // Phase 1 of turning Batten into a workshop management tool (see the header comment in
@@ -5365,23 +5077,16 @@
   }
 
   function prodExtraDrawingsHtml_(j){
-    var extra = (j.productionDrawingUrls||[]).length
-      ? j.productionDrawingUrls.map(function(d){
-          return '<div class="drawing-row">' +
-            '<a class="drawing-link" href="'+esc(d.url)+'" target="_blank" rel="noopener">'+esc(d.name||'drawing')+'</a>' +
-            '<button type="button" class="drawing-remove" data-job="'+esc(j.id)+'" data-url="'+esc(d.url)+'">remove</button>' +
-          '</div>';
-        }).join('')
-      : '<span class="sub" style="color:var(--ink-soft);display:block;">None uploaded yet.</span>';
-    return '<div class="label" style="margin:12px 0 4px;">Extra production drawings</div>' + extra +
-      '<button type="button" class="btn small ghost btn-add-drawing" data-job="'+esc(j.id)+'" style="margin-top:6px;">+ Add drawing</button>';
+    var had = j.productionDrawingUrls||[]; if(!had.length) return '';      // added before 29 Dec 2026; new ones are drawn in Batten
+    return '<div class="label" style="margin:12px 0 4px;">Extra production drawings</div>' + had.map(function(d){
+      return '<div class="drawing-row">' +
+        '<a class="drawing-link" href="'+esc(d.url)+'" target="_blank" rel="noopener">'+esc(d.name||'drawing')+'</a>' +
+        '<button type="button" class="drawing-remove" data-job="'+esc(j.id)+'" data-url="'+esc(d.url)+'">remove</button>' +
+      '</div>';
+    }).join('');
   }
-  // Shows the original costing drawing (reusing the same drawingFileUrls link the Quotes
-  // list already shows) plus any production drawings added since, and the control to add
-  // more — Shane: "have the costing drawing available and the ability to upload new
-  // production drawings". Only the production drawings get a "remove" link — the costing
-  // drawing stays the permanent record of what the quote itself was costed against (see
-  // removeProductionDrawing_'s own comment in Code.gs).
+  // The workshop drawing (or, on a job from before 29 Dec 2026, the drawing that was uploaded for the quote), plus any extra
+  // drawings added in those days. Drawings are no longer uploaded (Shane: "everything must be drawn in Batten").
   function prodDrawingsHtml_(j){
     if(j.designId) return '<div class="prod-drawings"><div class="label" style="margin-bottom:4px;">Drawing</div>'+
       '<button type="button" class="btn small btn-workshop-drawing" data-job="'+esc(j.id)+'">Open the workshop drawing</button> <button type="button" class="btn small btn-cut-files" data-job="'+esc(j.id)+'">Cutting files (DXF)</button>'+ prodExtraDrawingsHtml_(j)+'</div>';
@@ -5613,7 +5318,7 @@
     (!canTick ? '<div class="sub" style="margin-top:14px;color:var(--ink-soft);">Your login can view progress here but not tick it off.</div>' : '');
 
     wireProdChecklists_(container, canTick);
-    wireProdDrawingUploads_(container);
+    wireProdDrawings_(container);
     wireProdCardToggles_(container);
   }
 
@@ -5681,23 +5386,8 @@
     });
   }
 
-  // Each "+ Add drawing" button/file-input pair is scoped to its own job via data-job —
-  // picking a file reads it as base64 (blobToBase64 works on a plain File straight off
-  // disk just as well as the canvas-rendered blobs it was originally written for) and
-  // sends it through the same write-then-poll shape as addJob_'s own drawing upload,
-  // since a real photo/PDF is too big for a doGet/JSONP query string. Re-loads the whole
-  // board on success so the new link (and the Materials section it sits next to) reflects
-  // the server's own copy rather than guessing at it client-side.
-  // "+ Add drawing" just opens the shared modal (below) for this job; "remove" calls
-  // removeProductionDrawing directly — small enough to be a synchronous apiRead, same as
-  // updateJobProgress_'s own checklist ticks, no need for the write-then-poll dance. Only
-  // production drawings ever get a remove button (see prodDrawingsHtml_) — Shane: "allow
-  // only the production drawing to be removed [not the costing drawing] in case the
-  // incorrect file was uploaded".
-  function wireProdDrawingUploads_(container){
-    container.querySelectorAll('.btn-add-drawing').forEach(function(btn){
-      btn.addEventListener('click', function(){ openProdDrawingModal_(btn.dataset.job); });
-    });
+  // "remove" on an extra production drawing from before 29 Dec 2026 (never on the drawing the quote was made from).
+  function wireProdDrawings_(container){
     container.querySelectorAll('.drawing-remove').forEach(function(btn){
       btn.addEventListener('click', function(){
         if(!confirm('Remove this production drawing? This can\'t be undone.')) return;
@@ -5710,147 +5400,6 @@
       });
     });
   }
-
-  // ---- Production drawing upload modal (shared, one at a time) ----
-  // Lets a multi-page PDF be trimmed down to just the page(s) that matter before
-  // uploading — the same ability the New Quote drawing upload already has (handleFile/
-  // renderThumbs/renderPage above) — rather than always sending every page of whatever
-  // was picked. pdModalState_.jobId tracks which card's "+ Add drawing" button opened it;
-  // pages holds the page-canvases still queued to upload, each individually removable via
-  // its thumbnail's × button (reusing the exact same .thumb-wrap/.thumb-remove styling).
-  var pdModalState_ = { jobId: null, pages: [] };
-
-  function openProdDrawingModal_(jobId){
-    pdModalState_ = { jobId: jobId, pages: [] };
-    document.getElementById('pd-modal-status').textContent = '';
-    renderPdModalThumbs_();
-    document.getElementById('prod-drawing-modal').hidden = false;
-  }
-
-  function closeProdDrawingModal_(){
-    document.getElementById('prod-drawing-modal').hidden = true;
-    pdModalState_ = { jobId: null, pages: [] };
-    document.getElementById('pd-modal-file-input').value = '';
-  }
-
-  function renderPdModalThumbs_(){
-    var wrap = document.getElementById('pd-modal-thumbs');
-    var uploadBtn = document.getElementById('pd-modal-upload');
-    wrap.innerHTML = '';
-    pdModalState_.pages.forEach(function(p){
-      var wrapEl = document.createElement('div');
-      wrapEl.className = 'thumb-wrap';
-      wrapEl.appendChild(p.canvas);
-      var label = document.createElement('span');
-      label.className = 'thumb-page-label';
-      label.textContent = p.label;
-      wrapEl.appendChild(label);
-      var rm = document.createElement('button');
-      rm.type = 'button'; rm.className = 'thumb-remove'; rm.title = 'Remove this page';
-      rm.textContent = '×';
-      rm.addEventListener('click', function(e){
-        e.stopPropagation();
-        pdModalState_.pages = pdModalState_.pages.filter(function(x){ return x!==p; });
-        renderPdModalThumbs_();
-      });
-      wrapEl.appendChild(rm);
-      wrap.appendChild(wrapEl);
-    });
-    uploadBtn.disabled = !pdModalState_.pages.length;
-  }
-
-  // Same PDF-page-rendering / photo-reading path as handleFile() above (renderPage,
-  // renderImageFile — both reused as-is), just pushing into pdModalState_.pages instead
-  // of the New Quote screen's own pdfImages, since the two uploads can be mid-flight at
-  // the same time (e.g. starting a new quote while also fixing a production drawing).
-  function addPdModalFile_(file){
-    var statusEl = document.getElementById('pd-modal-status');
-    var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-    var isImage = /^image\//.test(file.type) || /\.(jpe?g|png)$/i.test(file.name);
-    var base = file.name.replace(/\.[^.]+$/, '');
-    if(isPdf){
-      statusEl.textContent = 'Reading pages of ' + file.name + '…';
-      var reader = new FileReader();
-      reader.onload = function(){
-        var typedArray = new Uint8Array(reader.result);
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-        pdfjsLib.getDocument({ data: typedArray }).promise.then(function(pdf){
-          var RENDER_CAP = 20;
-          var maxPages = Math.min(pdf.numPages, RENDER_CAP);
-          var pagePromises = [];
-          for(var i=1;i<=maxPages;i++) pagePromises.push(renderPage(pdf, i));
-          return Promise.all(pagePromises);
-        }).then(function(results){
-          results.forEach(function(r, idx){
-            pdModalState_.pages.push({ canvas:r.canvas, blob:r.blob, name: base+'_p'+(idx+1)+'.png', label: 'p'+(idx+1) });
-          });
-          statusEl.textContent = '';
-          renderPdModalThumbs_();
-        }).catch(function(e){
-          statusEl.textContent = 'Couldn\'t read that PDF (' + (e.message||'unknown error') + ').';
-        });
-      };
-      reader.readAsArrayBuffer(file);
-    } else if(isImage){
-      statusEl.textContent = 'Reading ' + file.name + '…';
-      renderImageFile(file).then(function(r){
-        pdModalState_.pages.push({ canvas:r.canvas, blob:r.blob, name:file.name, label:file.name });
-        statusEl.textContent = '';
-        renderPdModalThumbs_();
-      }).catch(function(){
-        statusEl.textContent = 'Couldn\'t read that photo.';
-      });
-    } else {
-      statusEl.textContent = 'That file type isn\'t supported — use a PDF or a JPEG/PNG photo.';
-    }
-  }
-
-  // Wired once at boot (the modal markup lives outside #production-board, so it never
-  // gets torn down/re-rendered the way the cards do) — see the call just below.
-  function initProdDrawingModal_(){
-    var dz = document.getElementById('pd-modal-dropzone');
-    var fi = document.getElementById('pd-modal-file-input');
-    var chooseBtn = document.getElementById('pd-modal-choose');
-    dz.addEventListener('click', function(){ fi.click(); });
-    chooseBtn.addEventListener('click', function(e){ e.stopPropagation(); fi.click(); });
-    dz.addEventListener('dragover', function(e){ e.preventDefault(); dz.classList.add('drag'); });
-    dz.addEventListener('dragleave', function(){ dz.classList.remove('drag'); });
-    dz.addEventListener('drop', function(e){
-      e.preventDefault(); dz.classList.remove('drag');
-      Array.prototype.forEach.call((e.dataTransfer&&e.dataTransfer.files)||[], addPdModalFile_);
-    });
-    fi.addEventListener('change', function(){
-      Array.prototype.forEach.call(fi.files||[], addPdModalFile_);
-    });
-    document.getElementById('pd-modal-cancel').addEventListener('click', closeProdDrawingModal_);
-    document.getElementById('pd-modal-upload').addEventListener('click', function(){
-      var jobId = pdModalState_.jobId;
-      var pages = pdModalState_.pages.slice();
-      if(!jobId || !pages.length) return;
-      var statusEl = document.getElementById('pd-modal-status');
-      var btn = document.getElementById('pd-modal-upload');
-      statusEl.textContent = 'Uploading…';
-      withBusy_(btn, Promise.all(pages.map(function(p){
-        return blobToBase64(p.blob).then(function(data){ return { data:data, mimeType:'image/png', name:p.name }; });
-      })).then(function(fileData){
-        var token = uid();
-        return apiWrite('addProductionDrawing', { jobId: jobId, files: fileData, actingUserId: currentUser.id, token: token }).then(function(){
-          return pollTokenResult_('getAddProductionDrawingResult', token);
-        });
-      }), 'Uploading…').then(function(res){
-        var result = res && res.result;
-        if(result && result.ok){
-          closeProdDrawingModal_();
-          loadProduction();
-        } else {
-          statusEl.textContent = (result && result.error) || 'Upload failed — try again.';
-        }
-      }).catch(function(){
-        statusEl.textContent = 'Couldn\'t reach the backend — try again.';
-      });
-    });
-  }
-  initProdDrawingModal_();
 
   var prodSearchInput_ = document.getElementById('prod-search');
   if(prodSearchInput_) prodSearchInput_.addEventListener('input', function(){ renderProductionBoard_(); });
@@ -10053,7 +9602,7 @@
         { title:'Size (mm)', fields:[['diameter','Top diameter','number',{show:function(s){ return Number((s.top||{}).thickness)>0; }}],['height','Overall height','number']] },
         // base only (Shane, 29 Dec 2026: some customers put their own stone top on). Without a top the legs stop under the sub-base; with one they go up through it
         { title:'Top', note:'Off = the base only, for a customer who puts their own top on. The overall height is then the height of the base.', path:'top', opt:{ sw:{'top.thickness':0}, need:'Pick the material. Until then only the base is drawn.', turned:function(s, on){ if(s.legs) s.legs.join=on?'through':'under'; } }, fields: MAT_([['edgeThickness','Edge left at the mitre (mm; = thickness for a square edge)','number'],['bevelAngle','Mitre angle (°)','number']]) },
-        { title:'Sub-base', path:'subBase', opt:{ sw:{'subBase.diameter':0}, need:'Fill in the diameter. Until then there is no sub-base.' }, fields: MAT_([['diameter','Diameter (mm)','number'],['cutoutClearance','Leg cut-outs: clearance all round (mm)','number',{show:function(s){ return s.legs.type!=='round' && s.legs.join!=='under'; }}]]) },
+        { title:'Sub-base', path:'subBase', opt:{ sw:{'subBase.diameter':0}, need:'Fill in the diameter. Until then there is no sub-base.' }, fields: MAT_([['diameter','Diameter (mm)','number'],['edgeThickness','Mitre under the edge: straight part left (mm; empty = square edge)','number'],['bevelAngle','Mitre angle (°; empty = 45)','number',{show:function(s){ return Number((s.subBase||{}).edgeThickness)>0; }}],['cutoutClearance','Leg cut-outs: clearance all round (mm)','number',{show:function(s){ return s.legs.type!=='round' && s.legs.join!=='under'; }}]]) },
         { title:'Legs', path:'legs', fields:[['type','Leg type','select',{options:[['blade','Blade legs (flat, rounded ends)'],['round','Round legs (turned)']]}],['join','Legs and sub-base','select',{options:[['through','Up through cut-outs in the sub-base'],['under','Under the sub-base, no cut-outs']], show:function(s){ return s.legs.type!=='round' && Number((s.subBase||{}).diameter)>0; }}],['code','Ref','text'],['count','Number of legs','number'],
           ['thickness','Leg thickness (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],['length','Leg length in plan (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],['fromEdge','Leg end in from the sub-base / top edge (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],
           ['diameter','Leg diameter (mm)','number',{show:function(s){ return s.legs.type==='round'; }}],['placeRadius','Leg centres from the middle (mm)','number',{show:function(s){ return s.legs.type==='round'; }}],
@@ -10070,7 +9619,7 @@
         { title:'Legs (round, in the corners)', path:'legs', fields:[['code','Ref','text'],['diameter','Diameter (mm)','number'],['material','Material','text'],['colour','Colour','text'],['finish','Finish (oil, stain, varnish…)','text']] },
         { title:'Frame: side rails, divider, leg blocks (height = apron - wave)', path:'rails', fields: MAT_() },
         { title:'Aprons (sides & back, mitred)', path:'apron', fields: MAT_([['height','Apron height (mm)','number']]) },
-        { title:'Wavy bottom edge', path:'wave', opt:{ sw:{'wave.depth':0}, need:'Fill in the wave depth. Until then the edge is straight.' }, fields:[['depth','Wave depth (mm)','number'],['pitch','Arch width, about (mm)','number'],['cornerFlat','Flat at each corner (mm)','number']] },
+        { title:'Wavy bottom edge', path:'wave', opt:{ sw:{'wave.depth':0}, need:'Fill in the wave depth. Until then the edge is straight.' }, fields:[['shape','Wave shape','select',{options:[['','Even curve, up and down'],['rounds','Rounds with tighter gaps between them']]}],['depth','Wave depth (mm)','number'],['pitch','Wave width, about (mm)','number'],['gapRadius','Radius of the gaps (mm; empty = worked out)','number',{show:function(s){ return (s.wave||{}).shape==='rounds'; }}],['cornerFlat','Flat at each corner, front and back (mm)','number'],['cornerFlatSide','Flat at each corner, sides (mm; empty = same)','number']] },
         { title:'Drawers', fields:[['drawers.count','Number of drawers','number'],['drawers.box.code','Box ref','text'],['drawers.box.thickness','Box board thickness (mm)','number'],['drawers.box.material','Box material','text'],['drawers.box.height','Box height (mm)','number'],['drawers.box.raise','Box sits above the bottom of the rails (mm)','number'],['drawers.box.colour','Box colour','text'],['drawers.box.finish','Box finish','text']] },
         { title:'Drawer faces (the front)', path:'faces', fields: MAT_([['gap','Gap between faces (mm)','number'],['topGap','Gap under the top (mm)','number']]) },
         { title:'Runners', path:'runners', fields:[['item','Runner','text'],['boxLength','Drawer box length (mm)','number'],['sideClearance','Box clearance each side (mm)','number']] }
@@ -11210,7 +10759,6 @@
         '<div class="status-msg error" style="margin:14px 14px 0;">Not connected to a backend yet — set <code>API_URL</code> near the top of index.html to your Apps Script Web App URL. See SETUP.md.</div>');
     }
     applyRolePermissions_();
-    renderUploadArea();
     loadRates();
     apiRead('getSettings').then(function(res){
       if(res && res.settings) settings = res.settings;
