@@ -529,6 +529,15 @@
   .dsg-preview{ flex:1; min-width:0; }
   .dsg-sec{ border:1px solid var(--line); background:var(--paper-raised); padding:10px 12px; margin-bottom:12px; }
   .dsg-sec h3{ font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin:0 0 8px; }
+  .dsg-sw{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; margin:-10px -12px 0; width:calc(100% + 24px); background:none; border:0; text-align:left; cursor:pointer; color:inherit; font:inherit; min-height:44px; box-sizing:border-box; }
+  .dsg-sw h3{ margin:0; }
+  .dsg-off{ padding-bottom:0; } .dsg-off .dsg-sw h3{ color:var(--ink-soft); font-weight:500; }
+  .dsg-sw-t{ display:flex; align-items:center; gap:7px; flex:none; font-size:12px; color:var(--ink-soft); }
+  .dsg-sw i{ width:34px; height:18px; border-radius:9px; background:var(--ink-soft); opacity:.75; position:relative; transition:background .15s; }
+  .dsg-sw i::after{ content:''; position:absolute; left:2px; top:2px; width:14px; height:14px; border-radius:50%; background:var(--paper-raised); transition:left .15s; }
+  .dsg-sw[aria-checked="true"] i{ background:var(--accent); opacity:1; } .dsg-sw[aria-checked="true"] i::after{ left:18px; }
+  .dsg-sw:focus-visible{ outline:2px solid var(--accent); outline-offset:-2px; }
+  .dsg-sec-note{ margin-bottom:8px; } .dsg-sec-need{ font-size:13px; margin-bottom:8px; padding:6px 8px; background:var(--amber-soft); border-left:3px solid var(--amber); }
   .dsg-field{ display:block; margin-bottom:8px; }
   .dsg-field input, .dsg-field textarea{ width:100%; box-sizing:border-box; }
   .dsg-drawers{ border-collapse:collapse; }
@@ -1416,7 +1425,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-29.4';
+  var BATTEN_VERSION = '2026-12-29.5';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -9882,36 +9891,36 @@
       sections: [
         { title:'Size (mm)', fields:[['width','Width','number'],['depth','Depth (incl. doors and their arched face)','number'],['carcassHeight','Carcass height (without base)','number']] },
         { title:'Carcass board', path:'board', fields: MAT_(EDGING_) },
-        { title:'Inside board: dividers, fixed shelves, drawer boxes, packers (and the shelves, unless they have their own)', fields: OWN_MAT_('innerBoard', 'Inside', true, 'Same board as the carcass', 'A different material (e.g. white melamine)') },
-        { title:'Top wrapped in leather / fabric (blank = a plain board top)', path:'topWrap', fields:[['code','Ref','text'],['material','Material (e.g. Leather, light)','text'],['colour','Colour','text'],['under','Turned under the edges (mm)','number']] },
+        { title:'Inside in a different material', note:'Dividers, fixed shelves, drawer boxes and packers (and the shelves, unless they have their own).', opt:{ sw:{'innerBoard.own':'no'}, set:{'innerBoard.own':'yes'}, need:'Pick the material. Until then the inside is the same board as the carcass.', has:function(s){ return !!(s.innerBoard||{}).material; } }, fields: OWN_MAT_('innerBoard', 'Inside', true, 'Same board as the carcass', 'A different material (e.g. white melamine)') },
+        { title:'Top wrapped in leather / fabric', path:'topWrap', opt:{ sw:{'topWrap.material':''}, need:'Pick the material. Until then it is a plain board top.' }, fields:[['code','Ref','text'],['material','Material (e.g. Leather, light)','text'],['colour','Colour','text'],['under','Turned under the edges (mm)','number']] },
         { title:'Back (rebated)', path:'back', fields: MAT_([['rebate','Rebate depth (mm)','number']]) },
-        { title:'Holes in the back', path:'backHoles', fields:[['diameter','Hole diameter, one per compartment (0 = none)','number'],
+        { title:'Holes in the back', path:'backHoles', opt:{ sw:{'backHoles.diameter':0}, need:'Fill in the hole diameter. Until then there are no holes.' }, fields:[['diameter','Hole diameter, one per compartment (mm)','number'],
           ['vertical','Height in the compartment','select',{options:[['top','Top (upper quarter)'],['middle','Middle'],['bottom','Bottom (lower quarter)']]}],
           ['horizontal','Across the compartment','select',{options:[['middle','Middle'],['left','Left'],['right','Right']]}]] },
-        { title:'Inside, top to bottom: hanging space, drawers, a split lower part (for 1 compartment with 2 doors; all 0 = not used)', path:'inside', fields:[['hangHeight','Hanging space at the top: clear height of the whole hanging section (mm, e.g. 1000; 0 = none)','number'],['railFromTop','Hanging rail, below the top (mm; used when there is a hanging space)','number'],['drawerHeight','Row of drawers under it, clear height (mm; 0 = none)','number'],['split','Below that, compartments side by side','number'],['shelves','Shelves in each of those compartments','number']] },
-        { title:'Shelves', fields:[['shelves','Shelves per compartment, left to right (e.g. 1,0,0,1)','intlist'],['shelvesFixed','Shelves','select',{options:[['no','On pins'],['yes','Fixed']]}],['pinHoles','Pin holes','select',{options:[['run','Full run (height adjustable)'],['1','1 per pin (removable, set height)'],['3','3 per pin (a little adjustment)'],['5','5 per pin']],show:function(s){ return s.shelvesFixed!=='yes' && s.shelvesFixed!==true; }}],['shelfAt','Shelf heights from the bottom, clear (e.g. 314; blank = evenly)','intlist']].concat(SHELF_MAT_(true,'Same board as the dividers (Inside board)')) },
+        { title:'Hanging space, drawers, split lower part', note:'Inside, from top to bottom. For 1 compartment with 2 doors.', path:'inside', opt:{ sw:{'inside.hangHeight':0,'inside.drawerHeight':0,'inside.split':1}, need:'Fill in at least one: hanging space, drawers, or 2 or more compartments below.' }, fields:[['hangHeight','Hanging space at the top: clear height of the whole hanging section (mm, e.g. 1000; 0 = none)','number'],['railFromTop','Hanging rail, below the top (mm; used when there is a hanging space)','number'],['drawerHeight','Row of drawers under it, clear height (mm; 0 = none)','number'],['split','Below that, compartments side by side','number'],['shelves','Shelves in each of those compartments','number']] },
+        { title:'Shelves', opt:{ sw:{shelves:[],'shelfBoard.own':'no'}, need:'Fill in the shelves per compartment.', has:function(s){ return (s.shelves||[]).some(Number); } }, fields:[['shelves','Shelves per compartment, left to right (e.g. 1,0,0,1)','intlist'],['shelvesFixed','Shelves','select',{options:[['no','On pins'],['yes','Fixed']]}],['pinHoles','Pin holes','select',{options:[['run','Full run (height adjustable)'],['1','1 per pin (removable, set height)'],['3','3 per pin (a little adjustment)'],['5','5 per pin']],show:function(s){ return s.shelvesFixed!=='yes' && s.shelvesFixed!==true; }}],['shelfAt','Shelf heights from the bottom, clear (e.g. 314; blank = evenly)','intlist']].concat(SHELF_MAT_(true,'Same board as the dividers (Inside board)')) },
         { title:'Doors', fields:[['columns','Compartments, side by side','number'],['doorsPer','Doors per compartment, left to right (1 or 2; e.g. 2,2,2; blank = 1 each)','intlist'],['compWidths','Compartment widths, left to right (to the middle of each divider; blank = equal; e.g. 1100,1100,1200)','intlist'],['doorGap','Gap between doors (mm)','number'],['doorWidths','Door widths, left to right (blank = equal; e.g. 590,582,582,590)','intlist'],['topOverDoors','Top','select',{options:[['no','Doors cover the top edge (full overlay)'],['yes','Top runs over the doors']]}],['doorTopGap','Gap under the top (mm)','number',{show:function(s){ return s.topOverDoors==='yes' || s.topOverDoors===true; }}],['hingeSides','Hinge side per door, left to right (e.g. L,R,R,R; blank = outer doors outwards)','text']] },
         { title:'Door board', path:'doorBoard', fields: MAT_(EDGING_) },
-        { title:'Arched doors (a thin board with an arch cut out, glued on every door)', path:'doorFace', fields:[['type','Door face','select',{options:[['none','Plain doors'],['arch','Arch cut out']]}]].concat([
+        { title:'Arched doors', note:'A thin board with an arch cut out, glued on every door.', path:'doorFace', opt:{ sw:{'doorFace.type':'none'}, set:{'doorFace.type':'arch'}, need:'' }, fields:[['type','Door face','select',{options:[['none','Plain doors'],['arch','Arch cut out']]}]].concat([
           ['material','Board on the door, with the arch cut out','text'],['thickness','Thickness (mm)','number'],['side','Strip each side of the arch (mm)','number'],['top','Strip above the arch (mm)','number'],['colour','Colour','text'],['finish','Finish (oil, stain, varnish…)','text'],['code','Ref (blank = next free M)','text']
         ].map(function(f){ return f.concat([{show:function(s){ return (s.doorFace||{}).type==='arch'; }}]); })) },
-        { title:'Slatted doors', path:'slats', fields:[['doors','Which doors, from the left (e.g. 4; blank = none)','intlist'],['code','Slat ref','text'],['thickness','Slat thickness (mm)','number'],['width','Slat width (mm)','number'],['gap','Gap between slats (mm)','number'],['margin','Edge margin, about (mm)','number'],['material','Slat material','text'],['colour','Colour','text'],['finish','Finish','text'],
+        { title:'Slatted doors', path:'slats', opt:{ sw:{'slats.doors':[]}, need:'Fill in which doors are slatted.' }, fields:[['doors','Which doors, from the left (e.g. 4)','intlist'],['code','Slat ref','text'],['thickness','Slat thickness (mm)','number'],['width','Slat width (mm)','number'],['gap','Gap between slats (mm)','number'],['margin','Edge margin, about (mm)','number'],['material','Slat material','text'],['colour','Colour','text'],['finish','Finish','text'],
           ['doorBoard.code','Door under the slats: ref','text'],['doorBoard.thickness','Door under the slats: thickness (mm)','number'],['doorBoard.material','Door under the slats: material','text']] },
-        { title:'Handles / openers', path:'openers', fields:[['type','Opener type','select',{options:[['pushToOpen','Push to open'],['knob','Knobs'],['handle','Handles'],['none','None']]}],
+        { title:'Handles / openers', path:'openers', opt:{ sw:{'openers.type':'none'}, set:{'openers.type':'pushToOpen'}, need:'' }, fields:[['type','Opener type','select',{options:[['pushToOpen','Push to open'],['knob','Knobs'],['handle','Handles'],['none','None']]}],
           ['mount','Handle fitted','select',{options:[['face','On the door face (bar)'],['edge','On the door edge (lip handle)']],show:function(s){ return (s.openers||{}).type==='handle'; }}],['item','Opener / knob / handle','text'],['housing','Housing (push to open)','text',{show:function(s){ var t=(s.openers||{}).type; return t==='pushToOpen'; }}],
           ['doors','Handle on doors (e.g. 1,3; blank = all)','intlist',{show:function(s){ var t=(s.openers||{}).type; return t==='handle'; }}],['length','Handle length (mm)','number',{show:function(s){ var t=(s.openers||{}).type; return t==='handle'; }}],
           ['fromEdge','Knob / handle from the door edge (mm)','number',{show:function(s){ var t=(s.openers||{}).type; return t==='knob' || (t==='handle' && (s.openers||{}).mount!=='edge'); }}],['fromTop','Knob / handle from the door top (mm)','number',{show:function(s){ var t=(s.openers||{}).type; return t==='knob' || t==='handle'; }}],['slattedItem','Opener on slatted doors (no knob there)','text',{show:function(s){ var t=(s.openers||{}).type; return t==='knob' || t==='handle'; }}]] },
-        { title:'Unit on top (a second cabinet standing on this one; width 0 = none)', path:'upper', fields:[['width','Width (mm; 0 = no unit on top)','number'],['align','Stands','select',{options:[['right','Flush right'],['left','Flush left'],['centre','Centred']]}],['depth','Depth (mm; blank = the same as below, backs in line)','number'],['carcassHeight','Height (mm)','number'],
+        { title:'Unit on top', note:'A second cabinet standing on this one.', path:'upper', opt:{ sw:{'upper.width':0}, need:'Fill in the width. Until then there is no unit on top.' }, fields:[['width','Width (mm)','number'],['align','Stands','select',{options:[['right','Flush right'],['left','Flush left'],['centre','Centred']]}],['depth','Depth (mm; blank = the same as below, backs in line)','number'],['carcassHeight','Height (mm)','number'],
           ['columns','Compartments, side by side','number'],['doorsPer','Doors per compartment (1 or 2; e.g. 2)','intlist'],['compWidths','Compartment widths (blank = equal)','intlist'],['shelves','Shelves per compartment, left to right','intlist'],
           ['inside.hangHeight','Inside: hanging space at the top, clear height of the whole section (mm, e.g. 1000; 0 = none)','number'],['inside.railFromTop','Inside: hanging rail, below the top (mm)','number'],['inside.drawerHeight','Inside: row of drawers, clear height (mm; 0 = none)','number'],['inside.split','Inside: below that, compartments side by side','number'],['inside.shelves','Inside: shelves in each of those','number'],
           ['openers.fromTop','Knob / handle from the door top (mm; blank = as below)','number']] },
-        { title:'Lower doors (a second row of doors under the main ones, a fixed shelf behind the gap; 1 compartment; height 0 = none)', path:'tier', fields:[['height','Lower doors height, from the carcass bottom (mm; e.g. 720; 0 = none)','number'],['shelves','Shelves behind the lower doors','number'],['fromTop','Knob / handle from the lower door top (mm; blank = as the doors above)','number']] },
-        { title:'Unit beside (a second cabinet on the floor next to this one, fronts and backs in line; width 0 = none)', path:'beside', fields:[['width','Width (mm; 0 = no unit beside)','number'],['side','Stands on the','select',{options:[['right','Right'],['left','Left']]}],['depth','Depth (mm; blank = the same)','number'],['carcassHeight','Carcass height (mm, without the base)','number'],
+        { title:'Lower doors', note:'A second row of doors under the main ones, with a fixed shelf behind the gap. For 1 compartment.', path:'tier', opt:{ sw:{'tier.height':0}, need:'Fill in the height. Until then there are no lower doors.' }, fields:[['height','Lower doors height, from the carcass bottom (mm; e.g. 720)','number'],['shelves','Shelves behind the lower doors','number'],['fromTop','Knob / handle from the lower door top (mm; blank = as the doors above)','number']] },
+        { title:'Unit beside', note:'A second cabinet on the floor next to this one, fronts and backs in line.', path:'beside', opt:{ sw:{'beside.width':0}, need:'Fill in the width. Until then there is no unit beside.' }, fields:[['width','Width (mm)','number'],['side','Stands on the','select',{options:[['right','Right'],['left','Left']]}],['depth','Depth (mm; blank = the same)','number'],['carcassHeight','Carcass height (mm, without the base)','number'],
           ['columns','Compartments, side by side','number'],['doorsPer','Doors per compartment (1 or 2; e.g. 2)','intlist'],['compWidths','Compartment widths (blank = equal)','intlist'],['shelves','Shelves per compartment, left to right','intlist'],
           ['inside.hangHeight','Inside: hanging space at the top, clear height of the whole section (mm, e.g. 1000; 0 = none)','number'],['inside.railFromTop','Inside: hanging rail, below the top (mm)','number'],['inside.drawerHeight','Inside: row of drawers, clear height (mm; 0 = none)','number'],['inside.split','Inside: below that, compartments side by side','number'],['inside.shelves','Inside: shelves in each of those','number'],
           ['tier.height','Lower doors height (mm; 0 = none)','number'],['tier.shelves','Shelves behind the lower doors','number'],['tier.fromTop','Knob / handle from the lower door top (mm; blank = as on this cabinet)','number'],
           ['openers.fromTop','Knob / handle from the (upper) door top (mm; blank = as on this cabinet)','number']] },
-        { title:'Base', path:'base', fields:[['type','Base','select',{options:[['steelFrame','Steel frame'],['plinth','Plinth (carcass board)'],['none','None (stands on another unit)']]}],['height','Base height (mm)','number',{show:function(s){ return (s.base||{}).type!=='none'; }}],['insetX','Inset from the ends (mm)','number',{show:function(s){ return (s.base||{}).type!=='none'; }}],
+        { title:'Base', path:'base', opt:{ sw:{'base.type':'none'}, set:{'base.type':'plinth'}, need:'' }, fields:[['type','Base','select',{options:[['steelFrame','Steel frame'],['plinth','Plinth (carcass board)'],['none','None (stands on another unit)']]}],['height','Base height (mm)','number',{show:function(s){ return (s.base||{}).type!=='none'; }}],['insetX','Inset from the ends (mm)','number',{show:function(s){ return (s.base||{}).type!=='none'; }}],
           ['insetFront','Plinth set back from the front (mm)','number',{show:function(s){ return (s.base||{}).type==='plinth'; }}],['insetBack','Plinth set in from the back (mm)','number',{show:function(s){ return (s.base||{}).type==='plinth'; }}],['crossMembers','Plinth cross members (blank = one under each divider)','number',{show:function(s){ return (s.base||{}).type==='plinth'; }}],
           ['code','Ref','text',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['tube','Tube size (mm)','number',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['insetY','Inset from front/back (mm)','number',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['middleRails','Middle cross rails','number',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['middleLegs','Legs under the middle rails','select',{options:[['no','No'],['yes','Yes']],show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['material','Material','text',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['colour','Colour','text',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}],['finish','Finish','text',{show:function(s){ var t=(s.base||{}).type; return t!=='plinth' && t!=='none'; }}]] },
         { title:'Hardware setting out (workshop sheet)', path:'setout', fields:[['hingeFromEnd','Hinges from the door top / bottom (mm)','number'],['cupDia','Hinge cup diameter (mm)','number'],['cupFromEdge','Hinge cup centre from the door edge (mm)','number'],['pinRowsFromEdge','Shelf pin rows in from front / back (mm)','number'],['pinPitch','Shelf pin spacing (mm)','number']] }
@@ -9954,12 +9963,12 @@
       sections: [
         { title:'Size (mm)', fields:[['diameter','Top diameter','number'],['height','Overall height','number']] },
         { title:'Top', path:'top', fields: MAT_([['edgeThickness','Edge left at the mitre (mm; = thickness for a square edge)','number'],['bevelAngle','Mitre angle (°)','number']]) },
-        { title:'Sub-base', path:'subBase', fields: MAT_([['diameter','Diameter (mm; 0 = no sub-base)','number'],['cutoutClearance','Leg cut-outs: clearance all round (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}]]) },
+        { title:'Sub-base', path:'subBase', opt:{ sw:{'subBase.diameter':0}, need:'Fill in the diameter. Until then there is no sub-base.' }, fields: MAT_([['diameter','Diameter (mm)','number'],['cutoutClearance','Leg cut-outs: clearance all round (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}]]) },
         { title:'Legs', path:'legs', fields:[['type','Leg type','select',{options:[['blade','Blade legs (flat, rounded ends)'],['round','Round legs (turned)']]}],['code','Ref','text'],['count','Number of legs','number'],
           ['thickness','Leg thickness (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],['length','Leg length in plan (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],['fromEdge','Leg end in from the sub-base / top edge (mm)','number',{show:function(s){ return s.legs.type!=='round'; }}],
           ['diameter','Leg diameter (mm)','number',{show:function(s){ return s.legs.type==='round'; }}],['placeRadius','Leg centres from the middle (mm)','number',{show:function(s){ return s.legs.type==='round'; }}],
           ['material','Material','text'],['colour','Colour','text'],['finish','Finish (oil, stain, varnish…)','text']] },
-        { title:'Fixings', path:'fixings', fields:[['topItem','Top fixing','text'],['topQty','Top fixings','number']] }
+        { title:'Fixings', path:'fixings', opt:{ sw:{'fixings.topQty':0}, need:'Fill in how many.' }, fields:[['topItem','Top fixing','text'],['topQty','Top fixings','number']] }
       ]
     },
     desk: {
@@ -9971,7 +9980,7 @@
         { title:'Legs (round, in the corners)', path:'legs', fields:[['code','Ref','text'],['diameter','Diameter (mm)','number'],['material','Material','text'],['colour','Colour','text'],['finish','Finish (oil, stain, varnish…)','text']] },
         { title:'Frame: side rails, divider, leg blocks (height = apron - wave)', path:'rails', fields: MAT_() },
         { title:'Aprons (sides & back, mitred)', path:'apron', fields: MAT_([['height','Apron height (mm)','number']]) },
-        { title:'Wavy bottom edge', path:'wave', fields:[['depth','Wave depth (mm; 0 = straight)','number'],['pitch','Arch width, about (mm)','number'],['cornerFlat','Flat at each corner (mm)','number']] },
+        { title:'Wavy bottom edge', path:'wave', opt:{ sw:{'wave.depth':0}, need:'Fill in the wave depth. Until then the edge is straight.' }, fields:[['depth','Wave depth (mm)','number'],['pitch','Arch width, about (mm)','number'],['cornerFlat','Flat at each corner (mm)','number']] },
         { title:'Drawers', fields:[['drawers.count','Number of drawers','number'],['drawers.box.code','Box ref','text'],['drawers.box.thickness','Box board thickness (mm)','number'],['drawers.box.material','Box material','text'],['drawers.box.height','Box height (mm)','number'],['drawers.box.raise','Box sits above the bottom of the rails (mm)','number'],['drawers.box.colour','Box colour','text'],['drawers.box.finish','Box finish','text']] },
         { title:'Drawer faces (the front)', path:'faces', fields: MAT_([['gap','Gap between faces (mm)','number'],['topGap','Gap under the top (mm)','number']]) },
         { title:'Runners', path:'runners', fields:[['item','Runner','text'],['boxLength','Drawer box length (mm)','number'],['sideClearance','Box clearance each side (mm)','number']] }
@@ -10006,7 +10015,7 @@
         { title:'Size (mm)', fields:[['height','Overall height','number']] },
         { title:'Shape', path:'shape', fields:[['type','Shape','select',{options:[['pebble','Pebble'],['kidney','Kidney']]}],['width','Width (kidney: the band width)','number'],['length','Length','number'],
           ['bow','Kidney bow: inside edge dip (mm)','number',{show:function(s){ return s.shape.type==='kidney'; }}],['egg','One end fuller (0 = even, 0.1 = egg)','number',{show:function(s){ return s.shape.type!=='kidney'; }}],['roundness','Roundness (2 = oval, 3 = boxy)','number',{show:function(s){ return s.shape.type!=='kidney'; }}]] },
-        { title:'Top (thickness 0 = base only)', path:'top', fields: MAT_() },
+        { title:'Top', note:'Off = the base only, without a top.', path:'top', opt:{ sw:{'top.thickness':0}, need:'Pick the material. Until then only the base is drawn.' }, fields: MAT_() },
         { title:'Sub-base', path:'subBase', fields: MAT_() },
         { title:'Legs', path:'legs', fields:[['code','Ref','text'],['thickness','Blade thickness (mm)','number'],['taper','Taper to the floor (0.2 = 20% shorter)','number'],['clock','Positions round the edge, as a clock (e.g. 12,3,6)','intlist'],['insets','In from the edge, per leg (e.g. 119,40,119)','intlist'],['lengths','Length per leg (plan)','intlist'],['curves','Curve depth per leg','intlist'],['material','Material','text'],['colour','Colour','text'],['finish','Finish (oil, stain, varnish…)','text']] }
       ]
@@ -10034,9 +10043,9 @@
         { title:'Size (mm)', fields:[['width','Width','number'],['height','Height (incl. the base)','number'],['depth','Depth','number']] },
         { title:'Layout', fields:[['columns','Sections side by side','number'],['shelves','Shelves in each section','number'],['shelvesFixed','Shelves','select',{options:[['no','On pins'],['yes','Fixed']]}],['pinHoles','Pin holes','select',{options:[['run','Full run (height adjustable)'],['1','1 per pin (removable, set height)'],['3','3 per pin (a little adjustment)'],['5','5 per pin']],show:function(s){ return s.shelvesFixed!=='yes' && s.shelvesFixed!==true; }}]].concat(SHELF_MAT_(false,'Same board as the dividers')) },
         { title:'Boards (sides, top, bottom, shelves)', path:'board', fields: MAT_() },
-        { title:'Inside board: dividers (and the shelves, unless they have their own)', fields: OWN_MAT_('innerBoard', 'Inside', false, 'Same board as the sides', 'A different material (e.g. white melamine)') },
-        { title:'Back (thickness 0 = open back)', path:'back', fields: MAT_() },
-        { title:'Base', path:'base', fields:[['type','Base','select',{options:[['plinth','Plinth'],['legs','Legs'],['none','None (on the floor or on the wall)']]}],['height','Base height (mm)','number',{show:function(s){ return (s.base||{}).type!=='none'; }}],['setBack','Plinth set back from the front (mm)','number',{show:function(s){ return (s.base||{}).type==='plinth'; }}]] },
+        { title:'Inside in a different material', note:'Dividers (and the shelves, unless they have their own).', opt:{ sw:{'innerBoard.own':'no'}, set:{'innerBoard.own':'yes'}, need:'Pick the material. Until then the inside is the same board as the sides.', has:function(s){ return !!(s.innerBoard||{}).material; } }, fields: OWN_MAT_('innerBoard', 'Inside', false, 'Same board as the sides', 'A different material (e.g. white melamine)') },
+        { title:'Back', note:'Off = an open back.', path:'back', opt:{ sw:{'back.thickness':0}, need:'Pick the material. Until then the back is open.' }, fields: MAT_() },
+        { title:'Base', path:'base', opt:{ sw:{'base.type':'none'}, set:{'base.type':'plinth'}, need:'' }, fields:[['type','Base','select',{options:[['plinth','Plinth'],['legs','Legs'],['none','None (on the floor or on the wall)']]}],['height','Base height (mm)','number',{show:function(s){ return (s.base||{}).type!=='none'; }}],['setBack','Plinth set back from the front (mm)','number',{show:function(s){ return (s.base||{}).type==='plinth'; }}]] },
         { title:'Legs', path:'legs', show:function(s){ return (s.base||{}).type==='legs'; }, fields: LEG_FIELDS_ }
       ].concat(EXTRA_SECS_)
     },
@@ -10047,8 +10056,8 @@
         { title:'Size (mm)', fields:[['width','Length','number'],['depth','Width (front to back)','number'],['height','Height','number']] },
         { title:'Top', path:'top', fields: MAT_([['shape','Shape','select',{options:[['rect','Rectangular'],['oval','Oval'],['round','Round (make the length and width the same)']]}],['corner','Corner radius (mm)','number',{show:function(s){ return ((s.top||{}).shape||'rect')==='rect'; }}]]) },
         { title:'Legs', path:'legs', fields: LEG_FIELDS_ },
-        { title:'Aprons (height 0 = none)', path:'apron', fields: MAT_([['height','Apron height (mm)','number'],['setBack','In from the leg face (mm)','number']]) },
-        { title:'Stretchers', path:'stretchers', fields: STRETCH_FIELDS_ }
+        { title:'Aprons', path:'apron', opt:{ sw:{'apron.height':0}, need:'Fill in the height. Until then there are no aprons.' }, fields: MAT_([['height','Apron height (mm)','number'],['setBack','In from the leg face (mm)','number']]) },
+        { title:'Stretchers', path:'stretchers', opt:{ sw:{'stretchers.type':'none'}, set:{'stretchers.type':'sides'}, need:'' }, fields: STRETCH_FIELDS_ }
       ].concat(EXTRA_SECS_)
     },
     bench: {
@@ -10060,9 +10069,9 @@
           ['frameHeight','Frame height (mm)','number',{show:function(s){ return (s.top||{}).type==='cane'; }}],['panels','Cane panels','number',{show:function(s){ return (s.top||{}).type==='cane'; }}],['panelWidths','Panel widths, left to right (blank = equal)','intlist',{show:function(s){ return (s.top||{}).type==='cane'; }}],
           ['cane.code','Cane ref','text',{show:function(s){ return (s.top||{}).type==='cane'; }}],['cane.material','Cane','text',{show:function(s){ return (s.top||{}).type==='cane'; }}],['cane.colour','Cane colour','text',{show:function(s){ return (s.top||{}).type==='cane'; }}]])) },
         { title:'Legs', path:'legs', fields: LEG_FIELDS_ },
-        { title:'Rails under the seat (height 0 = none)', path:'apron', fields: MAT_([['height','Rail height (mm)','number'],['setBack','In from the leg face (mm)','number']]) },
-        { title:'Stretchers', path:'stretchers', fields: STRETCH_FIELDS_ },
-        { title:'Seat cushion (thickness 0 = none)', path:'cushion', fields:[['code','Foam ref','text'],['thickness','Foam thickness','select',{options:[['0','No cushion']].concat([30,40,50,60,70,80,90,100,120,150].map(function(v){ return [String(v), v+' mm']; }))}],['material','Foam','text'],['fabric.code','Fabric ref','text'],['fabric.material','Fabric','text'],['fabric.colour','Fabric colour','text']] }
+        { title:'Rails under the seat', path:'apron', opt:{ sw:{'apron.height':0}, need:'Fill in the height. Until then there are no rails.' }, fields: MAT_([['height','Rail height (mm)','number'],['setBack','In from the leg face (mm)','number']]) },
+        { title:'Stretchers', path:'stretchers', opt:{ sw:{'stretchers.type':'none'}, set:{'stretchers.type':'sides'}, need:'' }, fields: STRETCH_FIELDS_ },
+        { title:'Seat cushion', path:'cushion', opt:{ sw:{'cushion.thickness':0}, set:{'cushion.thickness':50}, need:'' }, fields:[['code','Foam ref','text'],['thickness','Foam thickness','select',{options:[['0','No cushion']].concat([30,40,50,60,70,80,90,100,120,150].map(function(v){ return [String(v), v+' mm']; }))}],['material','Foam','text'],['fabric.code','Fabric ref','text'],['fabric.material','Fabric','text'],['fabric.colour','Fabric colour','text']] }
       ].concat(EXTRA_SECS_)
     },
     parts: {
@@ -10314,13 +10323,22 @@
     form += '<div class="dsg-sec"><h3>Job</h3>'+DESIGN_JOB_FIELDS_.filter(function(f){ return !(design_.range && f[0]==='quantity'); }).map(function(f){ var h=fieldHtml_(f[0], f[1], f[2], getPath_(s,f[0])); return f[0]==='job' ? h.replace('<input ', '<input readonly class="dsg-from-mat" title="Given by Batten when the design is first saved; it never changes" placeholder="Given when you save" ') : h; }).join('')+(design_.range?'<div class="sub" style="margin-top:8px;">Leave the colours and finishes below open: they are chosen with each order.</div>':'')+'</div>';
     t.sections.forEach(function(sec){
       if(sec.show && !sec.show(s)) return;
-      form += '<div class="dsg-sec"><h3>'+esc(sec.title)+'</h3>';
+      if(sec.opt){                                                       // a part the piece can do without: a switch in its heading
+        var on=secOn_(sec), k=secKey_(sec);
+        form += '<div class="dsg-sec dsg-opt'+(on?'':' dsg-off')+'"><button type="button" class="dsg-sw" role="switch" aria-checked="'+(on?'true':'false')+'" data-sec="'+esc(k)+'"><h3>'+esc(sec.title)+'</h3><span class="dsg-sw-t"><span class="dsg-sw-w">'+(on?'On':'Off')+'</span><i></i></span></button>';
+        if(!on){ form += '</div>'; return; }
+        if(sec.note) form += '<div class="sub dsg-sec-note">'+esc(sec.note)+'</div>';
+        if(sec.opt.need) form += '<div class="dsg-sec-need" data-need="'+esc(k)+'"'+(secHas_(s,sec)?' hidden':'')+'>'+esc(sec.opt.need)+'</div>';
+      }
+      else form += '<div class="dsg-sec"><h3>'+esc(sec.title)+'</h3>'+(sec.note?'<div class="sub dsg-sec-note">'+esc(sec.note)+'</div>':'');
       if(sec.drawers){
         form += '<div id="dsg-drawers"></div>';
       } else if(sec.parts || sec.mats || sec.hw){
         form += '<div id="'+(sec.parts?'dsg-parts':sec.mats?'dsg-mats':'dsg-hw')+'"></div>';
       } else {
         sec.fields.forEach(function(f){ var p=(sec.path?sec.path+'.':'')+f[0], o=f[3]||{}; if(o.show && !o.show(s)) return;
+          if(sec.opt && o.options && sec.opt.sw[p]!==undefined && p!=='shelfBoard.own'){      // "none" is the switch now
+            var oo=o.options.filter(function(x){ return x[0]!==String(sec.opt.sw[p]); }); if(oo.length<2) return; o=Object.assign({}, o, { options:oo }); }
           var lbl=f[1];
           if(/(^|\.)thickness$/.test(f[0]) && f[2]==='number'){ var mt=matThick_(getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/thickness$/,'material'))); var mn=getPath_(s,(sec.path?sec.path+'.':'')+f[0].replace(/thickness$/,'material')), now=Number(getPath_(s,p));
             if(mt!=null && planeable_(mn)){ lbl=f[1]+' — finished; bought as '+mt; if(!(now>0) || now>mt) setPath_(s,p,mt); }
@@ -10340,6 +10358,9 @@
     fillMatList_();
     renderDrawerRows_();
     renderPartsUi_();
+    formEl.addEventListener('click', function(e){
+      var b=e.target.closest ? e.target.closest('.dsg-sw') : null; if(b) switchSec_(b.dataset.sec, b);
+    });
     formEl.addEventListener('input', function(e){
       var el=e.target, path=el.dataset.path; if(!path) return;
       var v=el.value, type=el.dataset.type;
@@ -10361,6 +10382,7 @@
         }
         else if(th && th.tagName==='INPUT'){ th.readOnly=false; th.title=''; th.classList.remove('dsg-from-mat'); var tf=th.closest('.field'), tn=tf&&tf.querySelector('.label'); if(tn) tn.textContent=tn.textContent.split(' — ')[0]; }
       }
+      DESIGN_TEMPLATES_[s.template].sections.forEach(function(sec){ var nd=sec.opt && formEl.querySelector('[data-need="'+secKey_(sec)+'"]'); if(nd) nd.hidden=secHas_(s, sec); });
       markDesignDirty_();
     });
     formEl.addEventListener('change', function(e){                     // a choice (e.g. leg type) changes which fields apply
@@ -10421,6 +10443,46 @@
     document.getElementById('dsg-instr').addEventListener('click', openDesignInstructions_);
     var exBtn=document.getElementById('dsg-explode'); if(exBtn) exBtn.addEventListener('click', editEveryPart_);
     drawDesign_();
+  }
+  // ---- parts of a piece that can be switched off (Shane, 29 Dec 2026: "so many variants, please add a toggle to turn sections
+  // off") ---- A section's opt = { sw: {path: its value when off}, set: {path: value when switched on}, need: what still has to be
+  // filled in, has(s): really in use }. Off is only those values (as before: width 0, type none, no material), so drawings, prices
+  // and saved designs work the same. The values are kept while the design is open, so switching back on brings them back.
+  function secKey_(sec){ return Object.keys(sec.opt.sw)[0]; }
+  function secUsed_(s, sec){
+    return Object.keys(sec.opt.sw).some(function(p){ var off=sec.opt.sw[p], v=getPath_(s, p);
+      if(Array.isArray(off)) return Array.isArray(v) && v.some(Number);
+      if(off===0) return Number(v)>0; if(off===1) return Number(v)>1;
+      v=String(v==null?'':v).trim(); return !!v && v!==off; });
+  }
+  function secHas_(s, sec){ return sec.opt.has ? sec.opt.has(s) : secUsed_(s, sec); }
+  function secOn_(sec){
+    var open=design_.openSecs||(design_.openSecs={}), k=secKey_(sec);
+    if(secUsed_(design_.spec, sec)) open[k]=true;                        // stays open while a value is being retyped
+    return !!open[k];
+  }
+  function switchSec_(key, btn){
+    var s=design_.spec, t=DESIGN_TEMPLATES_[s.template], sec=t.sections.filter(function(x){ return x.opt && secKey_(x)===key && !(x.show && !x.show(s)); })[0]; if(!sec) return;
+    var mem=design_.secMem||(design_.secMem={}), sw=sec.opt.sw, def=DESIGN_DEFAULTS_[s.template]||{};
+    if(secOn_(sec)){
+      if(secUsed_(s, sec)){ mem[key]={}; Object.keys(sw).forEach(function(p){ var v=getPath_(s, p); mem[key][p]=v==null ? v : clone_(v); }); }
+      Object.keys(sw).forEach(function(p){ setPath_(s, p, clone_(sw[p])); });
+      design_.openSecs[key]=false;
+    } else {
+      if(sec.path && s[sec.path]==null && def[sec.path]) s[sec.path]=clone_(def[sec.path]);        // a design from before this part existed
+      if(mem[key]) Object.keys(mem[key]).forEach(function(p){ setPath_(s, p, mem[key][p]); });
+      else { Object.keys(sw).forEach(function(p){ var d=getPath_(def, p); if(d!=null) setPath_(s, p, clone_(d)); }); }
+      if(key==='shelves' && !mem[key]) s.shelves=Array.apply(null, Array(Math.max(1, Number(s.columns)||1))).map(function(){ return 1; });      // one shelf in every compartment to start
+      if(!secUsed_(s, sec)) Object.keys(sec.opt.set||{}).forEach(function(p){ setPath_(s, p, sec.opt.set[p]); });
+      if(/\.thickness$/.test(key) && !secUsed_(s, sec)){ var mt=matThick_(getPath_(s, key.replace(/thickness$/,'material'))); if(mt) setPath_(s, key, mt); }
+      design_.openSecs[key]=true;
+    }
+    designDirty_=true;
+    var fs=document.getElementById('dsg-form').scrollTop, ws=window.pageYOffset, top=btn.getBoundingClientRect().top;
+    renderDesignEditor_();
+    var f2=document.getElementById('dsg-form'); f2.scrollTop=fs; window.scrollTo(0, ws);
+    var again=f2.querySelector('.dsg-sw[data-sec="'+key+'"]');
+    if(again){ var shift=again.getBoundingClientRect().top-top; if(Math.abs(shift)>1){ if(f2.scrollHeight>f2.clientHeight) f2.scrollTop+=shift; else window.scrollBy(0, shift); } try{ again.focus({preventScroll:true}); }catch(x){} }
   }
   function fillMatList_(){                 // the material dropdowns: rate card materials only (see matPool_)
     function fill(){
@@ -10744,7 +10806,7 @@
     t.sections.forEach(function(sec){
       (sec.fields||[]).forEach(function(f){
         var path=(sec.path?sec.path+'.':'')+f[0], o=f[3]||{};
-        lines.push(path+': '+sec.title+' / '+f[1]+(f[2]==='number'?' (mm unless stated)':'')+(f[2]==='intlist'?' (list of whole numbers)':'')+(o.options?' (choices: '+o.options.map(function(x){ return x[0]+' = '+x[1]; }).join('; ')+')':''));
+        var offv=sec.opt && sec.opt.sw[path]; lines.push(path+': '+sec.title+(sec.note?' ('+sec.note+')':'')+' / '+f[1]+(offv!==undefined?' ['+(Array.isArray(offv)?'empty list':offv===''?'empty':offv)+' = this part is left out]':'')+(f[2]==='number'?' (mm unless stated)':'')+(f[2]==='intlist'?' (list of whole numbers)':'')+(o.options?' (choices: '+o.options.map(function(x){ return x[0]+' = '+x[1]; }).join('; ')+')':''));
       });
       if(sec.drawers) lines.push('drawers: list of {front, boxHeight} top to bottom (mm)');
       if(sec.mats) lines.push((sec.mats===true?'materials':sec.mats)+': list of {code (M1, M2...), material (e.g. "30mm Solid Oak"), colour, finish}');
@@ -10846,11 +10908,11 @@
   function tidyRefs_(s, t, path){
     var base=path.replace(/material$/,''), did=false, boxes=[], used={};
     if(planeable_(getPath_(s, path)) && String(getPath_(s, base+'edging')||'').trim()){ setPath_(s, base+'edging', ''); did=true; }
-    (t.sections||[]).forEach(function(sec){ (sec.fields||[]).forEach(function(f){
+    (t.sections||[]).forEach(function(sec){ var offSec=sec.opt && !secUsed_(s, sec) && base.indexOf(sec.path+'.')!==0; (sec.fields||[]).forEach(function(f){
       var p=(sec.path?sec.path+'.':'')+f[0]; if(!/(^|\.)(material|edging)$/.test(p)) return;
       var ed=/edging$/.test(p), b=p.replace(/(material|edging)$/,''), code=String(getPath_(s, b+(ed?'edgingCode':'code'))||'').trim(), mat=String(getPath_(s, p)||'').trim().toLowerCase();
       if(code) used[code]=1;
-      if(!ed && code && mat && !(f[3] && f[3].show && !f[3].show(s))) boxes.push({ b:b, code:code, mat:mat });
+      if(!ed && !offSec && code && mat && !(f[3] && f[3].show && !f[3].show(s))) boxes.push({ b:b, code:code, mat:mat });
     }); });
     (function walk(o){ if(!o || typeof o!=='object') return; if(!Array.isArray(o)) ['code','edgingCode'].forEach(function(k){ if(typeof o[k]==='string' && o[k].trim()) used[o[k].trim()]=1; }); Object.keys(o).forEach(function(k){ if(k!=='revisions') walk(o[k]); }); })(s);
     var me=boxes.filter(function(x){ return x.b===base; })[0]; if(!me) return did;
