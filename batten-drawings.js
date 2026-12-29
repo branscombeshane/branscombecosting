@@ -1020,10 +1020,36 @@
   var CUT_AVAIL = PAGE_H - M - (BAND_Y - 11) - 2.5, CUT_FIT = Math.floor(CUT_AVAIL / 2.6) - 1;
   function cutRows(m) {
     return m.parts.map(function (p) { return [p.code, p.name, p.qty, p.length, p.width, p.thickness, p.material, p.edge || p.note || '']; })
-      .concat((m.steel || []).map(function (b) { return [b.code, b.name, b.qty, b.length, String(b.w || 25), String(b.t || 25), b.material, b.note || 'weld, grind'];}));
+      .concat((m.steel || []).map(function (b) { return [b.code, b.name, b.qty, b.length, String(b.w || 25), String(b.t || 25), b.material, b.note || 'weld, grind'];})).concat(m.bought || []);
+  }
+  // A sheet to send to the laser cutters: the ring on its own, every size and radius they need.
+  function sheetLaser(s, m, no, count) {
+    var den = pickScale(function (k) { return m.H * k <= 215 && m.W * k <= 150; }), k = 1 / den, was = SCALE; SCALE = '1:' + den;
+    var f = frame(s, no, count, 'FOR LASER CUTTING', '#444c52'), out = f.svg, g = m.ring; SCALE = was;
+    function r1(v) { return Math.round(v * 10) / 10; }
+    var ox = 60, oy = 34, a = g.inset, b = g.inset + g.w, gm = m.geom, O = [ox - a * k, oy - a * k], W = g.W * k, H = g.L * k;
+    function pt(x, y) { return [O[0] + x * k, O[1] + y * k]; }
+    out += '<path d="' + pathOf(place(g.outer, k, O[0], O[1]), true) + ' ' + pathOf(place(g.inner, k, O[0], O[1]).reverse(), true) + '" fill="#d5dadd" fill-rule="evenodd" stroke="#111" stroke-width="0.3"/>';
+    function sideTop(d) { var r = m.Rs + d; return gm.ny + Math.sqrt(Math.max(0, r * r - d * d)); }
+    var c = pt(gm.cx, gm.cy), sh = pt(m.W, gm.ny), yo = pt(0, sideTop(a))[1], yi = pt(0, sideTop(b))[1], bot = oy + H;
+    out += hChain([ox, ox + W], [n2(g.W)], oy - 12, oy) + hChain([ox, ox + g.w * k, ox + W - g.w * k, ox + W], [g.w, n2(g.W - 2 * g.w), g.w], bot + 8, bot);
+    out += vChain([oy, bot], [n2(g.L)], ox - 22, ox) + vChain([oy, yo, bot], [r1(sideTop(a) - a), r1(m.H - a - sideTop(a))], ox - 11, ox);
+    out += vChain([oy, oy + g.w * k, yi, bot - g.w * k, bot], [g.w, r1(sideTop(b) - b), r1(m.H - b - sideTop(b)), g.w], ox + W + 11, ox + W);
+    out += line(c[0] - 3, c[1], c[0] + 3, c[1], 0.15) + line(c[0], c[1] - 3, c[0], c[1] + 3, 0.15) + line(sh[0] - 2, sh[1], sh[0] + 2, sh[1], 0.15) + line(sh[0], sh[1] - 2, sh[0], sh[1] + 2, 0.15);
+    [[a, -0.66, 0.42], [b, -0.44, 0.42]].forEach(function (q) { var r = (m.Rc - q[0]) * k, w = Math.PI * q[1]; out += line(c[0], c[1], c[0] + r * Math.cos(w), c[1] + r * Math.sin(w), 0.18) + text(c[0] + r * q[2] * Math.cos(w) + (q[1] < -0.5 ? -2 : 2), c[1] + r * q[2] * Math.sin(w), 'R' + n2(m.Rc - q[0]), 2.4, { anchor: q[1] < -0.5 ? 'end' : 'start' }); });
+    [[a, 0.82, 'outside'], [b, 0.68, 'inside']].forEach(function (q, i) { var r = (m.Rs + q[0]) * k, w = Math.PI * q[1]; out += line(sh[0], sh[1], sh[0] + r * Math.cos(w), sh[1] + r * Math.sin(w), 0.18) + text(ox + W + 20, sh[1] - 3 + i * 3.6, 'R' + n2(m.Rs + q[0]) + ' ' + q[2], 2.4); });
+    out += viewTitle(24, Math.min(276, bot + 24), 1, 'LASER-CUT RING', '1:' + den);
+    var tx = Math.max(ox + W + 52, 214), ty = 40, notes = [
+      ['Cut from', g.t + ' mm mild steel'], ['Quantity', String(s.quantity) + (Number(s.quantity) > 1 ? ' (one per mirror)' : '')], ['Outside size', n2(g.W) + ' x ' + n2(g.L)], ['Ring width', g.w + ' all round'],
+      ['Crown', 'R' + n2(m.Rc - a) + ' outside, R' + n2(m.Rc - b) + ' inside'], ['Crown centre', 'on the middle line, ' + n2(gm.cy - a) + ' below the top'],
+      ['Shoulders', 'R' + n2(m.Rs + a) + ' outside, R' + n2(m.Rs + b) + ' inside'], ['Shoulder centres', n2(a) + ' outside each side, ' + (gm.ny >= a ? r1(gm.ny - a) + ' below' : r1(a - gm.ny) + ' above') + ' the top'],
+      ['Cut length', n2(perimOf(g.outer) / 1000) + ' m outside + ' + n2(perimOf(g.inner) / 1000) + ' m inside'] ];
+    notes.forEach(function (n, i) { out += text(tx, ty + i * 6, n[0], 2.2, { fill: '#666' }) + text(tx + 27, ty + i * 6, n[1], 2.4); });
+    out += wrap('The ring is ' + a + ' mm smaller all round than the finished mirror (' + m.W + ' x ' + m.H + '), because the ' + s.rim.thickness + ' mm flat bar is welded around its edge. The shoulder arcs touch the crown arc. All sizes in millimetres.', tx, ty + notes.length * 6 + 5, TB_X - tx - 6, 2.2);
+    return svgDoc(out);
   }
   function sheetCutMore(s, m) {
-    var f = frame(s, 3, 3, 'WORKSHOP · CUTTING LIST (cont.)', '#7a4b1f'), out = f.svg, rows = cutRows(m).slice(CUT_FIT - 1);
+    var f = frame(s, 3, m.sheetCount || 3, 'WORKSHOP · CUTTING LIST (cont.)', '#7a4b1f'), out = f.svg, rows = cutRows(m).slice(CUT_FIT - 1);
     out += text(14, 20, 'CUTTING LIST (continued)', 2.8, { weight: 'bold' });
     out += table(14, 27, [{ title: 'REF', w: 9 }, { title: 'PART', w: 30 }, { title: 'QTY', w: 9, align: 'end' }, { title: 'L', w: 13, align: 'end' }, { title: 'W', w: 13, align: 'end' }, { title: 'T', w: 9, align: 'end' }, { title: '', w: 4 }, { title: 'MATERIAL', w: 52 }, { title: 'EDGING / NOTE', w: 160 }],
       rows.map(function (r) { return [r[0], r[1], r[2], r[3], r[4], r[5], '', r[6], r[7]]; }), { zebra: true, rowH: 3.75, size: 2.2, boldFirst: true });
@@ -1799,6 +1825,19 @@
   // Build, front to back: a flat-bar rim all round (rolled to the outline, the full depth), the
   // mirror behind a front lip, a square-tube frame (outline + a middle upright + cross bars), and
   // an MDF back.
+  // Laser-cut ring (Shane, 29 Dec 2026): `ring` {width 40, thickness 3, fromBack 10, item} = a flat ring following the outline,
+  // laser cut from 3 mm mild steel by an outside shop. It fits inside the flat bar, which is welded around its edge at 90
+  // degrees; its back face is `fromBack` in from the back edge of the bar and the MDF back sits in that recess, hiding the
+  // steel work. The tube frame is welded on its front. Front and back lips are then worked out, not typed. width 0 = no ring.
+  function ringOf_(s) {
+    var g = s.ring || {}, w = Number(g.width) || 0; if (!(w > 0)) return null;
+    var rim = s.rim, sec = s.section || {}, t = Number(g.thickness) || 3, fb = g.fromBack == null || g.fromBack === '' ? 10 : Number(g.fromBack);
+    var front = n2(rim.width - fb - t - s.tube.size - (Number(sec.gap) || 0) - s.mirror.thickness), back = n2(fb - s.backing.thickness);
+    if (back < 0) throw new Error('The back is ' + s.backing.thickness + ' thick, but the laser-cut ring is only ' + fb + ' in from the back of the flat bar');
+    if (front < 0) throw new Error('Mirror ' + s.mirror.thickness + ' + glue ' + (Number(sec.gap) || 0) + ' + tube ' + s.tube.size + ' + ring ' + t + ' + ' + fb + ' behind it do not fit in a ' + rim.width + ' deep flat bar: ' + n2(-front) + ' too much');
+    return { w: w, t: t, fromBack: fb, inset: rim.thickness, frontLip: front, backLip: back, item: g.item || 'Laser-cut steel ring - ' + t + 'mm' };
+  }
+  function n4_(v) { return Math.round(v * 1e4) / 1e4; }
   function archGeom(W, H, Rc, Rs) {
     var dy = Math.sqrt(Math.pow(Rc + Rs, 2) - Math.pow(W / 2, 2));
     if (!(dy > 0) || Rc - dy < -1e-6) throw new Error('These radii do not make an arch: the crown R' + Rc + ' and shoulders R' + Rs + ' do not meet on a ' + W + ' wide mirror');
@@ -1824,7 +1863,12 @@
     var W = s.width, H = s.height, a = s.arch, rim = s.rim, tb = s.tube, mr = s.mirror, bk = s.backing, sec = s.section || {};
     var Rc = a.crownRadius, Rs = a.shoulderRadius;
     var outer = archOutline(W, H, Rc, Rs, 0), mirO = archOutline(W, H, Rc, Rs, mr.inset), backO = archOutline(W, H, Rc, Rs, bk.inset), tubeO = archOutline(W, H, Rc, Rs, tb.inset);
-    var t = tb.size, inner = archOutline(W, H, Rc, Rs, tb.inset + t);
+    var t = tb.size, inner = archOutline(W, H, Rc, Rs, tb.inset + t), ring = ringOf_(s);
+    if (ring) {
+      sec = { frontLip: ring.frontLip, gap: sec.gap, backLip: ring.fromBack - bk.thickness + ring.t };       // the ring is part of what is behind the tube
+      ring.L = H - 2 * ring.inset; ring.W = W - 2 * ring.inset;
+      ring.outer = archOutline(W, H, Rc, Rs, ring.inset); ring.inner = archOutline(W, H, Rc, Rs, ring.inset + ring.w);
+    }
     var depth = rim.width, stack = (sec.frontLip || 0) + mr.thickness + (sec.gap || 0) + t + bk.thickness + (sec.backLip || 0);
     if (Math.abs(stack - depth) > 0.5) throw new Error('Front lip + mirror + glue + tube + back + back lip = ' + stack + ', but the rim is ' + depth + ' deep');
     var rows = tb.rows || 4, cols = tb.cols || 2;
@@ -1838,21 +1882,24 @@
     function part(name, qty, l, w, th, mat, note, unit) { parts.push({ name: name, qty: qty, length: n2(l), width: w, thickness: th, code: mat.code, material: mat.material, edge: '', edgeLen: 0, note: note || '', unit: unit }); }
     var steel = [];
     function bar(name, qty, len, mat, size, note) { var sz = String(size).split(' x ').map(Number); steel.push({ name: name, qty: qty, length: Math.round(len), code: mat.code, material: mat.material, w: sz[1] || sz[0], t: sz[0], note: note || '' }); }
-    bar('Rim (rolled to the outline)', 1, perimOf(outer), rim, rim.thickness + ' x ' + rim.width, 'flat bar, roll + weld to the arch');
-    bar('Tube frame outline', 1, perimOf(tubeO) - 4 * t, tb, t + ' x ' + t, 'bend to the arch, weld');
+    bar(ring ? 'Rim (around the ring)' : 'Rim (rolled to the outline)', 1, perimOf(outer), rim, rim.thickness + ' x ' + rim.width, ring ? 'flat bar, bend around the laser-cut ring, weld at 90°' : 'flat bar, roll + weld to the arch');
+    bar('Tube frame outline', 1, perimOf(tubeO) - 4 * t, tb, t + ' x ' + t, ring ? 'bend to the arch, weld onto the ring' : 'bend to the arch, weld');
     var crownY = archTop.cy - (Rc - tb.inset - t);                                         // underside of the tube at the crown
     bar('Upright (middle)', cols - 1, H - tb.inset - t - crownY, tb, t + ' x ' + t, 'bottom tube to the crown');
     bar('Cross bar', rows - 1, colW * cols + (cols - 1) * t, tb, t + ' x ' + t, 'between the frame sides');
     var M = CNC_MARGIN;
     part('Mirror', 1, H - 2 * mr.inset, W - 2 * mr.inset, mr.thickness, mr, 'cut to the arch (R' + (Rc - mr.inset) + ' / R' + (Rs + mr.inset) + '), polished edge; glued onto the tube frame');
     part('Back (CNC blank)', 1, H - 2 * bk.inset + M, W - 2 * bk.inset + M, bk.thickness, bk, 'CNC to the arch, ' + (W - 2 * bk.inset) + ' x ' + (H - 2 * bk.inset) + ' (+' + M + ' to clamp)');
-    var hw = (s.fittings && s.fittings.items || []).filter(function (x) { return x && x.name && x.qty; }).map(function (x, i) { return { code: 'H' + (i + 1), qty: x.qty, name: x.name }; });
+    var hw = (ring ? [{ name: ring.item, qty: 1 }] : []).concat(s.fittings && s.fittings.items || []).filter(function (x) { return x && x.name && x.qty; }).map(function (x, i) { return { code: 'H' + (i + 1), qty: x.qty, name: x.name }; });
+    // bought ready cut: on the cutting list for its size, costed as one hardware item; its two faces are sprayed with the frame
+    var bought = ring ? [['H1', 'Ring (laser cut)', 1, n2(ring.L), n2(ring.W), ring.t, ring.t + 'mm mild steel', ring.w + ' wide, cut by the laser cutters, see their sheet']] : [];
+    var finishOnly = ring ? [{ name: ring.item, as: rim.material, area: n4_(perimOf(archOutline(W, H, Rc, Rs, ring.inset + ring.w / 2)) * ring.w * 2 / 1e6) }] : [];
     var totals = totalsOf(parts);
     steel.forEach(function (b) { var tt = totals.filter(function (x) { return x.code === b.code; })[0]; if (!tt) totals.push(tt = { code: b.code, material: b.material, unit: 'm', amount: 0 }); tt.amount += b.qty * b.length / 1000; });
     totals.sort(function (x, y) { return x.code < y.code ? -1 : 1; });
     var den = pickScale(function (k) { return H * k <= 150 && W * k <= 80; });
     return { arch: true, scale: '1:' + den, k: 1 / den, materials: materialsOf([rim, tb, mr, bk]), W: W, H: H, Rc: Rc, Rs: Rs, depth: depth, t: t, rows: rows, cols: cols, colW: colW, rowHs: rowHs, Hin: Hin,
-      outer: outer, mirO: mirO, backO: backO, tubeO: tubeO, inner: inner, crownY: crownY, geom: archTop, parts: parts, steel: steel, hardware: hw, totals: totals,
+      outer: outer, mirO: mirO, backO: backO, tubeO: tubeO, inner: inner, crownY: crownY, geom: archTop, ring: ring, bought: bought, finishOnly: finishOnly, parts: parts, steel: steel, hardware: hw, totals: totals,
       overall: { width: W, depth: depth, height: H } };
   }
   var GOLD = '#c9a54a', GOLD_D = '#a8862f', GLASS = '#dfe7ea';
@@ -1870,6 +1917,7 @@
     }
     if (mode === 'tube') {
       var d = s.tube.inset, t = m.t * k, fw = (m.W - 2 * d) * k, fx = ox + d * k, by = oy + (m.H - d) * k;
+      if (m.ring) out += '<path d="' + pathOf(place(m.ring.outer, k, ox, oy), true) + ' ' + pathOf(place(m.ring.inner, k, ox, oy).reverse(), true) + '" fill="#c4c9cc" fill-rule="evenodd" stroke="#111" stroke-width="0.2"/>';
       out += '<path d="' + pathOf(place(m.tubeO, k, ox, oy), true) + ' ' + pathOf(place(m.inner, k, ox, oy).reverse(), true) + '" fill="#555" fill-rule="evenodd" stroke="#111" stroke-width="0.25"/>';
       var yTop = d + m.t, yy0 = yTop;
       for (var r = 0; r < m.rows - 1; r++) { yy0 += m.rowHs[r]; out += rect(fx + t, oy + yy0 * k, fw - 2 * t, t, 0.2, '#555'); yy0 += m.t; }
@@ -1880,7 +1928,7 @@
       var ys = [oy + d * k, oy + yTop * k], vs = [m.t];
       for (var q = 0; q < m.rows; q++) { ys.push(ys[ys.length - 1] + m.rowHs[q] * k); vs.push(m.rowHs[q]); ys.push(ys[ys.length - 1] + t); vs.push(m.t); }
       out += vChain(ys, vs, ox + W + 6, ox + W) + hChain([fx, fx + fw], [m.W - 2 * d], oy - 9, oy);
-      out += text(fx + fw / 2, by + 4, m.t + ' mm square tube, ' + (m.rows - 1) + ' cross bars, ' + (m.cols - 1) + ' upright', 1.7, { anchor: 'middle', fill: '#444' });
+      out += text(fx + fw / 2, by + 4, m.t + ' mm square tube, ' + (m.rows - 1) + ' cross bars, ' + (m.cols - 1) + ' upright' + (m.ring ? '; light = laser-cut ring behind it' : ''), 1.7, { anchor: 'middle', fill: '#444' });
       return out;
     }
     var din = s.mirror.inset;
@@ -1897,7 +1945,29 @@
     return out;
   }
   // section through the side, 1:1; (ox, oy) = front face, outer edge; depth runs right
+  // The same with the laser-cut ring: everything at its true distance from the outside.
+  function ringSection(s, m, ox, oy) {
+    var g = m.ring, rt = s.rim.thickness, D = m.depth, end = oy + 54, out = '', x = ox + g.frontLip, sec = s.section || {}, xs = [ox], vs = [];
+    function step(w) { if (!(w > 0)) return; xs.push(xs[xs.length - 1] + w); vs.push(n2(w)); }
+    out += rect(ox, oy, D, rt, 0.3, GOLD);
+    out += rect(x, oy + s.mirror.inset, s.mirror.thickness, end - oy - s.mirror.inset, 0.25, GLASS); var xm = x; x += s.mirror.thickness;
+    if (sec.gap) out += rect(x, oy + s.tube.inset, sec.gap, m.t, 0.15, '#f2e2a0');
+    x += Number(sec.gap) || 0;
+    out += rect(x, oy + s.tube.inset, m.t, m.t, 0.3, '#555'); var xt = x; x += m.t;
+    out += rect(x, oy + g.inset, g.t, g.w, 0.3, '#9aa3a8'); var xr = x; x += g.t;
+    out += rect(x, oy + s.backing.inset, s.backing.thickness, end - oy - s.backing.inset, 0.25, '#e9dcc7');
+    [g.frontLip, s.mirror.thickness, Number(sec.gap) || 0, m.t, g.t, s.backing.thickness, g.backLip].forEach(step);
+    out += hChain(xs, vs, oy - 4, oy) + hChain([ox, ox + D], [D], oy - 9, oy) + vChain([oy, oy + rt, oy + g.inset + g.w], [rt, g.w], ox + D + 5, ox + D);
+    out += hChain([ox + D - g.fromBack, ox + D], [g.fromBack], end + 4, end);
+    out += text(xm, end + 3.5, 'mirror', 1.7, { fill: '#444' }) + text(xt + m.t / 2, oy + s.tube.inset + m.t / 2 + 0.6, 'tube', 1.7, { anchor: 'middle', fill: '#fff' });
+    out += line(xr + g.t / 2, oy + g.inset + g.w - 4, ox + D + 8, oy + g.inset + g.w + 5, 0.15) + text(ox + D + 8.6, oy + g.inset + g.w + 5.6, 'laser-cut ring', 1.7, { fill: '#444' });
+    out += line(x + s.backing.thickness / 2, end - 4, ox + D + 8, end + 0.5, 0.15) + text(ox + D + 8.6, end + 1.1, 'back', 1.7, { fill: '#444' });
+    out += text(ox, end + 9.5, 'front on the left; flat bar ' + rt + ' x ' + D + ' around the ring, welded at 90°', 1.7, { fill: '#555' });
+    out += text(ox, end + 12.3, 'mirror glued onto the tube frame' + (sec.gap ? ' (' + sec.gap + ' glue)' : '') + (g.frontLip ? '' : ', flush with the front of the bar'), 1.7, { fill: '#555' });
+    return out;
+  }
   function archSection(s, m, ox, oy) {
+    if (m.ring) return ringSection(s, m, ox, oy);
     var k = 1, sec = s.section || {}, rt = s.rim.thickness, D = m.depth, out = '', x = ox, h = 34;
     out += rect(ox, oy, D, rt, 0.3, GOLD);                                                      // rim (seen in section along the edge)
     var y0 = oy + rt;
@@ -1934,7 +2004,7 @@
         var ka = m.k, Wa = m.W * ka, Ha = m.H * ka, sx = 30 + Wa + 26;
         return archView(s, m, 30, 30, 'front') + viewTitle(24, 30 + Ha + 14, 1, 'FRONT VIEW', m.scale) +
           rect(sx, 30, Math.max(m.depth * ka, 1), Ha, 0.3, GOLD) + hChain([sx, sx + m.depth * ka], [m.depth], 25, 30) + vChain([30, 30 + Ha], [m.H], sx + m.depth * ka + 5, sx + m.depth * ka) + viewTitle(sx - 6, 30 + Ha + 14, 2, 'SIDE', m.scale) +
-          archSection(s, m, sx + 30, 50) + viewTitle(sx + 24, 120, 3, 'SECTION', '1:1') +
+          archSection(s, m, sx + 30, 50) + viewTitle(sx + 24, m.ring ? 124 : 120, 3, 'SECTION', '1:1') +
           archIso(s, m, sx + 90, 26, 318 - sx - 90, 186) + viewTitle(sx + 90, 222, 4, '3D VIEW', 'not to scale');
       }
       var k = m.k, W = m.W * k, H = m.H * k, top = 104 - H;
@@ -1947,11 +2017,12 @@
     workshopViews: function (s, m) {
       if (m.arch) {
         var kb = m.k, Wb = m.W * kb, Hb = m.H * kb, x2 = 30 + Wb + 30, x3 = x2 + Wb + 34;
-        return archView(s, m, 30, 30, 'tube') + viewTitle(24, 30 + Hb + 14, 1, 'STEEL TUBE FRAME', m.scale) +
+        return archView(s, m, 30, 30, 'tube') + viewTitle(24, 30 + Hb + 14, 1, m.ring ? 'STEEL FRAME' : 'STEEL TUBE FRAME', m.scale) +
           archView(s, m, x2, 30, 'mirror') + viewTitle(x2 - 6, 30 + Hb + 14, 2, 'MIRROR', m.scale) +
-          archSection(s, m, x3, 50) + viewTitle(x3 - 6, 120, 3, 'SECTION', '1:1') +
+          archSection(s, m, x3, 50) + viewTitle(x3 - 6, m.ring ? 124 : 120, 3, 'SECTION', '1:1') +
+          (m.ring ? ['Laser-cut ring: ' + m.ring.t + ' mild steel, ' + n2(m.ring.W) + ' x ' + n2(m.ring.L) + ', ' + m.ring.w + ' wide (laser cutters\' sheet).', 'Weld it in the flat bar, back face ' + m.ring.fromBack + ' in from the back edge of the bar.', 'Tube frame on the front of the ring; the back closes the recess behind it.'].map(function (t, i) { return text(x3 - 6, 154 + 4 * i, t, 1.9, { fill: '#444' }); }).join('') : '') +
           text(x3 - 6, 140, 'Back: ' + s.backing.material + ' cut to the arch, ' + s.backing.inset + ' in from the outside.', 1.9, { fill: '#444' }) +
-          text(x3 - 6, 144, 'Rim: ' + s.rim.thickness + ' x ' + s.rim.width + ' flat bar rolled to the outline, ' + Math.round(perimOf(m.outer)) + ' long.', 1.9, { fill: '#444' }) +
+          text(x3 - 6, 144, 'Rim: ' + s.rim.thickness + ' x ' + s.rim.width + (m.ring ? ' flat bar bent around the ring, ' : ' flat bar rolled to the outline, ') + Math.round(perimOf(m.outer)) + ' long.', 1.9, { fill: '#444' }) +
           text(x3 - 6, 148, 'All outlines share the same centres (crown R' + m.Rc + ', shoulders R' + m.Rs + ').', 1.9, { fill: '#444' });
       }
       var k = m.k, H = m.H * k, top = 112 - H, x2 = 30 + m.W * k + 22, x3 = x2 + (m.W - 2 * m.bi) * k + 22;
@@ -3663,9 +3734,10 @@
       SCALE = m.scale;
       return { model: m, svgs: out };
     }
-    m.sheetCount = cutRows(m).length > CUT_FIT ? 3 : 2;
+    var more = cutRows(m).length > CUT_FIT; m.sheetCount = 2 + (more ? 1 : 0) + (m.ring ? 1 : 0);
     var svgs = [sheetClient(spec, m, tpl), sheetWorkshop(spec, m, tpl)];
-    if (m.sheetCount === 3) svgs.push(sheetCutMore(spec, m));
+    if (more) svgs.push(sheetCutMore(spec, m));
+    if (m.ring) svgs.push(sheetLaser(spec, m, m.sheetCount, m.sheetCount));
     return { model: m, svgs: svgs };
   }
 
