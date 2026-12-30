@@ -1030,7 +1030,7 @@
   // cutting list lines; long lists shrink to fit (down to 2.6 mm rows), the rest go on a third sheet
   var CUT_AVAIL = PAGE_H - M - (BAND_Y - 11) - 2.5, CUT_FIT = Math.floor(CUT_AVAIL / 2.6) - 1;
   function cutRows(m) {
-    return m.parts.map(function (p) { return [p.code, p.name, p.qty, p.length, p.width, p.thickness, p.material, p.edge || p.note || '']; })
+    return m.parts.map(function (p) { return [p.code, p.name, p.qty, p.length, p.width, p.thickness, p.material, p.layers > 1 && p.edge ? p.note + '; ' + p.edge : p.edge || p.note || '']; })
       .concat((m.steel || []).map(function (b) { return [b.code, b.name, b.qty, b.length, String(b.w || 25), String(b.t || 25), b.material, b.note || 'weld, grind'];})).concat(m.bought || []);
   }
   // A sheet to send to the laser cutters: the ring on its own, every size and radius they need.
@@ -2986,7 +2986,23 @@
   function planedTo(m, x) {                              // ", planed to 23 mm" for a material on the drawing, from its parts
     if (!planeable(x.material)) return '';
     var t = matThick(x.material), o = {}; (m.parts || []).forEach(function (p) { if (p.code === x.code && p.thickness > 0 && p.thickness < t - 0.01) o[p.thickness] = 1; });
-    var l = Object.keys(o).sort(function (a, b) { return a - b; }); return l.length ? ', planed to ' + l.join(' / ') + ' mm' : '';
+    var l = Object.keys(o).sort(function (a, b) { return a - b; }), g = {}; (m.parts || []).forEach(function (p) { if (p.code === x.code && p.layers > 1) g[p.thickness] = 1; });
+    var lam = Object.keys(g).sort(function (a, b) { return a - b; });
+    return (l.length ? ', planed to ' + l.join(' / ') + ' mm' : '') + (lam.length ? ', laminated to ' + lam.join(' / ') + ' mm' : '');
+  }
+  // Solid wood thicker than the size it is bought in is laminated (Shane, 30 Dec 2026: 46 mm legs in 25 mm oak): as many layers as it
+  // takes, glued up and planed down to the thickness typed. Turned parts keep their own rule (a glued blank, see roundBlank_ in index.html).
+  var MAX_LAYERS = 8;
+  function layersFor(name, th) { var t = matThick(name); return planeable(name) && th > t + 0.01 ? Math.ceil(th / t - 1e-9) : 1; }
+  function laminate(m) {                                 // marks the parts, says it on the cutting list, counts every layer in the material totals
+    (m.parts || []).forEach(function (p) {
+      if (p.unit === 'm') return;
+      var n = layersFor(p.material, Number(p.thickness)); if (n < 2) return;
+      var t = matThick(p.material); p.layers = n;
+      p.note = 'laminate ' + n + ' x ' + t + (n * t > p.thickness + 0.01 ? ', plane to ' + p.thickness : '') + (p.note ? '; ' + p.note : '');
+      var tt = (m.totals || []).filter(function (x) { return x.code === p.code && x.unit === 'm²'; })[0]; if (tt) tt.amount += (n - 1) * p.qty * p.length * p.width / 1e6;
+    });
+    return m;
   }
   function checkThickness(spec) {
     (function walk(o) {
@@ -2995,7 +3011,7 @@
       var th = Number(o.thickness);
       if (o.material != null && o.thickness != null && o.thickness !== '' && th > 0) {
         var t = matThick(o.material);
-        if (t != null && planeable(o.material) && th > t + 0.01) throw new Error(o.material + ' is bought ' + t + ' mm thick, so it can\'t be ' + th + ' mm. Pick a thicker size, or make it ' + t + ' or less.');
+        if (t != null && planeable(o.material) && layersFor(o.material, th) > MAX_LAYERS) throw new Error(th + ' mm in ' + o.material + ' would take ' + layersFor(o.material, th) + ' layers glued together. Check the thickness, or pick a thicker size.');
         if (t != null && !planeable(o.material) && Math.abs(t - th) > 0.01) throw new Error(o.material + ' is ' + t + ' mm thick, but its thickness is set to ' + th + '. Pick a ' + th + ' mm material, or use ' + t + '.');
       }
       Object.keys(o).forEach(function (k) { if (k !== 'revisions' && k !== 'parts' && k !== 'extraParts') walk(o[k]); });
@@ -3049,7 +3065,7 @@
       q.mat = mats[q.code];
       var mt = matThick(q.mat.material), md = Math.min(q.w, q.h, q.d);
       if (q.shape === 'profile') { var pr0 = profileRect(q.profile), ln0 = [q.w, q.h, q.d][{ x: 0, y: 1, z: 2 }[q.axis]]; md = Math.round(Math.min(ln0, pr0.a, pr0.b) * 10) / 10; }
-      if (mt != null && Math.abs(mt - md) > 0.01 && !(planeable(q.mat.material) && md < mt)) throw new Error(who + ': it is ' + md + ' thick, but ' + q.mat.material + ' is ' + mt + ' mm. Change the part to ' + mt + ', or give it a ' + md + ' mm material.');
+      if (mt != null && Math.abs(mt - md) > 0.01 && !(planeable(q.mat.material) && layersFor(q.mat.material, md) <= MAX_LAYERS)) throw new Error(who + ': it is ' + md + ' thick, but ' + q.mat.material + ' is ' + mt + ' mm. Change the part to ' + mt + ', or give it a ' + md + ' mm material.');
       q.lo = [q.x, q.y, q.z]; q.hi = [q.x + q.w, q.y + q.h, q.z + q.d];
       return q;
     });
@@ -3943,7 +3959,7 @@
     var tpl = TEMPLATES[spec.template];
     if (!tpl) throw new Error('Unknown template: ' + spec.template);
     var m = tpl.build(spec);
-    checkThickness(spec);
+    checkThickness(spec); laminate(m); (m.units || []).forEach(function (u) { laminate(u.m); });
     SCALE = m.scale;
     if (m.units) {   // a unit with another on top: the client sheet shows both, then one workshop sheet per unit
       m.sheetCount = 1 + m.units.length;
