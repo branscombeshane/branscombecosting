@@ -1279,7 +1279,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-30.5"></script>
+<script src="batten-drawings.js?v=2026-12-30.6"></script>
 <script src="batten-dxf.js?v=2026-12-29.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1377,7 +1377,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-30.5';
+  var BATTEN_VERSION = '2026-12-30.6';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -9547,7 +9547,7 @@
         { title:'Doors', fields:[['columns','Compartments, side by side','number'],['doorsPer','Doors per compartment, left to right (1 or 2; e.g. 2,2,2; blank = 1 each)','intlist'],['compWidths','Compartment widths, left to right (to the middle of each divider; blank = equal; e.g. 1100,1100,1200)','intlist'],['doorGap','Gap between doors (mm)','number'],['doorWidths','Door widths, left to right (blank = equal; e.g. 590,582,582,590)','intlist'],['topOverDoors','Top','select',{options:[['no','Doors cover the top edge (full overlay)'],['yes','Top runs over the doors']]}],['doorTopGap','Gap under the top (mm)','number',{show:function(s){ return s.topOverDoors==='yes' || s.topOverDoors===true; }}],['hingeSides','Hinge side per door, left to right (e.g. L,R,R,R; blank = outer doors outwards)','text']] },
         { title:'Drawers in place of doors', note:'Compartments with drawer faces next to compartments with doors. The faces are the door board. Face heights: leave the last one out and Batten works it out (363 for two drawers). Different per compartment: put a / between them (200,200 / 363).', opt:{ sw:{'drawers.counts':[],'boxBoard.own':'no'}, has:function(s){ return ((s.drawers||{}).counts||[]).some(Number); }, need:'Fill in the drawers per compartment. Until then every compartment has doors.' }, fields:[['drawers.counts','Drawers in each compartment, left to right (0 = doors; e.g. 0,2,2,0)','intlist'],
           ['drawers.heights','Face heights from the top (mm; blank = equal)','text'],['drawers.shelf','Between the drawers','select',{options:[['yes','Fixed shelf behind each gap'],['no','Nothing (open)']]}],
-          ].concat(OWN_MAT_('boxBoard', 'Drawer box', true, 'The cabinet\'s own 16 / 17 mm board, or Oak Veneer - 17mm', 'Another material (16 or 17 mm)')).concat([['drawers.item','Runner (blank = the longest that fits)','text'],['drawers.boxHeight','Box height (mm; blank = worked out)','text'],['drawers.boxLength','Box length (mm; blank = runner less 10)','number'],['drawers.raise','Box sits above the shelf / bottom (mm)','number'],['drawers.sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number'],
+          ].concat(OWN_MAT_('boxBoard', 'Drawer box', true, 'The cabinet\'s own 16 / 17 mm board, or Oak Veneer - 17mm', 'Another material (16 or 17 mm)')).concat([['drawers.item','Runner (blank = the longest that fits)','text'],['drawers.boxHeight','Box height (mm; blank = worked out)','text'],['drawers.boxLength','Drawer box length (only what fits the runner)','boxlen'],['drawers.raise','Box sits above the shelf / bottom (mm)','number'],['drawers.sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number'],
           ['drawers.pull','Drawers open with','select',{options:[['edge','Handle over the top edge (lip / concealed)'],['bar','Bar handle on the face'],['knob','Knob'],['pushToOpen','Push to open'],['none','None']]}],['drawers.handleItem','Drawer handle / knob / opener','text',{show:function(s){ return (s.drawers||{}).pull!=='none'; }}],
           ['drawers.handleLength','Handle width (mm)','number',{show:function(s){ var p=(s.drawers||{}).pull||'edge'; return p==='edge' || p==='bar'; }}],['drawers.fromTop','Handle / knob from the top of the face (mm)','number',{show:function(s){ var p=(s.drawers||{}).pull; return p==='bar' || p==='knob'; }}]]) },
         { title:'Door board', path:'doorBoard', fields: MAT_(EDGING_) },
@@ -9589,7 +9589,7 @@
         { title:'Drawer faces', path:'faces', fields: MAT_(EDGING_) },
         { title:'Drawer boxes', path:'drawerBox', fields: MAT_([['height','Box height (mm)','number']]) },
         { title:'Back', path:'back', fields: MAT_() },
-        { title:'Runners', path:'runners', fields:[['item','Runner','text'],['length','Runner length (mm; blank = longest that fits)','number'],['sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number']] }
+        { title:'Runners', path:'runners', fields:[['item','Runner','text'],['boxLength','Drawer box length (only what fits the runner)','boxlen'],['sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number']] }
       ]
     },
     pedestal: {
@@ -9603,7 +9603,7 @@
         { title:'Drawers (top to bottom)', drawers:true },
         { title:'Drawer faces', path:'frontBoard', fields: MAT_() },
         { title:'Drawer boxes', path:'drawerBox', fields: MAT_(EDGING_) },
-        { title:'Runners & knobs', fields:[['runners.item','Runner','text'],['runners.length','Runner length (mm)','number'],['runners.boxLength','Drawer box length (mm)','number'],['runners.sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number'],['runners.boxRaise','Box sits above rail/base (mm)','number'],['handles.item','Knob / handle','text'],['handles.fromTop','Knob from top of face (mm)','number']] },
+        { title:'Runners & knobs', fields:[['runners.item','Runner','text'],['runners.boxLength','Drawer box length (only what fits the runner)','boxlen'],['runners.sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number'],['runners.boxRaise','Box sits above rail/base (mm)','number'],['handles.item','Knob / handle','text'],['handles.fromTop','Knob from top of face (mm)','number']] },
         { title:'Stone top', path:'stoneTop', fields: MAT_([['notchClearance','Notch clearance round the legs (mm)','number']]) }
       ]
     },
@@ -9634,7 +9634,7 @@
         { title:'Wavy bottom edge', path:'wave', opt:{ sw:{'wave.depth':0}, need:'Fill in the wave depth. Until then the edge is straight.' }, fields:[['shape','Wave shape','select',{options:[['','Even curve, up and down'],['rounds','Rounds with tighter gaps between them']]}],['depth','Wave depth (mm)','number'],['pitch','Wave width, about (mm)','number'],['gapRadius','Radius of the gaps (mm; empty = worked out)','number',{show:function(s){ return (s.wave||{}).shape==='rounds'; }}],['cornerFlat','Flat at each corner, front and back (mm)','number'],['cornerFlatSide','Flat at each corner, sides (mm; empty = same)','number']] },
         { title:'Drawers', fields:[['drawers.count','Number of drawers','number'],['drawers.box.code','Box ref','text'],['drawers.box.thickness','Box board thickness (mm)','number'],['drawers.box.material','Box material','text'],['drawers.box.height','Box height (mm)','number'],['drawers.box.raise','Box sits above the bottom of the rails (mm)','number'],['drawers.box.colour','Box colour','text'],['drawers.box.finish','Box finish','text']] },
         { title:'Drawer faces (the front)', path:'faces', fields: MAT_([['gap','Gap between faces (mm)','number'],['topGap','Gap under the top (mm)','number']]) },
-        { title:'Runners', path:'runners', fields:[['item','Runner','text'],['boxLength','Drawer box length (mm)','number'],['sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number']] }
+        { title:'Runners', path:'runners', fields:[['item','Runner','text'],['boxLength','Drawer box length (only what fits the runner)','boxlen'],['sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number']] }
       ]
     },
     chair: {
@@ -9946,8 +9946,28 @@
   }
   function refreshRing_(){ var el=document.getElementById('dsg-ring-m2'); if(el){ var h=ringNote_(); if(el.innerHTML!==h) el.innerHTML=h; } }
   function runnerMm_(name){ var m=/(\d{3})\s*mm/i.exec(String(name||'')); return m ? Number(m[1]) : null; }
-  // the drawer boxes follow the runner: 350 mm runner = 340 mm box where the design asks for a box length
-  function setRunnerLength_(s, mm){ if(!mm || !s.runners) return; if('length' in s.runners) s.runners.length=mm; if('boxLength' in s.runners) s.runners.boxLength=mm-10; }
+  // The drawer boxes follow the runner: 350 mm runner = 340 mm box, never typed (Shane, 30 Dec 2026: "only allow a size that fits the
+  // blum runner"). The box length is a list of what fits this piece; picking one picks its runner from the rate card, and the other way round.
+  function runnerLen_(s){ var o=s.template==='carcass' ? s.drawers : s.runners; return !o ? null : (s.template==='carcass' ? 0 : Number(o.length)||0) || runnerMm_(o.item) || (Number(o.boxLength)>0 && s.template!=='carcass' ? Number(o.boxLength)+10 : null); }
+  function setRunnerLength_(s, mm){ if(!s.runners) return; s.runners.length=mm||''; s.runners.boxLength=mm ? mm-10 : ''; }
+  function runnerRates_(){ return hwPool_().filter(function(r){ return HW_KINDS_.runner[0].test(r.name) && runnerMm_(r.name); }); }
+  function pickRunner_(s, mm){
+    var c=s.template==='carcass', o=c ? s.drawers : s.runners, was=String(o.item||'').trim(), bare=function(n){ return normalize(String(n).replace(/\d{3}(?=\s*mm)/i,'')); };
+    if(!mm) o.item=c ? '' : 'Blum undermount soft-close runner';
+    else { var fit=runnerRates_().filter(function(r){ return runnerMm_(r.name)===mm; }), same=fit.filter(function(r){ return bare(r.name)===bare(was); })[0];
+      o.item=same ? same.name : fit.length ? fit[0].name : 'Blum undermount soft-close runner, '+mm+' mm'; }
+    if(c) o.boxLength=''; else setRunnerLength_(s, mm);
+  }
+  function boxLenHtml_(s){
+    var x={ list:[], auto:null }, now=runnerLen_(s), have=runnerRates_().map(function(r){ return runnerMm_(r.name); }), blank=s.template==='carcass' || s.template==='chest', h='', seen=false;
+    try{ x=window.BattenDrawings.boxLengths(s, have.concat(now||[])); }catch(e){}
+    var opt=function(L, words){ if(L===now) seen=true; return '<option value="'+(L||'')+'"'+((L||null)===(now||null)?' selected':'')+'>'+words+'</option>'; };
+    if(blank || !now) h+=opt(null, 'Longest that fits'+(x.auto ? ' ('+x.auto.box+' mm, '+x.auto.runner+' runner'+(have.length && have.indexOf(x.auto.runner)===-1 ? ', not on the rate card' : '')+')' : ''));
+    x.list.forEach(function(r){ if(r.fits || r.runner===now) h+=opt(r.runner, r.box+' mm ('+r.runner+' runner'+(have.length && have.indexOf(r.runner)===-1 ? ', not on the rate card' : '')+(r.fits ? '' : ': does not fit')+')'); });
+    if(now && !seen) h+=opt(now, (now-10)+' mm ('+now+' runner)');
+    return h;
+  }
+  function refreshBoxLen_(){ var el=document.querySelector('#dsg-form [data-boxlen]'); if(!el || !design_) return; var h=boxLenHtml_(design_.spec); if(el.dataset.was!==h){ el.dataset.was=h; el.innerHTML=h; } }
   // names the design uses that are not rate card materials (only what is really drawn: hidden options don't count)
   function designOffCard_(data){
     var out=[]; (data.materials||[]).forEach(function(m){ if(!isStone_(m.description) && !matRate_(m.description, m.unitHint==='m'?'edging':'material') && out.indexOf(m.description)===-1) out.push(m.description); });
@@ -9963,6 +9983,7 @@
   }
   function refreshComps_(){ document.querySelectorAll('#dsg-form [data-comps]').forEach(function(el){ var h=compsHtml_(el.dataset.comps, getPath_(design_.spec, el.dataset.comps)); if(el.innerHTML!==h) el.innerHTML=h; }); }
   function fieldHtml_(path, label, type, value, opts){
+    if(type==='boxlen') return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span><select data-boxlen="'+esc(path)+'" data-type="boxlen">'+boxLenHtml_(design_.spec)+'</select></label>';
     if(type==='comps') return '<div class="field dsg-field"><span class="label">'+esc(label)+'</span><div data-comps="'+esc(path)+'">'+compsHtml_(path, value)+'</div></div>';
     var v = type==='intlist' ? (value||[]).join(',') : (value==null?'':value);
     if(type==='select') return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span><select data-path="'+esc(path)+'" data-type="select">'+
@@ -10080,7 +10101,13 @@
         cb.innerHTML=compsHtml_(cb.dataset.comps, getPath_(s, cb.dataset.comps)); var bk=cb.querySelector('[data-comp="'+was+'"]'); if(bk) bk.focus({ preventScroll:true });
         return;
       }
+      if(el.dataset.boxlen){                                           // a box length picked: its runner goes with it
+        pickRunner_(s, Number(el.value)||null); var fsb=formEl.scrollTop, pb=el.dataset.boxlen; markDesignDirty_(); renderDesignEditor_(); var fb=document.getElementById('dsg-form'); if(fb) fb.scrollTop=fsb;
+        var sb=document.querySelector('#dsg-form [data-boxlen="'+pb+'"]'); if(sb) try{ sb.focus({ preventScroll:true }); }catch(x){}
+        return;
+      }
       if(el.dataset.type==='number' || el.dataset.type==='intlist') refreshComps_();
+      refreshBoxLen_();                                                // the depth or a board may have changed what fits
       refreshRing_();      // the number of compartments may have changed
       if(el.dataset.type==='text' && /(^|\.)material$/.test(el.dataset.path||'')){
         if(tidyRefs_(s, t, el.dataset.path)){ var fs1=formEl.scrollTop; designDirty_=true; renderDesignEditor_(); var f4=document.getElementById('dsg-form'); if(f4) f4.scrollTop=fs1; return; }
@@ -10088,12 +10115,9 @@
         if((cEl && (cEl.tagName==='SELECT' ? cEl.dataset.colour : 'text') !== colourKind_(el.value))){ var fs0=formEl.scrollTop; renderDesignEditor_(); var f3=document.getElementById('dsg-form'); if(f3) f3.scrollTop=fs0; }
         return;
       }
-      var lenTyped=el.dataset.path==='runners.length' && runnerMm_((s.runners||{}).item) && Number(el.value)>0;
-      if(el.dataset.hw || lenTyped){                                     // runner and length stay together, whichever is changed
+      if(el.dataset.hw){                                               // the box length follows the runner
         var fsh=formEl.scrollTop, foc=el.dataset.path;
-        if(el.dataset.hw==='runner') setRunnerLength_(s, runnerMm_(el.value));
-        if(lenTyped) setRunnerLength_(s, Number(el.value));
-        if(lenTyped) s.runners.item=s.runners.item.replace(/\d{3}(?=\s*mm)/i, String(Number(el.value)));
+        if(el.dataset.hw==='runner' && s.template!=='carcass') setRunnerLength_(s, runnerMm_(el.value));
         designDirty_=true; renderDesignEditor_(); var fh=document.getElementById('dsg-form'); if(fh) fh.scrollTop=fsh;
         var hs=document.querySelector('#dsg-form [data-path="'+foc+'"]'); if(hs && el.dataset.hw) try{ hs.focus({ preventScroll:true }); }catch(x){}
         return;

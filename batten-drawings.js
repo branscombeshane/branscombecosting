@@ -99,6 +99,31 @@
     var bIn = n2(2 * (gap + bt));
     return 'Drawer boxes: ' + bt + ' mm, ' + gap + ' clear each side, so the inside = the opening less ' + bIn + (bIn < BLUM_IN || bIn > BLUM_IN + 1.5 ? ' (CHECK: Blum needs ' + BLUM_IN + ')' : ' (Blum: never more, at most 1.5 less)') + '. The bottom sits ' + BLUM_UNDER + ' up from the underside of the sides, to clear the runners; front and back stand on it.';
   }
+  // The box's length always follows the runner: runner less 10 (Shane, 30 Dec 2026: "only allow a size that fits the blum runner"), so a
+  // typed boxLength is ignored. The runner = the length picked, else the one in its name, else the longest that fits. It needs its own
+  // length + 3 inside. `e.runner` marks an error about the runner's length, for boxLengths().
+  var RUNNERS = [600, 550, 500, 450, 400, 350, 300, 250];
+  function runnerFor_(item, len, box, depth) {
+    var err = function (t) { var e = new Error(t); e.runner = true; return e; }, L = Number(len) || Number((/(\d{3})\s*mm/i.exec(String(item || '')) || [])[1]) || 0;
+    if (!L && RUNNERS.indexOf(Number(box) + 10) !== -1) L = Number(box) + 10;
+    if (!L) L = RUNNERS.filter(function (x) { return x <= depth - 20; })[0] || 0;
+    if (!L) throw err('Drawers: no standard runner fits in the ' + n2(depth) + ' inside depth');
+    if (L > depth - 3) throw err('Drawers: a ' + L + ' mm runner does not fit in the ' + n2(depth) + ' inside depth: choose a shorter one');
+    return { runner: L, boxL: L - 10 };
+  }
+  function runnerName_(item, L) { var t = String(item || '').trim() || 'Blum undermount soft-close runner'; return /\d{3}\s*mm/i.test(t) ? t.replace(/\d{3}(?=\s*mm)/i, L) : t + ', ' + L + ' mm'; }
+  // The box lengths this piece can have, for the design screen: [{runner, box, fits}], and the one it gets when none is picked.
+  function boxLengths(spec, more) {
+    var tpl = TEMPLATES[spec.template], put = function (L) {
+      var s = JSON.parse(JSON.stringify(spec)), o = s.template === 'carcass' ? (s.drawers = s.drawers || {}) : (s.runners = s.runners || {});
+      o.item = L ? 'Runner ' + L + ' mm' : ''; o.boxLength = ''; if (s.template !== 'carcass') o.length = L || '';
+      return s;
+    };
+    var all = RUNNERS.concat((more || []).filter(function (L) { return L > 0 && RUNNERS.indexOf(L) === -1; })).sort(function (a, b) { return a - b; });
+    var list = all.map(function (L) { var fits = true; try { tpl.build(put(L)); } catch (e) { fits = !e.runner; } return { runner: L, box: L - 10, fits: fits }; }), auto = null;
+    try { var m = tpl.build(put(0)); if (m.units) m = m.units[0].m; var r = m.drw ? m.drw.runner : m.runner; if (r) auto = { runner: r, box: r - 10 }; } catch (e) { /* the drawing says what is wrong */ }
+    return { list: list, auto: auto };
+  }
   function buildDrawers_(s, c) {
     var v = s.drawers || {}, ct = (typeof v.counts === 'string' ? v.counts.split(/[,\s]+/).filter(Boolean) : (v.counts || [])).map(function (x) { return Math.max(0, Math.round(Number(x) || 0)); });
     if (!ct.some(Boolean)) return null;
@@ -107,11 +132,8 @@
     if (c.tier) throw new Error('Drawers in a compartment: not together with lower doors');
     if (c.ins) throw new Error('Drawers in place of doors: not together with the hanging space / inside drawers layout');
     var q = ct.filter(Boolean).length, hOf = perComp_(v.heights, q, 'the face heights'), bOf = perComp_(v.boxHeight, q, 'the box heights');
-    var raise = num(v.raise, 15), bt = c.bt, side = boxGap_(bt, v.sideGap), shelf = !(v.shelf === false || v.shelf === 'no'), name = String(v.item || '').trim(), mm = (/(\d{3})\s*mm/i.exec(name) || [])[1], runner = Number(mm) || 0;
-    if (!runner) for (var L = 600; L >= 250; L -= 50) if (L <= c.Din - 20) { runner = L; break; }
-    if (!runner || runner > c.Din - 3) throw new Error('Drawers: ' + (runner ? 'a ' + runner + ' mm runner does not fit' : 'no standard runner fits') + ' in the ' + n2(c.Din) + ' inside depth' + (runner ? ': choose a shorter one' : ''));
-    var boxL = num(v.boxLength, runner - 10), pull = v.pull || 'edge', j = 0;
-    if (boxL > c.Din - 3) throw new Error('Drawers: boxes ' + boxL + ' long do not fit in the ' + n2(c.Din) + ' inside depth');
+    var raise = num(v.raise, 15), bt = c.bt, side = boxGap_(bt, v.sideGap), shelf = !(v.shelf === false || v.shelf === 'no'), name = String(v.item || '').trim(), rf = runnerFor_(name, 0, v.boxLength, c.Din), runner = rf.runner;
+    var boxL = rf.boxL, pull = v.pull || 'edge', j = 0;
     var out = { runner: runner, runnerName: name || 'Blum undermount soft-close runner, ' + runner + ' mm (pair)', boxL: boxL, bt: bt, raise: raise, side: side, shelf: shelf, pull: pull, total: 0,
       handleName: String(v.handleItem || '').trim() || { edge: 'Lip handle', bar: 'Bar handle', knob: 'Knob', pushToOpen: 'Push to open (drawer)' }[pull] || '', handleL: num(v.handleLength, 200), fromTop: num(v.fromTop, pull === 'knob' ? 60 : 40), cols: [] };
     for (var i = 0; i < c.nc; i++) {
@@ -336,9 +358,7 @@
         var drRows = {}; ins.bays.forEach(function (b) { drRows[b] = (drRows[b] || 0) + 1; });
         Object.keys(drRows).forEach(function (b) { part('Fixed shelf', drRows[b], Number(b), Din, Ti, ibd, 'front', Number(b), 'under the drawers'); });
         // drawers behind the doors: Blum undermount; on each carcass side the runner sits on a packer (carcass board) so the box clears the hinges
-        var runner = 0; for (var L2 = 600; L2 >= 250; L2 -= 50) if (L2 <= Din - 20) { runner = L2; break; }
-        if (!runner) throw new Error('No standard runner fits a drawer ' + Math.round(Din) + ' deep inside');
-        var boxH = Math.max(60, Math.floor((ins.drw - 50) / 5) * 5), bt = Number(bxb.thickness), gap = boxGap_(bt), boxL = runner - 10;
+        var runner = runnerFor_('', 0, 0, Din).runner, boxH = Math.max(60, Math.floor((ins.drw - 50) / 5) * 5), bt = Number(bxb.thickness), gap = boxGap_(bt), boxL = runner - 10;
         ins.runner = runner; ins.boxL = boxL; ins.boxH = boxH; ins.gap = gap; ins.bt = bt; ins.boxes = [];
         ins.bays.forEach(function (b, i) {
           var pl = i === 0 ? Ti : 0, pr = i === ins.bays.length - 1 ? Ti : 0;
@@ -1465,7 +1485,7 @@
       openings.push({ top: oTop, height: oBot - oTop });
     }
     var bt = Number(db.thickness), clr = boxGap_(bt, s.runners.sideGap), boxW = inner - 2 * clr, boxIn = boxW - 2 * bt;
-    var boxLen = s.runners.boxLength || s.runners.length, raise = s.runners.boxRaise == null ? 10 : s.runners.boxRaise;   // boxes sit 10 mm above the rail / base
+    var rnf = runnerFor_(s.runners.item, s.runners.length, s.runners.boxLength, Din), boxLen = rnf.boxL, raise = s.runners.boxRaise == null ? 10 : s.runners.boxRaise;   // boxes sit 10 mm above the rail / base
     var boxes = s.drawers.map(function (d, i) { return { height: d.boxHeight, top: openings[i].top + openings[i].height - raise - d.boxHeight }; });
     var slotFrom = S, slotLen = ch;
     var parts = [];
@@ -1489,7 +1509,7 @@
     part('Leg', 4, H, L, L, s.legs, '', 0, { note: 'Ø' + L + ', slot ' + T + ' x ' + L / 2 + ' deep x ' + slotLen + ', from ' + slotFrom + ' below the top', unit: 'm' });
     var notchR = L / 2 + (s.stoneTop.notchClearance == null ? 1 : s.stoneTop.notchClearance);
     part('Stone top', 1, cw, sideLen, S, s.stoneTop, '', 0, { note: '4 corner notches R' + notchR + ' round the legs' });
-    var hw = [{ code: 'H1', qty: n, name: s.runners.item + ' (pair)' }, { code: 'H2', qty: n, name: s.handles.item }];
+    var hw = [{ code: 'H1', qty: n, name: runnerName_(s.runners.item, rnf.runner) + ' (pair)' }, { code: 'H2', qty: n, name: s.handles.item }];
     var totals = {}, edging = 0;
     parts.forEach(function (p) {
       var u = p.unit || 'm²';
@@ -2330,11 +2350,10 @@
     var T = tp.thickness, A = ap.height, ta = ap.thickness, n = dr.count, g = fc.gap, tg = fc.topGap, d = lg.diameter, rt = rl.thickness;
     var faceH = A - tg, fw = (W - (n - 1) * g) / n, legH = H - T, inner = W - 2 * (ta + d + rt), bay = (inner - (n - 1) * rt) / n;
     var depth0 = (s.wave || {}).depth || 0, rh = A - depth0, frameIn = D - 2 * ta;
-    var depthIn = D - 2 * ta, railLen = frameIn, bt = Number(dr.box.thickness), clr = boxGap_(bt, rn.sideGap), boxW = bay - 2 * clr, boxIn = boxW - 2 * bt, boxLen = rn.boxLength;
+    var depthIn = D - 2 * ta, railLen = frameIn, bt = Number(dr.box.thickness), clr = boxGap_(bt, rn.sideGap), boxW = bay - 2 * clr, boxIn = boxW - 2 * bt, rnf = runnerFor_(rn.item, rn.length, rn.boxLength, depthIn - rt), boxLen = rnf.boxL;
     var depth = wv.depth || 0, pitch = wv.pitch || 90, flat = wv.cornerFlat == null ? ta : wv.cornerFlat, flatS = Number(wv.cornerFlatSide) > 0 ? Number(wv.cornerFlatSide) : flat, gapR = 0;
     if (n < 1) throw new Error('A desk needs at least 1 drawer');
     if (boxW < 100) throw new Error('The drawer bays are only ' + Math.round(bay) + ' wide: fewer drawers or a wider desk');
-    if (boxLen > depthIn - rt) throw new Error('Drawer boxes ' + boxLen + ' long do not fit the ' + depthIn + ' inside depth');
     if (dr.box.height + (dr.box.raise || 0) > rh) throw new Error('Drawer boxes ' + dr.box.height + ' high (+' + (dr.box.raise || 0) + ' above the rail bottom) do not fit the ' + rh + ' high frame');
     if (D - 2 * (ta + d + rt) < 50) throw new Error('The desk is too shallow for the legs and blocks');
     if (legH <= A) throw new Error('The height is less than the top and the aprons');
@@ -2362,7 +2381,7 @@
     part('Drawer box side', 2 * n, boxLen, dr.box.height, bt, dr.box);
     part('Drawer box front/back', 2 * n, n2(boxIn), boxFrontH_(dr.box.height, bb.thickness), bt, dr.box, 'stands on the bottom');
     part('Drawer bottom', n, n2(boxIn), boxLen, bb.thickness, bb, 'between the sides, ' + BLUM_UNDER + ' up from their underside');
-    var hw = [{ code: 'H1', qty: n, name: rn.item + ' (pair)' }];
+    var hw = [{ code: 'H1', qty: n, name: runnerName_(rn.item, rnf.runner) + ' (pair)' }];
     if (s.handles && s.handles.item && s.handles.qty) hw.push({ code: 'H2', qty: s.handles.qty * n, name: s.handles.item });
     var den = pickScale(function (k) { return W * k <= 132 && H * k <= 78 && D * k <= 62; });
     return { scale: '1:' + den, k: 1 / den, materials: materialsOf([tp, fc, ap, lg, rl, dr.box, bb]), W: W, D: D, H: H, T: T, A: A, ta: ta, n: n, g: g, tg: tg, d: d, rt: rt,
@@ -3558,10 +3577,7 @@
     }
     var lowBot = H - T - tg - rows * fh - (rows - 1) * ch, yB = lowBot + (s.bottomAbove == null ? 47.5 : Number(s.bottomAbove));   // bottom panel underside
     var inD = D - fT - B, rl = s.runners || {}, sc = boxGap_(bt, rl.sideGap), boxH = Number(bx.height) || 150;
-    var runner = Number(rl.length) || 0;
-    if (!runner) { for (var L = 600; L >= 250; L -= 50) if (L <= inD - 20) { runner = L; break; } }
-    if (!runner || runner > inD - 10) throw new Error('No standard runner fits a drawer ' + Math.round(inD) + ' deep inside');
-    var boxL = runner - 10;
+    var rnf = runnerFor_(rl.item, rl.length, rl.boxLength, inD), runner = rnf.runner, boxL = rnf.boxL;
     if (boxH > fh - 20) throw new Error('The drawer boxes (' + boxH + ' high) are too tall for ' + Math.round(fh) + ' high faces');
     // each box sits on its runner 10 above what is under it (the rail below the row, or the bottom panel for the
     // last row), like the pedestal's (Shane, 15 Dec 2026: the top box was drawn floating, centred on its face)
@@ -3595,7 +3611,7 @@
       part('Drawer box front / back', 2 * q, w - 2 * bt, boxFrontH_(boxH, B > BOX_MAX ? bt : B), bt, bx, 'top', 2 * q * (w - 2 * bt), 'sits on the bottom');
       part('Drawer bottom', q, w - 2 * bt, boxL, B > BOX_MAX ? bt : B, B > BOX_MAX ? bx : bk, '', 0, 'between the sides, ' + BLUM_UNDER + ' up from their underside');
     });
-    var hw = [{ code: 'H1', qty: n, name: (/\d{3}\s*mm/i.test(rl.item || '') ? rl.item.replace(/\d{3}(?=\s*mm)/i, runner) : (rl.item || 'Blum undermount soft-close runner') + ', ' + runner + ' mm') + ' (pair)' }];
+    var hw = [{ code: 'H1', qty: n, name: runnerName_(rl.item, runner) + ' (pair)' }];
     var totals = totalsOf(parts), edging = {};
     parts.forEach(function (p) { if (!p.edgeLen) return; var m0 = [sh, bd, fc, bx].filter(function (x) { return x.code === p.code && x.edging; })[0]; if (m0) { var ec = m0.edgingCode || 'E1'; edging[ec] = edging[ec] || { code: ec, material: m0.edging, unit: 'm', amount: 0 }; edging[ec].amount += p.edgeLen / 1000; } });
     Object.keys(edging).forEach(function (k) { totals.push(edging[k]); });
@@ -4193,6 +4209,6 @@
     return { model: m, svgs: svgs };
   }
 
-  var api = { buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, planeable: planeable, isStone: isStone, expandFamily: expandFamily, cutParts: cutParts, arcBulge: arcBulge_, shapePts: shapePts_, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
+  var api = { boxLengths: boxLengths, buildCarcass: buildCarcass, buildPedestal: buildPedestal, buildTable: buildTable, buildMirror: buildMirror, buildDesk: buildDesk, buildChair: buildChair, buildFreeform: buildFreeform, buildParts: buildParts, buildChest: buildChest, chestShell: chestShell, armBand: armBand, renderSheet: function (spec, m, r, opts) { LOGO = (opts && opts.logo) || ''; return renderSheet(spec, m, r); }, matThick: matThick, planeable: planeable, isStone: isStone, expandFamily: expandFamily, cutParts: cutParts, arcBulge: arcBulge_, shapePts: shapePts_, families: Object.keys(FAMILIES), sheets: sheets, split: split, templates: Object.keys(TEMPLATES) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BattenDrawings = api;
 })(this);
