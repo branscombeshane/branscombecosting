@@ -82,12 +82,14 @@
   // boxLength (blank = runner - 10), pull edge | bar | knob | pushToOpen | none, handleItem, handleLength, fromTop }
   // Blum undermount (Tandem, sides up to 16): the INSIDE of the box = the opening less 42, whatever the sides are made of, and 13 clear
   // under the box's bottom for the runner. So the clearance each side is 21 less the side's thickness (Shane, 30 Dec 2026, R14: 23 mm sides).
-  // Every drawer box is made of 17 mm board (Shane, 30 Dec 2026: "Drawer boxes will always be made with 17mm material"), in every
-  // template, so 4 clear each side. A cabinet uses its own 17 mm board where it has one (inside, doors, carcass), else BOX_STD.
+  // Every drawer box is made of 16 or 17 mm board, never thicker (Shane, 30 Dec 2026: "16mm/17mm is fine for drawer boxes ... 23mm will
+  // never be used"), in every template: 5 or 4 clear each side. A cabinet uses its own 16 / 17 mm board where it has one (inside, doors,
+  // carcass), else BOX_STD.
   // An older design's runners.sideClearance (5) is ignored; `sideGap` is only for a runner that is not a Blum one.
-  var BLUM_IN = 42, BLUM_UNDER = 13, BOX_T = 17, BOX_STD = { material: 'Oak Veneer - 17mm', thickness: BOX_T, edging: 'Oak Veneer Edging' };
+  var BLUM_IN = 42, BLUM_UNDER = 13, BOX_MAX = 17, BOX_STD = { material: 'Oak Veneer - 17mm', thickness: 17, edging: 'Oak Veneer Edging' };
+  function boxBoardOk_(t) { return Number(t) === 16 || Number(t) === 17; }
   function boxGap_(bt, typed) {
-    if (Number(bt) !== BOX_T) throw new Error('Drawer boxes are always made of ' + BOX_T + ' mm board; this one is ' + (bt || 'not filled in') + (bt ? ' mm' : '') + '. Pick a ' + BOX_T + ' mm material for the drawer boxes');
+    if (!boxBoardOk_(bt)) throw new Error('Drawer boxes are made of 16 or 17 mm board; this one is ' + (bt || 'not filled in') + (bt ? ' mm' : '') + '. Pick a 16 or 17 mm material for the drawer boxes');
     var g = typed === '' || typed == null || isNaN(Number(typed)) ? n2(BLUM_IN / 2 - bt) : Number(typed);
     if (!(g >= 1)) throw new Error('Drawers: the box needs some clearance each side (blank = right for the Blum runners)');
     return g;
@@ -305,13 +307,13 @@
       ins.cuts = cuts2; ins.bays = []; var lft = T;
       cuts2.forEach(function (cx) { ins.bays.push(n2(cx - Ti / 2 - lft)); lft = cx + Ti / 2; }); ins.bays.push(n2(W - T - lft));
     }
-    // The boxes (drawers in place of doors, and those behind the doors): their own 17 mm board (s.boxBoard), else a 17 mm board the
+    // The boxes (drawers in place of doors, and those behind the doors): their own board (s.boxBoard), else a 16 / 17 mm board the
     // cabinet already has, else the standard one with a ref of its own (its colour and finish are kept on s.boxBoard).
     var more = [ownBoardOn_(s, 'innerBoard') ? ibd : null, shelfBoardOn_(s) ? sbd : null, fcb].filter(Boolean);
     if (ownBoardOn_(s, 'boxBoard')) bxb = ownBoardRef_(s, 'boxBoard', more);
-    else bxb = [ibd, db, s.board].filter(function (x) { return Number(x.thickness) === BOX_T && !/\bsolid\b/i.test(String(x.material || '')); })[0] ||
-      ownBoardRef_({ board: s.board, doorBoard: s.doorBoard, slats: s.slats, back: s.back, base: s.base, topWrap: s.topWrap, boxBoard: { code: (s.boxBoard || {}).code || '', material: BOX_STD.material, thickness: BOX_T, edging: BOX_STD.edging, colour: (s.boxBoard || {}).colour || '', finish: (s.boxBoard || {}).finish || '' } }, 'boxBoard', more);
-    var bxBot = B > BOX_T ? bxb : s.back, Bb = B > BOX_T ? BOX_T : B;      // the bottoms: the back's board, unless that is too thick
+    else bxb = [ibd, db, s.board].filter(function (x) { return boxBoardOk_(x.thickness) && !/\bsolid\b/i.test(String(x.material || '')); })[0] ||
+      ownBoardRef_({ board: s.board, doorBoard: s.doorBoard, slats: s.slats, back: s.back, base: s.base, topWrap: s.topWrap, boxBoard: { code: (s.boxBoard || {}).code || '', material: BOX_STD.material, thickness: BOX_STD.thickness, edging: BOX_STD.edging, colour: (s.boxBoard || {}).colour || '', finish: (s.boxBoard || {}).finish || '' } }, 'boxBoard', more);
+    var bxBot = B > BOX_MAX ? bxb : s.back, Bb = B > BOX_MAX ? Number(bxb.thickness) : B;      // the bottoms: the back's board, unless that is too thick
     var drw = buildDrawers_(s, { bt: Number(bxb.thickness), nc: nc, tier: tier, ins: ins, Din: Din, Ti: Ti, T: T, H: H, g: g, doorH: doorH, topOver: topOver, dGap: dGap, doors: doors, bays: bays, firstDoor: firstDoor }) || undefined;
     var isD = function (i) { return !!(drw && drw.cols[doorComp[i]]); }, nDoors = doors.filter(function (d, i) { return !isD(i); }).length;
     if (drw) slatDoors.forEach(function (x) { if (isD(x - 1)) throw new Error('Slatted doors: number ' + x + ' is the compartment with drawers. Count every compartment from the left, those with drawers too' + (nDoors ? ' (the doors are ' + doors.map(function (d, i) { return isD(i) ? 0 : i + 1; }).filter(Boolean).join(', ') + ')' : '')); });
@@ -3590,8 +3592,8 @@
     part('Drawer box side', 2 * n, boxL, boxH, bt, bx, 'top', 2 * n * boxL, 'Blum undermount ' + runner + ' (all drawers)');
     Object.keys(bRows).forEach(function (w) {
       w = Number(w); var q = bRows[w];
-      part('Drawer box front / back', 2 * q, w - 2 * bt, boxFrontH_(boxH, Math.min(B, BOX_T)), bt, bx, 'top', 2 * q * (w - 2 * bt), 'sits on the bottom');
-      part('Drawer bottom', q, w - 2 * bt, boxL, Math.min(B, BOX_T), B > BOX_T ? bx : bk, '', 0, 'between the sides, ' + BLUM_UNDER + ' up from their underside');
+      part('Drawer box front / back', 2 * q, w - 2 * bt, boxFrontH_(boxH, B > BOX_MAX ? bt : B), bt, bx, 'top', 2 * q * (w - 2 * bt), 'sits on the bottom');
+      part('Drawer bottom', q, w - 2 * bt, boxL, B > BOX_MAX ? bt : B, B > BOX_MAX ? bx : bk, '', 0, 'between the sides, ' + BLUM_UNDER + ' up from their underside');
     });
     var hw = [{ code: 'H1', qty: n, name: (/\d{3}\s*mm/i.test(rl.item || '') ? rl.item.replace(/\d{3}(?=\s*mm)/i, runner) : (rl.item || 'Blum undermount soft-close runner') + ', ' + runner + ' mm') + ' (pair)' }];
     var totals = totalsOf(parts), edging = {};

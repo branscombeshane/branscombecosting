@@ -1279,7 +1279,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-30.4"></script>
+<script src="batten-drawings.js?v=2026-12-30.5"></script>
 <script src="batten-dxf.js?v=2026-12-29.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1377,7 +1377,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-30.4';
+  var BATTEN_VERSION = '2026-12-30.5';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -9547,7 +9547,7 @@
         { title:'Doors', fields:[['columns','Compartments, side by side','number'],['doorsPer','Doors per compartment, left to right (1 or 2; e.g. 2,2,2; blank = 1 each)','intlist'],['compWidths','Compartment widths, left to right (to the middle of each divider; blank = equal; e.g. 1100,1100,1200)','intlist'],['doorGap','Gap between doors (mm)','number'],['doorWidths','Door widths, left to right (blank = equal; e.g. 590,582,582,590)','intlist'],['topOverDoors','Top','select',{options:[['no','Doors cover the top edge (full overlay)'],['yes','Top runs over the doors']]}],['doorTopGap','Gap under the top (mm)','number',{show:function(s){ return s.topOverDoors==='yes' || s.topOverDoors===true; }}],['hingeSides','Hinge side per door, left to right (e.g. L,R,R,R; blank = outer doors outwards)','text']] },
         { title:'Drawers in place of doors', note:'Compartments with drawer faces next to compartments with doors. The faces are the door board. Face heights: leave the last one out and Batten works it out (363 for two drawers). Different per compartment: put a / between them (200,200 / 363).', opt:{ sw:{'drawers.counts':[],'boxBoard.own':'no'}, has:function(s){ return ((s.drawers||{}).counts||[]).some(Number); }, need:'Fill in the drawers per compartment. Until then every compartment has doors.' }, fields:[['drawers.counts','Drawers in each compartment, left to right (0 = doors; e.g. 0,2,2,0)','intlist'],
           ['drawers.heights','Face heights from the top (mm; blank = equal)','text'],['drawers.shelf','Between the drawers','select',{options:[['yes','Fixed shelf behind each gap'],['no','Nothing (open)']]}],
-          ].concat(OWN_MAT_('boxBoard', 'Drawer box', true, 'The cabinet\'s own 17 mm board, or Oak Veneer - 17mm', 'Another 17 mm material')).concat([['drawers.item','Runner (blank = the longest that fits)','text'],['drawers.boxHeight','Box height (mm; blank = worked out)','text'],['drawers.boxLength','Box length (mm; blank = runner less 10)','number'],['drawers.raise','Box sits above the shelf / bottom (mm)','number'],['drawers.sideGap','Box clearance each side (mm; blank = right for Blum: 4)','number'],
+          ].concat(OWN_MAT_('boxBoard', 'Drawer box', true, 'The cabinet\'s own 16 / 17 mm board, or Oak Veneer - 17mm', 'Another material (16 or 17 mm)')).concat([['drawers.item','Runner (blank = the longest that fits)','text'],['drawers.boxHeight','Box height (mm; blank = worked out)','text'],['drawers.boxLength','Box length (mm; blank = runner less 10)','number'],['drawers.raise','Box sits above the shelf / bottom (mm)','number'],['drawers.sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number'],
           ['drawers.pull','Drawers open with','select',{options:[['edge','Handle over the top edge (lip / concealed)'],['bar','Bar handle on the face'],['knob','Knob'],['pushToOpen','Push to open'],['none','None']]}],['drawers.handleItem','Drawer handle / knob / opener','text',{show:function(s){ return (s.drawers||{}).pull!=='none'; }}],
           ['drawers.handleLength','Handle width (mm)','number',{show:function(s){ var p=(s.drawers||{}).pull||'edge'; return p==='edge' || p==='bar'; }}],['drawers.fromTop','Handle / knob from the top of the face (mm)','number',{show:function(s){ var p=(s.drawers||{}).pull; return p==='bar' || p==='knob'; }}]]) },
         { title:'Door board', path:'doorBoard', fields: MAT_(EDGING_) },
@@ -9589,7 +9589,7 @@
         { title:'Drawer faces', path:'faces', fields: MAT_(EDGING_) },
         { title:'Drawer boxes', path:'drawerBox', fields: MAT_([['height','Box height (mm)','number']]) },
         { title:'Back', path:'back', fields: MAT_() },
-        { title:'Runners', path:'runners', fields:[['item','Runner','text'],['length','Runner length (mm; blank = longest that fits)','number'],['sideGap','Box clearance each side (mm; blank = right for Blum: 4)','number']] }
+        { title:'Runners', path:'runners', fields:[['item','Runner','text'],['length','Runner length (mm; blank = longest that fits)','number'],['sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number']] }
       ]
     },
     pedestal: {
@@ -9603,7 +9603,7 @@
         { title:'Drawers (top to bottom)', drawers:true },
         { title:'Drawer faces', path:'frontBoard', fields: MAT_() },
         { title:'Drawer boxes', path:'drawerBox', fields: MAT_(EDGING_) },
-        { title:'Runners & knobs', fields:[['runners.item','Runner','text'],['runners.length','Runner length (mm)','number'],['runners.boxLength','Drawer box length (mm)','number'],['runners.sideGap','Box clearance each side (mm; blank = right for Blum: 4)','number'],['runners.boxRaise','Box sits above rail/base (mm)','number'],['handles.item','Knob / handle','text'],['handles.fromTop','Knob from top of face (mm)','number']] },
+        { title:'Runners & knobs', fields:[['runners.item','Runner','text'],['runners.length','Runner length (mm)','number'],['runners.boxLength','Drawer box length (mm)','number'],['runners.sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number'],['runners.boxRaise','Box sits above rail/base (mm)','number'],['handles.item','Knob / handle','text'],['handles.fromTop','Knob from top of face (mm)','number']] },
         { title:'Stone top', path:'stoneTop', fields: MAT_([['notchClearance','Notch clearance round the legs (mm)','number']]) }
       ]
     },
@@ -9634,7 +9634,7 @@
         { title:'Wavy bottom edge', path:'wave', opt:{ sw:{'wave.depth':0}, need:'Fill in the wave depth. Until then the edge is straight.' }, fields:[['shape','Wave shape','select',{options:[['','Even curve, up and down'],['rounds','Rounds with tighter gaps between them']]}],['depth','Wave depth (mm)','number'],['pitch','Wave width, about (mm)','number'],['gapRadius','Radius of the gaps (mm; empty = worked out)','number',{show:function(s){ return (s.wave||{}).shape==='rounds'; }}],['cornerFlat','Flat at each corner, front and back (mm)','number'],['cornerFlatSide','Flat at each corner, sides (mm; empty = same)','number']] },
         { title:'Drawers', fields:[['drawers.count','Number of drawers','number'],['drawers.box.code','Box ref','text'],['drawers.box.thickness','Box board thickness (mm)','number'],['drawers.box.material','Box material','text'],['drawers.box.height','Box height (mm)','number'],['drawers.box.raise','Box sits above the bottom of the rails (mm)','number'],['drawers.box.colour','Box colour','text'],['drawers.box.finish','Box finish','text']] },
         { title:'Drawer faces (the front)', path:'faces', fields: MAT_([['gap','Gap between faces (mm)','number'],['topGap','Gap under the top (mm)','number']]) },
-        { title:'Runners', path:'runners', fields:[['item','Runner','text'],['boxLength','Drawer box length (mm)','number'],['sideGap','Box clearance each side (mm; blank = right for Blum: 4)','number']] }
+        { title:'Runners', path:'runners', fields:[['item','Runner','text'],['boxLength','Drawer box length (mm)','number'],['sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number']] }
       ]
     },
     chair: {
@@ -9859,7 +9859,7 @@
       if(r.category!=='material' || !r.name || seen[r.name.toLowerCase()]) return false;
       if(!MAT_UNITS_OK_.test(String(r.unit||'').trim())) return false;              // not consumables (soap, cleaner)
       if(kind==='edging' ? !/edg/i.test(r.name) : /edg/i.test(r.name)) return false;
-      if(kind==='box' && (matThick_(r.name)!==17 || planeable_(r.name))) return false;      // drawer boxes are always 17 mm board (Shane, 30 Dec 2026)
+      if(kind==='box' && (!/^1[67]$/.test(String(matThick_(r.name))) || planeable_(r.name) || /^m$/i.test(String(r.unit||'').trim()))) return false;      // drawer boxes: 16 or 17 mm board, never thicker (Shane, 30 Dec 2026); not a 16 mm bar
       seen[r.name.toLowerCase()]=1; return true;
     }).sort(function(a,b){ return a.name.localeCompare(b.name); });
   }
@@ -9891,7 +9891,7 @@
     var opt=function(r){ return '<option value="'+esc(r.name)+'"'+(known && known.id===r.id?' selected':'')+'>'+esc(r.name)+(isStone_(r.name)?' (not in the price)':'')+'</option>'; };
     var stone=kind==='edging' || kind==='box' ? '' : '<option value="'+STONE_ANY_+'"'+(v===STONE_ANY_?' selected':'')+'>Stone top (any stone, not in the price)</option>';
     var html='<option value=""'+(!v?' selected':'')+'>'+(group?'Choose a '+esc(group)+' material…':'Choose from the rate card…')+'</option>'+
-      (v && !known && v!==STONE_ANY_ ? '<option value="'+esc(v)+'" selected>'+(isStone_(v) ? esc(v)+' (not in the price)' : '⚠ '+esc(v)+(kind==='box' && matRate_(v) ? ': drawer boxes are 17 mm, pick one' : ': not on the rate card, pick one'))+'</option>' : '')+
+      (v && !known && v!==STONE_ANY_ ? '<option value="'+esc(v)+'" selected>'+(isStone_(v) ? esc(v)+' (not in the price)' : '⚠ '+esc(v)+(kind==='box' && matRate_(v) ? ': drawer boxes are 16 or 17 mm, pick one' : ': not on the rate card, pick one'))+'</option>' : '')+
       (known && !inGroup(known) ? '<option value="'+esc(known.name)+'" selected>Now: '+esc(known.name)+'</option>' : '');
     if(group) return html+pool.filter(inGroup).map(opt).join('')+stone;
     return html+matGroups_(kind).map(function(g){
