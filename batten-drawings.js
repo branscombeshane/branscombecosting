@@ -1799,7 +1799,8 @@
       r2 = base / 2 - lg.fromEdge; r1 = r2 - L; bladeH = H - T - (under ? St : 0);   // blades tuck into sub-base cut-outs (Shane, 26 Nov) and run up to the top, or stop under it
       if (r1 < 0) throw new Error('The legs (' + L + ' long, ' + lg.fromEdge + ' in from the edge) run past the centre of the ' + baseName);
       if (n < 2) throw new Error('A table needs at least 2 blade legs');
-      var minR1 = n === 2 ? 0 : (t / 2) / Math.sin(Math.PI / n) + 2;
+      if (L <= t) throw new Error('The legs are shorter than they are thick: ' + L + ' long, ' + t + ' thick');
+      var minR1 = n === 2 ? 0 : (t / 2) / Math.sin(Math.PI / n) - t / 2 + 2;
       if (r1 < minR1) throw new Error('The legs touch in the middle: start them at least ' + Math.ceil(minR1) + ' mm from the centre (shorter legs or further in from the edge)');
     }
     if (sBevel && (round ? r1 + t / 2 : r2) > Ds / 2 - sBevel) throw new Error('The legs reach into the mitre under the sub-base: keep them at least ' + sBevel + ' mm in from its edge');
@@ -1822,8 +1823,10 @@
       overall: { width: D, depth: D, height: H } };
   }
   // stadium (blade with rounded ends) in plan, centred on (cx, cy), at angle a (radians)
+  // m.r1 / m.r2 are the very ends of the blade; its rounded ends are struck from half a thickness inside them (Shane, 31 Dec 2026,
+  // R16: they were struck from the ends themselves, so the plan and the cut-outs were a thickness longer than the leg)
   function bladePlan(m, cx, cy, a, k, fill, extra, grow) {
-    var r = (m.t / 2 + (grow || 0)) * k, c = Math.cos(a), s = Math.sin(a), nx = -s, ny = c, p1 = [cx + c * m.r1 * k, cy + s * m.r1 * k], p2 = [cx + c * m.r2 * k, cy + s * m.r2 * k], R = n2(r);
+    var en = m.round ? 0 : m.t / 2, q1 = m.r1 + en, q2 = m.r2 - en, r = (m.t / 2 + (grow || 0)) * k, c = Math.cos(a), s = Math.sin(a), nx = -s, ny = c, p1 = [cx + c * q1 * k, cy + s * q1 * k], p2 = [cx + c * q2 * k, cy + s * q2 * k], R = n2(r);
     return '<path d="M' + n2(p1[0] + nx * r) + ',' + n2(p1[1] + ny * r) + ' L' + n2(p2[0] + nx * r) + ',' + n2(p2[1] + ny * r) +
       ' A' + R + ' ' + R + ' 0 0 0 ' + n2(p2[0] - nx * r) + ',' + n2(p2[1] - ny * r) + ' L' + n2(p1[0] - nx * r) + ',' + n2(p1[1] - ny * r) +
       ' A' + R + ' ' + R + ' 0 0 0 ' + n2(p1[0] + nx * r) + ',' + n2(p1[1] + ny * r) + ' Z" fill="' + (fill || 'none') + '" stroke="#111" stroke-width="0.3"' + (extra || '') + '/>';
@@ -1834,8 +1837,8 @@
     var bh = m.bladeH * k, sbw = m.Ds * k, e = m.edge * k, b = m.bevel * k;
     var order = m.angles.slice().sort(function (a, c) { return Math.sin(a) - Math.sin(c); });  // back first
     order.forEach(function (a) {
-      var c = Math.cos(a), sn = m.round ? 1 : Math.abs(Math.sin(a)), xs = [m.r1 * c, m.r2 * c].sort(function (p, q) { return p - q; });
-      var x0 = cx + (xs[0] - m.t / 2 * sn) * k, x1 = cx + (xs[1] + m.t / 2 * sn) * k;
+      var c = Math.cos(a), en = m.round ? 0 : m.t / 2, xs = [(m.r1 + en) * c, (m.r2 - en) * c].sort(function (p, q) { return p - q; });
+      var x0 = cx + (xs[0] - m.t / 2) * k, x1 = cx + (xs[1] + m.t / 2) * k;                // rounded ends: half a thickness past their centres, from every side
       out += rect(x0, oy - bh, Math.max(x1 - x0, 0.4), bh, 0.3, Math.sin(a) > 0.01 ? FACE : OAK);
     });
     if (m.sBevel) { var sx = cx - sbw / 2, se = m.sEdge * k, sv = m.sBevel * k; out += poly2([[sx, top + T], [sx + sbw, top + T], [sx + sbw, top + T + se], [sx + sbw - sv, top + T + St], [sx + sv, top + T + St], [sx, top + T + se]], '#d9d4c8', 0.3) + line(sx, top + T + se, sx + sbw, top + T + se, 0.12); }
@@ -3041,7 +3044,7 @@
       return [-dy / L, dx / L];
     });
   }
-  // a leg's centre line: a shallow arc, `length` long, parallel to the edge at position `at`, its
+  // a leg's centre line: a shallow arc between the centres of its rounded ends, so the leg is `length` from end to end, parallel to the edge at position `at`, its
   // middle (inset + t/2) in from the edge, bowed `curve` mm towards the edge (it follows the shape)
   function freeLegLine(pts, nrm, leg, t) {
     // where the leg sits: the edge point in direction `at` from the middle of the shape (0 top, 0.25 right, 0.5 bottom, 0.75 left)
@@ -3051,7 +3054,7 @@
     pts.forEach(function (p, i) { var dx = p[0] - mx, dy = p[1] - my, d = Math.hypot(dx, dy) || 1, sc = (dx * Math.cos(th) + dy * Math.sin(th)) / d; if (sc > best + 1e-9 || (Math.abs(sc - best) < 1e-9 && d > Math.hypot(pts[bi][0] - mx, pts[bi][1] - my))) { best = sc; bi = i; } });
     var j = bi + 1, E = pts[bi];
     var n = nrm[bi], tx = [-n[1], n[0]], off = leg.inset + t / 2, sag = leg.curve == null ? 25 : leg.curve, out = [];
-    for (var q = 0; q <= 24; q++) { var u = q / 12 - 1, x = u * leg.length / 2, d = sag * u * u; out.push([E[0] + n[0] * (off + d) + tx[0] * x, E[1] + n[1] * (off + d) + tx[1] * x]); }
+    for (var q = 0; q <= 24; q++) { var u = q / 12 - 1, x = u * (leg.length - t) / 2, d = sag * u * u; out.push([E[0] + n[0] * (off + d) + tx[0] * x, E[1] + n[1] * (off + d) + tx[1] * x]); }
     return out;
   }
   function bandOf(line, t, shrink) {        // plan of a blade: the centre line +- t/2, ends rounded; shrink 0..1 shortens it about its middle
@@ -3095,12 +3098,13 @@
       list = clock.map(function (h, i) { return { at: ((h % 12) + 12) % 12 / 12, inset: pick(lg.insets, i, 80), length: pick(lg.lengths, i, 286), curve: pick(lg.curves, i, 25) }; });
     }
     list = list.filter(function (x) { return x && x.length > 0; });
+    list.forEach(function (x, i) { if (!(x.length > t)) throw new Error('Leg ' + (i + 1) + ' is shorter than it is thick'); });
     if (!list.length) throw new Error('Add at least one leg');
     var legs = list.map(function (x, i) {
       var line = freeLegLine(pts, nrm, x, t);
       function inside(p) { var c = false; for (var a = 0, b = pts.length - 1; a < pts.length; b = a++) { var pa = pts[a], pb = pts[b]; if ((pa[1] > p[1]) !== (pb[1] > p[1]) && p[0] < (pb[0] - pa[0]) * (p[1] - pa[1]) / (pb[1] - pa[1]) + pa[0]) c = !c; } return c; }
       bandOf(line, t).forEach(function (p) { if (!inside(p)) throw new Error('Leg ' + (i + 1) + ' runs outside the sub-base: shorter, more inset or moved'); });
-      return { line: line, band: bandOf(line, t), bottom: bandOf(line, t, taper), cs: chordSag(line), spec: x };
+      return { line: line, band: bandOf(line, t), bottom: bandOf(line, t, Math.min(0.9, taper * x.length / (x.length - t))), cs: chordSag(line), spec: x };
     });
     var parts = [], M = CNC_MARGIN;
     function part(name, qty, l, w, th, mat, note) { parts.push({ name: name, qty: qty, length: Math.round(l), width: Math.round(w), thickness: th, code: mat.code, material: mat.material, edge: '', edgeLen: 0, note: note || '' }); }
@@ -3108,7 +3112,7 @@
     part('Sub-base (CNC blank)', 1, Lg + M, W + M, St, sb, 'CNC to the ' + sh.type + ' outline, ' + Math.round(W) + ' x ' + Lg + ' (+' + M + ' to clamp)');
     legs.forEach(function (x, i) {
       var blankT = Math.ceil((t + x.cs.sag) / 5) * 5;
-      part('Leg ' + (i + 1) + ' (CNC blank)', 1, x.cs.chord + M, legH + M, blankT, lg, 'curved blade ' + x.spec.length + ' long (plan), ' + t + ' thick, ' + Math.round(x.cs.sag) + ' curve following the edge; tapers to ' + Math.round(x.spec.length * (1 - taper)) + ' at the floor; blank ' + blankT + ' thick (glue up)');
+      part('Leg ' + (i + 1) + ' (CNC blank)', 1, x.cs.chord + t + M, legH + M, blankT, lg, 'curved blade ' + x.spec.length + ' long (plan), ' + t + ' thick, ' + Math.round(x.cs.sag) + ' curve following the edge; tapers to ' + Math.round(x.spec.length * (1 - taper)) + ' at the floor; blank ' + blankT + ' thick (glue up)');
     });
     var den = pickScale(function (k) { return Math.max(W, Lg) * k <= 110 && H * k <= 60; });
     return { scale: '1:' + den, k: 1 / den, materials: materialsOf([T ? tp : null, sb, lg]), W: W, L: Lg, H: H, T: T, St: St, legH: legH, t: t, taper: taper, pts: pts, legs: legs,
@@ -4139,10 +4143,10 @@
     } else if (t === 'table') {
       if (m.hasTop) add('Top', 1, spec.top, m.T, 'cnc', [{ layer: 'CUT', circle: [m.D / 2, m.D / 2, m.D / 2] }], m.bevel ? m.ang + '° mitre under the edge, ' + m.edge + ' left (not in the file)' : '');
       if (m.hasSub) {
-        var c0 = m.Ds / 2, g = m.t / 2 + m.clr;
+        var c0 = m.Ds / 2, g = m.t / 2 + m.clr, q1 = m.r1 + m.t / 2, q2 = m.r2 - m.t / 2;      // q1, q2: centres of the rounded ends
         add('Sub-base', 1, spec.subBase, m.St, 'cnc', [{ layer: 'CUT', circle: [c0, c0, c0] }].concat(m.under ? [] : m.angles.map(function (an) {
           var co = Math.cos(an), si = Math.sin(an), p = function (rr, side) { return [c0 + co * rr - si * g * side, c0 + si * rr + co * g * side]; };
-          return { layer: 'CUT_INSIDE', start: p(m.r1, 1), segs: [p(m.r2, 1), p(m.r2, -1).concat(p(m.r2 + g, 0)), p(m.r1, -1), p(m.r1, 1).concat(p(m.r1 - g, 0))] };
+          return { layer: 'CUT_INSIDE', start: p(q1, 1), segs: [p(q2, 1), p(q2, -1).concat(p(q2 + g, 0)), p(q1, -1), p(q1, 1).concat(p(q1 - g, 0))] };
         })), (m.under ? '' : m.n + ' leg cut-outs, leg + ' + m.clr + ' all round') + (m.sBevel ? (m.under ? '' : '; ') + m.sAng + '° mitre under the edge, ' + m.sEdge + ' left (not in the file)' : ''));
       }
     } else if (t === 'mirror' && m.arch) {
