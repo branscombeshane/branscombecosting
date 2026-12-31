@@ -3297,6 +3297,7 @@
         radius: Math.max(0, Number(p.radius) || 0), cnc: p.cnc === true || p.cnc === 'yes', cover: String(p.cover || '').trim(), note: String(p.note || ''),
         profile: Array.isArray(p.profile) ? p.profile.map(function (v) { return [Number(v[0]), Number(v[1])]; }) : null,
         cutL: Number(p.cutL) || 0, cutPlus: Number(p.cutPlus) || 0 };
+      if (p.light) q.light = 1;                            // a small batten: a quarter of a part's labour
       if (q.shape === 'profile' && !(q.profile && q.profile.length >= 3)) q.shape = 'box';
       var who = 'Part ' + q.n + ' (' + q.name + ')';
       if (!(q.w > 0 && q.h > 0 && q.d > 0)) throw new Error(who + ': width, height and depth must all be more than 0');
@@ -3363,7 +3364,7 @@
       var c = partCut(q), L = c.L, Wd = c.W, note = c.note;
       if (q.cnc) { note = ('CNC to ' + L + ' x ' + Wd + (note ? ', ' + note : '')); L += CNC_MARGIN; Wd += CNC_MARGIN; }
       var key = [q.name, q.code, L, Wd, c.T, note, q.note].join('|');
-      if (!rows[key]) { rows[key] = { name: q.name, qty: 0, length: Math.round(L), width: Math.round(Wd), thickness: Math.round(c.T), code: q.code, material: q.mat.material, unit: c.unit, edge: '', edgeLen: 0, nums: [], base: note, extra: q.note }; order.push(key); }
+      if (!rows[key]) { rows[key] = { name: q.name, qty: 0, length: Math.round(L), width: Math.round(Wd), thickness: Math.round(c.T), code: q.code, material: q.mat.material, unit: c.unit, edge: '', edgeLen: 0, nums: [], base: note, extra: q.note }; if (q.light) rows[key].light = 1; order.push(key); }
       rows[key].qty++; rows[key].nums.push(q.n);
       if (q.shape === 'cushion' && q.cover) {
         var area = 2 * (q.w * q.d + q.w * q.h + q.d * q.h) * waste / 1e6;
@@ -3838,7 +3839,9 @@
   // Table / bench / stool: a top on four legs with aprons; optional stretchers and a seat cushion
   function famLegged(s) {
     var W = famNum(s.width, 0), H = famNum(s.height, 0), D = famNum(s.depth, 0), tp = s.top || {}, cane = tp.type === 'cane', tt = cane ? famNum(tp.frameHeight, 60) : famNum(tp.thickness, 30);
-    var lg = s.legs || {}, compass = lg.type === 'compass', ls = compass ? (matThick(lg.material) || famNum(lg.size, 23)) : famNum(lg.size, 50), li = famNum(lg.inset, 0), ap = s.apron || {}, ah = famNum(ap.height, 0), at = famNum(ap.thickness, 22), asb = famNum(ap.setBack, 10);
+    var lg = s.legs || {}, compass = lg.type === 'compass', ls = compass ? (planeable(lg.material) && famNum(lg.thickness, 0) > 0 ? famNum(lg.thickness, 0) : matThick(lg.material) || famNum(lg.size, 23)) : famNum(lg.size, 50), li = famNum(lg.inset, 0), ap = s.apron || {}, ah = compass ? 0 : famNum(ap.height, 0), at = famNum(ap.thickness, 22), asb = famNum(ap.setBack, 10);
+    // A-frame legs: `endInset` in from the ends of the seat, `feetIn` the feet in from its front and back edges (they were one figure)
+    var fi = compass ? famNum(lg.feetIn, li) : li; if (compass) li = famNum(lg.endInset, li);
     var mats = [famMat(tp, 'M1'), famMat(lg, 'M2')], parts = [], hw = [], lh = H - tt;
     if (!(W > 0 && H > 0 && D > 0)) throw new Error('Width, height and depth must all be more than 0');
     if (lh < 50) throw new Error('The top is thicker than the height allows');
@@ -3851,19 +3854,29 @@
       var rw = (planeable(tp.material) && famNum(tp.thickness, 0) > 0 ? famNum(tp.thickness, 0) : matThick(tp.material)) || famNum(tp.thickness, 23), np = Math.max(1, Math.round(famNum(tp.panels, 3))), iw = W - 2 * rw - (np - 1) * rw, cd = D - 2 * rw;
       var pw = typeof tp.panelWidths === 'string' ? tp.panelWidths.split(/[,\s]+/).filter(Boolean).map(Number) : (tp.panelWidths || []).map(Number);
       if (pw.length !== np) pw = split(iw, np);
-      else if (Math.abs(pw.reduce(function (a, b) { return a + b; }, 0) - iw) > 1) throw new Error('The cane panels add up to ' + pw.reduce(function (a, b) { return a + b; }, 0) + ' but ' + Math.round(iw * 10) / 10 + ' fits between the rails (blank = equal)');
-      if (pw.some(function (v) { return v < 100; }) || cd < 100) throw new Error('The cane panels are too small: fewer panels or a bigger seat');
-      var dh = Math.min(rw, tt - 2), cm = famMat(tp.cane || { material: 'Natural fibre rattan' }, 'M2'), mitre = tp.corners !== 'butt', hs = 10;
-      if (!cm.material) cm.material = 'Natural fibre rattan';
+      else if (Math.abs(pw.reduce(function (a, b) { return a + b; }, 0) - iw) > 1) throw new Error('The rattan panels add up to ' + pw.reduce(function (a, b) { return a + b; }, 0) + ' but ' + Math.round(iw * 10) / 10 + ' fits between the rails (blank = equal)');
+      if (pw.some(function (v) { return v < 100; }) || cd < 100) throw new Error('The rattan panels are too small: fewer panels or a bigger seat');
+      var dh = Math.min(rw, tt - 2), cm = famMat(tp.cane || { material: 'Rattan' }, 'M2'), mitre = tp.corners !== 'butt', hs = 10;
+      if (!cm.material) cm.material = 'Rattan';
+      if (!cm.finish) cm.finish = 'none';
+      // support rails (AOC1421): square, all round the inside of every panel, 2 below the seat top; the rattan sits on them. The dividers are then as high as the frame
+      var rs = famNum(tp.supportSize, 0); if (rs > 0) { dh = tt; hs = 0; }
+      if (rs > tt - 2) throw new Error('The support rails are higher than the seat frame');
+      if (rs > 0 && (2 * rs >= cd || pw.some(function (v) { return 2 * rs >= v; }))) throw new Error('The support rails fill the whole panel: make them smaller');
       mats.push(cm);
       var lr = { note: mitre ? 'mitred both ends' : '' }, er = mitre ? { cutL: D, note: 'mitred both ends' } : { note: 'between the long rails' };
       P('Seat rail, long', W, tt, rw, 0, lh, 0, mats[0].code, lr); P('Seat rail, long', W, tt, rw, 0, lh, D - rw, mats[0].code, lr);
       P('Seat rail, end', rw, tt, cd, 0, lh, rw, mats[0].code, er); P('Seat rail, end', rw, tt, cd, W - rw, lh, rw, mats[0].code, er);
       var px = rw;
       pw.forEach(function (w0, i) {
-        P('Cane panel', w0, 2, cd, px, H - 4, rw, cm.code, { note: 'woven cane, 2 below the top' });
+        P('Rattan panel', w0, 2, cd, px, rs > 0 ? H - 2 : H - 4, rw, cm.code, { note: rs > 0 ? 'woven rattan, on the support rails' : 'woven rattan, 2 below the top' });
+        if (rs > 0) {
+          var sn = { note: '2 below the seat top', light: 1 };
+          P('Support rail, long', w0, rs, rs, px, H - 2 - rs, rw, mats[0].code, sn); P('Support rail, long', w0, rs, rs, px, H - 2 - rs, D - rw - rs, mats[0].code, sn);
+          P('Support rail, short', rs, rs, cd - 2 * rs, px, H - 2 - rs, rw + rs, mats[0].code, sn); P('Support rail, short', rs, rs, cd - 2 * rs, px + w0 - rs, H - 2 - rs, rw + rs, mats[0].code, sn);
+        }
         px += w0;
-        if (i < np - 1) { P('Seat divider', rw, dh, cd, px, H - 2 - dh, rw, mats[0].code, { cutL: cd + 2 * hs, note: 'housed ' + hs + ' into the long rails, top 2 below the seat top' }); px += rw; }
+        if (i < np - 1) { P('Seat divider', rw, dh, cd, px, rs > 0 ? lh : H - 2 - dh, rw, mats[0].code, rs > 0 ? { note: 'between the long rails, as high as the frame' } : { cutL: cd + 2 * hs, note: 'housed ' + hs + ' into the long rails, top 2 below the seat top' }); px += rw; }
       });
     }
     else if (shape === 'rect') P('Top', W, tt, D, 0, lh, 0, mats[0].code, { corner: famNum(tp.corner, 0), cnc: famNum(tp.corner, 0) > 0 ? 'yes' : 'no' });
@@ -3876,14 +3889,14 @@
       // line down to the apex, and splay out to the front and back edges; feet in from the edges by the inset
       var lt = famNum(lg.top, 74), lf = famNum(lg.foot, 30), la = famNum(lg.apex, 60), zc = D / 2, tn = famNum(lg.tenon, 30);
       if (la >= lh - 50) throw new Error('The legs join too low: less below the seat');
-      if (li + lf >= zc - 20) throw new Error('The compass legs are too wide at the floor for the depth');
-      var front = [[li, 0], [li + lf, 0], [zc, lh - la], [zc, lh], [zc - lt, lh]], back = front.map(function (v) { return [D - v[0], v[1]]; }).reverse();
+      if (fi + lf >= zc - 20) throw new Error('The A-frame legs are too wide at the floor for the depth');
+      var front = [[fi, 0], [fi + lf, 0], [zc, lh - la], [zc, lh], [zc - lt, lh]], back = front.map(function (v) { return [D - v[0], v[1]]; }).reverse();
       [li, W - li - ls].forEach(function (lx) {
         var ln = { shape: 'profile', axis: 'x', note: 'feet rounded; + ' + tn + ' tenon at the top', cutPlus: tn };
-        P('Compass leg', ls, lh, zc - li, lx, 0, li, mats[1].code, Object.assign({ profile: front }, ln));
-        P('Compass leg', ls, lh, zc - li, lx, 0, zc, mats[1].code, Object.assign({ profile: back }, ln));
+        P('A-frame leg', ls, lh, zc - fi, lx, 0, fi, mats[1].code, Object.assign({ profile: front }, ln));
+        P('A-frame leg', ls, lh, zc - fi, lx, 0, zc, mats[1].code, Object.assign({ profile: back }, ln));
       });
-      cmp = { zt: zc - lt / 2, zf: li + lf / 2, lt: lt, lf: lf, la: la, zc: zc, tn: tn, tt: Math.round(ls / 3) };   // centre line: top middle, foot middle (front leg)
+      cmp = { fi: fi, zt: zc - lt / 2, zf: fi + lf / 2, lt: lt, lf: lf, la: la, zc: zc, tn: tn, tt: Math.round(ls / 3) };   // centre line: top middle, foot middle (front leg)
     } else
     [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].forEach(function (q) { P('Leg', ls, lh, ls, q[0], 0, q[1], mats[1].code, { shape: famLegShape(lg), axis: 'y', end: famNum(lg.end, 0) }); });
     var am = null;
@@ -3900,11 +3913,14 @@
     if (compass && (st.type || 'none') !== 'none') {
       // two long rails between the end frames, one on each leg's centre line (the leg thickness wide, tenoned into the legs)
       // (Shane, 29 Nov) turned to the leg's angle: the section's long side runs along the leg, square to its faces
+      // `down` = where the rail starts, measured down the leg's centre line from the seat (AOC1421: 92); without it, the height from the floor
+      if (famNum(st.down, 0) > 0) { sth = famNum(st.size, 50); sty = lh - (famNum(st.down, 0) + sth / 2) * lh / Math.hypot(cmp.zt - cmp.zf, lh) - sth / 2; }
+      if (sty < 0) throw new Error('The long rails would go through the floor: start them higher up the leg');
       var yc = sty + sth / 2, zr = cmp.zf + (cmp.zt - cmp.zf) * yc / lh, rwd = ls;
       var uz = cmp.zt - cmp.zf, uy = lh, ul = Math.hypot(uz, uy); uz /= ul; uy /= ul;   // along the front leg, upwards
       var sec = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (t) { return [zr + t[0] * sth / 2 * uz + t[1] * rwd / 2 * uy, yc + t[0] * sth / 2 * uy - t[1] * rwd / 2 * uz]; });
       var zs = sec.map(function (v) { return v[0]; }), ys = sec.map(function (v) { return v[1]; }), z0r = Math.min.apply(null, zs), z1r = Math.max.apply(null, zs), y0r = Math.min.apply(null, ys), y1r = Math.max.apply(null, ys);
-      var ang = Math.round(Math.atan2(uy, uz) * 180 / Math.PI * 10) / 10, rn = { shape: 'profile', axis: 'x', cutL: W - 2 * li, note: Math.round(W - 2 * (li + ls)) + ' between the legs + ' + ls + ' through tenon each end; section turned to the leg (' + ang + '° to the floor)' };
+      var ang = Math.round(Math.atan2(uy, uz) * 180 / Math.PI * 10) / 10, rn = { shape: 'profile', axis: 'x', note: 'between the end frames; section turned to the leg (' + ang + '° to the floor)' };
       P('Long rail', W - 2 * (li + ls), y1r - y0r, z1r - z0r, li + ls, y0r, z0r, mats[1].code, Object.assign({ profile: sec }, rn));
       P('Long rail', W - 2 * (li + ls), y1r - y0r, z1r - z0r, li + ls, y0r, D - z1r, mats[1].code, Object.assign({ profile: sec.map(function (v) { return [D - v[0], v[1]]; }) }, rn));
       cmp.rails = [zr, D - zr]; cmp.sec = sec; cmp.rwd = rwd; cmp.sty = sty; cmp.sth = sth; cmp.yc = yc; cmp.ang = ang; cmp.along = Math.round((lh - yc) / uy);
@@ -3915,10 +3931,10 @@
       P('Stretcher, long', x1 - x0 - ls, sth, sw, x0 + ls, sty, z0 + so, stc); P('Stretcher, long', x1 - x0 - ls, sth, sw, x0 + ls, sty, z1 + so, stc);
       P('Stretcher, side', sw, sth, z1 - z0 - ls, x0 + so, sty, z0 + ls, stc); P('Stretcher, side', sw, sth, z1 - z0 - ls, x1 + so, sty, z0 + ls, stc);
     }
-    var info = { compass: cmp, cane: cane ? { rw: rw, fh: tt, np: np, pw: pw, mitre: mitre, hs: hs, dh: dh } : null, W: W, D: D, H: H, lh: lh, tt: tt, li: li, ls: ls };
+    var info = { compass: cmp, cane: cane ? { rs: rs, rw: rw, fh: tt, np: np, pw: pw, mitre: mitre, hs: hs, dh: dh } : null, W: W, D: D, H: H, lh: lh, tt: tt, li: li, ls: ls };
     var cu = s.cushion || {}, ct = famNum(cu.thickness, 0);
     if (ct > 0) {
-      if (!cu.material || /^\d+\s*mm Foam$/i.test(cu.material)) cu.material = ct + 'mm Foam';   // the foam name follows its thickness
+      if (!cu.material || /^Foam - \d+\s*mm$/i.test(cu.material)) cu.material = 'Foam - ' + ct + 'mm'; else if (/^\d+\s*mm Foam$/i.test(cu.material)) cu.material = ct + 'mm Foam';   // the foam name follows its thickness
       var fm = famMat(cu, 'M4'), fb = famMat(cu.fabric || {}, 'M5'); mats.push(fm);
       if (fb.material) mats.push(fb);
       P('Seat cushion', W, ct, D, 0, H, 0, fm.code, { shape: 'cushion', radius: Math.min(ct / 2, 30), cover: fb.material ? fb.code : '' });
@@ -3942,17 +3958,18 @@
     if (c) {
       out.push(['Leg to leg', 'butt on the centre line from the seat down to the apex (' + c.la + '), glued, 2 x Ø8 dowels (confirm)']);
       out.push(['Leg to seat', 'stub tenon ' + c.tt + ' thick x ' + (c.lt - 20) + ' long x ' + c.tn + ' deep into the end rail, 10 shoulders (confirm)']);
-      if (c.rails) out.push(['Long rail to leg', 'section ' + c.rwd + ' x ' + c.sth + ' turned to the leg (' + c.ang + '°), its centre ' + c.along + ' down the leg from the seat; full-section tenon through the ' + f.ls + ' leg (as on AOC1421), glued; wedge from outside (confirm)']);
+      if (c.rails) out.push(['Long rail to leg', 'section ' + c.rwd + ' x ' + c.sth + ' turned to the leg (' + c.ang + '°), its centre ' + c.along + ' down the leg from the seat; butts against the inside of the leg, glued, 2 dowels each end (confirm)']);
     }
     if (k) {
       out.push(['Seat corners', (k.mitre ? 'mitred (as drawn on AOC1421), glued with a loose tenon' : 'end rails between the long rails, loose tenons') + ' (confirm)']);
-      if (k.np > 1) out.push(['Dividers', 'housed ' + k.hs + ' into the long rails, top 2 below the seat top (confirm)']);
-      out.push(['Cane', 'panels 2 below the top, fixed to the caner\'s detail (pressed into a spline groove or on a loose frame)']);
+      if (k.np > 1) out.push(['Dividers', k.rs > 0 ? 'full height, between the long rails, glued and dowelled (confirm)' : 'housed ' + k.hs + ' into the long rails, top 2 below the seat top (confirm)']);
+      if (k.rs > 0) out.push(['Support rails', k.rs + ' x ' + k.rs + ' all round the inside of every panel, 2 below the seat top, glued and pinned to the frame']);
+      out.push(['Rattan', k.rs > 0 ? 'sits on the support rails, level with the seat top' : 'panels 2 below the top, pressed into a spline groove or on a loose frame']);
     }
     return out;
   }
   function famDetail(s, m, rx, ry, rw0, rh0) {
-    var f = m.fam, c = f.compass, kc = f.cane, D = f.D, H = f.H, lh = f.lh, li = f.li, out = '';
+    var f = m.fam, c = f.compass, kc = f.cane, D = f.D, H = f.H, lh = f.lh, li = c ? c.fi : f.li, out = '';
     var den = [5, 7, 8, 10, 15, 20].filter(function (d) { return D / d + 22 <= rw0 && H / d + 24 <= rh0; })[0];
     if (!den) return '';
     var k = 1 / den, ox = rx + 8, oy = ry + 8 + H * k;
@@ -3961,7 +3978,8 @@
     if (kc) {
       out += rect(X(kc.rw), Y(H), (D - 2 * kc.rw) * k, kc.fh * k, 0.3, '#ead9bd');
       out += rect(X(0), Y(H), kc.rw * k, kc.fh * k, 0.3, '#d9c4a0') + rect(X(D - kc.rw), Y(H), kc.rw * k, kc.fh * k, 0.3, '#d9c4a0');
-      out += line(X(kc.rw), Y(H - 2), X(D - kc.rw), Y(H - 2), 0.15, ' stroke-dasharray="0.8 0.6"') + text(X(D / 2), Y(H) + 2.6, 'cane 2 below the top', 1.4, { anchor: 'middle', fill: '#555' });
+      out += line(X(kc.rw), Y(H - 2), X(D - kc.rw), Y(H - 2), 0.15, ' stroke-dasharray="0.8 0.6"');
+      if (kc.rs > 0) out += rect(X(kc.rw), Y(H - 2), kc.rs * k, kc.rs * k, 0.25, '#c9a878') + rect(X(D - kc.rw - kc.rs), Y(H - 2), kc.rs * k, kc.rs * k, 0.25, '#c9a878');
     } else out += rect(X(0), Y(H), D * k, f.tt * k, 0.3, '#ead9bd');
     if (c) {
       var front = [[li, 0], [li + c.lf, 0], [c.zc, lh - c.la], [c.zc, lh], [c.zc - c.lt, lh]];
@@ -3986,11 +4004,14 @@
       out += hChain(fz.map(X), chainV(fz), oy + 4, oy);
       if (c.rails) { var rz = [0, c.rails[0], c.rails[1], D]; out += hChain(rz.map(X), chainV(rz), oy + 9, oy) + text(X(D) + 1.5, oy + 9.6, 'rail centres', 1.5, { fill: '#555' }); }
       var vy = c.rails ? [0, c.yc, lh - c.la, lh, H] : [0, lh - c.la, lh, H];
-      if (c.rails) out += text(X(c.rails[0]) - 1, Y(c.yc) - 4.5, c.rwd + 'x' + c.sth + ' at ' + c.ang + '°', 1.4, { anchor: 'end', fill: '#333' }) + text(X(c.rails[0]) - 1, Y(c.yc) - 2.6, c.along + ' down the leg', 1.4, { anchor: 'end', fill: '#333' });
       out += vChain(vy.slice().reverse().map(Y), chainV(vy).reverse(), X(D) + 5, X(D));
       out += vChain([Y(H), Y(0)], [H], X(D) + 11, X(D));
     }
     out += viewTitle(rx, oy + 17, 5, 'END FRAME DETAIL', '1:' + den);
+    // beside the title: on the drawing itself they ran over the legs and the seat
+    var tell = []; if (c && c.rails) tell.push('long rails ' + c.rwd + ' x ' + c.sth + ' at ' + c.ang + '°, centre ' + c.along + ' down the leg');
+    if (kc) tell.push(kc.rs > 0 ? 'support rails ' + kc.rs + ' x ' + kc.rs + ', 2 below the seat top' : 'rattan 2 below the seat top');
+    tell.forEach(function (v, i) { out += text(rx + 47, oy + 15.6 + i * 2.6, v, 1.6, { fill: '#333' }); });
     return out;
   }
   function chainV(e) { var v = []; for (var i = 1; i < e.length; i++) v.push(Math.round((e[i] - e[i - 1]) * 10) / 10); return v; }
