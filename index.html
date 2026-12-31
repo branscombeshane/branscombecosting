@@ -1280,7 +1280,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2026-12-30.7"></script>
+<script src="batten-drawings.js?v=2026-12-31.1"></script>
 <script src="batten-dxf.js?v=2026-12-29.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1378,7 +1378,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2026-12-30.7';
+  var BATTEN_VERSION = '2026-12-31.1';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -4589,8 +4589,10 @@
       return;
     }
     var parts=jobEditorParts(q), old=q.id===e.quote.id && quoteOutdated_(e), flags=(q.flags||[]).map(function(f){ return '<div class="flag">⚠ '+esc(f)+'</div>'; }).join('');
+    var empty=e.design && !(q.lineItems||[]).some(function(x){ return x.srcKey; }) && !(computeTotals(q).subtotal>0);        // started with "Fill in the lines by hand"
     var rateOld=!old && e.range && e.design && !(q.fixedPrice>0) && rates.length && Math.abs(computeTotals(atTodaysRates_(q)).total-computeTotals(q).total)>=0.5, solidOld=!old && !rateOld && e.design && q.id===e.quote.id && solidDue_(q);
     box.innerHTML=otherQuotesHtml_(e, q)+
+      (empty?'<div class="status-msg job-old"><b>This '+word+' is empty: nothing from the design is in it yet.</b> It was started with "Fill in the lines by hand". <button type="button" class="btn small" data-qact="update">Fill it from the design</button></div>':'')+
       (solidOld?'<div class="status-msg job-old"><b>The solid wood on this '+word+' has no markup of its own yet.</b> Your setting is '+esc(pct2_(solidMark_()))+'%; here everything is at '+esc(pct2_(q.markupPct))+'%. <button type="button" class="btn small" data-qact="update">Update the '+word+'</button></div>':'')+
       (old?'<div class="status-msg job-old"><b>The design changed after this was '+(e.range?'priced':'quoted')+'.</b> Update it? Your markup and any lines you added stay; you choose about labour and rate card prices. <button type="button" class="btn small" data-qact="update">Update the '+word+'</button></div>':'')+
       (rateOld?'<div class="status-msg job-old"><b>The rate card changed after this was priced.</b> The range list and new orders already use '+esc(money(computeTotals(atTodaysRates_(q)).total))+'; the lines below still have the old prices. <button type="button" class="btn small" data-qact="update">Update the price</button></div>':'')+
@@ -4664,6 +4666,13 @@
   // What a line is, without its colour ("17mm Oak Veneer — Bone, stained" -> "17mm Oak Veneer"), so a new colour is the same line.
   function lineKey_(type, d){ return type+'|'+normalize(String(d||'').split(' — ')[0]); }
   // Quote lines for `qty` pieces, each remembering what it came from (srcKey) and how much the design needed (srcQty).
+  // The rate card finish last used on a quote for this finish line (wood / steel), so it is not left at R 0 (Shane, 31 Dec 2026: R16).
+  function lastFinish_(key){
+    if(key!=='finish|wood finish' && key!=='finish|steel finish') return null;
+    for(var i=0;i<(jobsCache||[]).length;i++){ var L=jobsCache[i].lineItems||[];                    // newest first
+      for(var k=0;k<L.length;k++) if(L[k].type==='finish' && L[k].rateId && lineKey_('finish', L[k].srcDesc||L[k].description)===key){ var rt=rates.find(function(x){ return x.id===L[k].rateId; }); if(rt && Number(rt.price)>0) return rt; } }
+    return null;
+  }
   function designLines_(data, qty){
     var bom=buildBomFromExtraction_(data), seen={};
     bom.lineItems=bom.lineItems.filter(function(li){ return !(li.type==='hardware' && plateWithHinge_(li.description)); });
@@ -4671,6 +4680,7 @@
       li.qty=round5_((Number(li.qty)||0)*qty); if(li.solidQty) li.solidQty=round5_(li.solidQty*qty); if(li.type==='labour'){ li.srcQty=li.qty; return; }
       var k=lineKey_(li.type, li.description); seen[k]=(seen[k]||0)+1;
       li.srcKey=k+(seen[k]>1?'#'+seen[k]:''); li.srcQty=li.qty; li.srcDesc=li.description;
+      var fin=li.type==='finish' && !li.rateId ? lastFinish_(k) : null; if(fin){ li.rateId=fin.id; li.unitPrice=Number(fin.price); li.asLast=fin.name; }
     });
     if(qty>1) bom.flags=bom.flags.map(function(f){ return f.replace(/^Labour line estimated at /,'Labour line (per piece, times '+qty+') estimated at '); });
     bom.labourPlain=(bom.labourPlain||0)*qty;
@@ -4704,16 +4714,18 @@
   }
   function quoteFromDesignNow_(btn){
     if(!((design_.spec.client||'').trim())){ applyJobTab_('design'); designStatus_('Fill in the client first.', 'error'); return; }
-    quoteStatus_('Working out the materials…', 'thinking');
+    var asLast=[]; quoteStatus_('Working out the materials…', 'thinking');
     withBusy_(btn, costDesign_(btn, null).then(function(c){
       quoteStatus_('Saving the quote…', 'thinking');
+      asLast=c.bom.lineItems.filter(function(x){ return x.asLast; }).map(function(x){ var n=x.asLast; delete x.asLast; return x.description.split(' — ')[0].toLowerCase()+' as '+n; });
+      if(asLast.length) c.bom.flags.push('Priced like your last quote: '+asLast.join(', ')+'. Pick another one on its line if this piece gets something else.');
       return addDesignQuote_({ quantity:c.qty, colour:c.data.colour||'', overallDimensions:c.data.overallDimensions, revision:c.data.revision, flags:c.bom.flags, lineItems:c.bom.lineItems, costKey:c.key, notes:c.notes });
     }).then(function(){ return reloadJob_('quote'); }), 'Working…').then(function(){ quoteStatus_('Made and saved. Check the lines and the markup.'); }, function(err){ quoteStatus_(err?err.message:'', 'error'); });
   }
   // Puts the design's new quantities into the quote. Prices, waste, wording, markup, labour and lines added by hand stay
   // (labour and rate card prices only follow when ticked in the Update box, see updateQuoteFromDesign_).
   function mergeQuote_(q, fresh){
-    var pool={}, r={ lines:[], changed:[], added:[], removed:[], kept:[], hand:[] };
+    var pool={}, r={ lines:[], changed:[], added:[], removed:[], kept:[], hand:[], priced:[] };
     fresh.forEach(function(f){ if(f.srcKey) pool[f.srcKey]=f; });
     (q.lineItems||[]).forEach(function(li){
       var c=clone_(li), key=li.srcKey, byName=lineKey_(li.type, li.description);
@@ -4728,6 +4740,7 @@
       var tol=/^\s*m\s*(³|3)/i.test(li.unit||'') ? 0.00002 : 0.005;                // solid wood: 0.005 m³ is already more than R200 of oak
       if(Math.abs(f.srcQty-was)>tol){ r.changed.push({ d:li.description, unit:li.unit, from:Number(li.qty)||0, to:f.qty }); c.qty=f.qty; c.sizeMissing=f.sizeMissing; }
       if(!li.srcDesc || li.srcDesc===li.description) c.description=f.description;      // wording nobody changed follows the design's colour
+      if(!c.rateId && !(Number(c.unitPrice)>0) && f.rateId && Number(f.unitPrice)>0){ c.rateId=f.rateId; c.unitPrice=f.unitPrice; r.priced.push({ d:c.description, name:f.asLast, price:f.unitPrice, unit:c.unit }); }      // never had a price
       c.srcKey=key; c.srcQty=f.srcQty; c.srcDesc=f.description; r.lines.push(c);
     });
     Object.keys(pool).forEach(function(k){ r.added.push(pool[k]); r.lines.push(pool[k]); });
@@ -4740,12 +4753,13 @@
       quoteStatus_('');
       var q=job_.q, m=mergeQuote_(q, c.bom.lineItems), was=Number(q.quantity)||1, times=c.qty/was, n2=function(v){ return String(Math.abs(v)<1 ? round5_(v) : Math.round(v*100)/100); };
       var list=function(t, a, f){ return a.length?'<div class="label" style="margin:12px 0 4px;">'+t+' ('+a.length+')</div><ul class="job-diff">'+a.map(function(x){ return '<li>'+f(x)+'</li>'; }).join('')+'</ul>':''; };
-      var same=!m.changed.length && !m.added.length && !m.removed.length && times===1;
+      var asLast={}; m.lines.forEach(function(x){ if(x.asLast){ asLast[x.id]=x.asLast; delete x.asLast; } });
+      var same=!m.changed.length && !m.added.length && !m.removed.length && !m.priced.length && times===1;
       var before=computeTotals(q).total, lab=c.bom.lineItems.filter(function(x){ return x.type==='labour'; })[0], labQ=(q.lineItems||[]).filter(function(x){ return x.type==='labour'; }).reduce(function(a,x){ return a+(Number(x.qty)||0); },0);
       // Labour and rate card prices (Shane, 29 Dec 2026: R4 did not take the solid wood hours or the new labour rate). Ticked to
       // start with only where nobody typed other hours / for a range product, whose list price is today's rate card anyway.
       var labs=m.hand.filter(function(x){ return x.type==='labour'; }), L=labs.length===1 && lab ? labs[0] : null, sent=!!(q.approved||q.sageQuoteId||q.clientSentAt);
-      var labCh=!!L && Math.abs(lab.qty-labQ*times)>0.005, labOwn=!!L && !(L.srcQty!=null ? Math.abs(labQ-L.srcQty)<0.006 : Math.abs(labQ*times-c.bom.labourPlain)<0.02*Math.max(1,c.qty));
+      var labCh=!!L && Math.abs(lab.qty-labQ*times)>0.005, labOwn=!!L && (labQ>0 || L.srcQty!=null) && !(L.srcQty!=null ? Math.abs(labQ-L.srcQty)<0.006 : Math.abs(labQ*times-c.bom.labourPlain)<0.02*Math.max(1,c.qty));
       var rch=m.lines.filter(function(x){ var t=x.rateId && !isStone_(x.description) && rates.find(function(y){ return y.id===x.rateId; }); return t && Number(t.price)>0 && Math.abs(Number(t.price)-(Number(x.unitPrice)||0))>0.004; })
         .map(function(x){ return { x:x, was:Number(x.unitPrice)||0, now:Number(rates.find(function(y){ return y.id===x.rateId; }).price) }; });
       // The solid wood markup (30 Dec 2026): offered while this price has none, or another figure than the settings. Ticked to start with
@@ -4761,7 +4775,8 @@
         (premCh?'<div style="margin-top:10px;"><label class="chk-label"><input type="checkbox" id="upd-solid"'+(!mkTyped && !sent?' checked':'')+'><span>'+(setMk>mkNow?'Mark up solid wood and its extra labour at <b>'+pct2_(setMk)+'%</b>'+(oldMk?' (was '+pct2_(oldMk)+'%)':'')+'; the rest stays at '+pct2_(mkNow)+'%':'Mark up everything at <b>'+pct2_(mkNow)+'%</b>, solid wood too (it was '+pct2_(oldMk)+'%)')+'</span></label></div>'+(mkTyped?'<div class="sub" style="margin-left:24px;">The markup or price on this '+word+' was typed in by hand, so it stays unless you tick this.</div>':''):'')+
         (times!==1?'<label class="chk-label" style="margin:8px 0;"><input type="checkbox" id="upd-times" checked> The quantity goes from '+was+' to '+c.qty+': also change labour and the lines you added to match</label>':'')+
         list('Quantity changes', m.changed, function(x){ return esc(x.d)+': '+n2(x.from)+' → <b>'+n2(x.to)+' '+esc(x.unit||'')+'</b>'; })+
-        list('Added', m.added, function(x){ return esc(x.description)+': '+n2(x.qty)+' '+esc(x.unit||'')+(noPrice_(x)?' <span class="chip warn">no price</span>':''); })+
+        list('Added', m.added, function(x){ return esc(x.description)+': '+n2(x.qty)+' '+esc(x.unit||'')+(noPrice_(x)?' <span class="chip warn">no price</span>':asLast[x.id]?', priced as '+esc(asLast[x.id])+' like your last quote':''); })+
+        list('Had no price, now priced', m.priced, function(x){ return esc(x.d)+': '+(x.name?esc(x.name)+', like your last quote, ':'')+'<b>'+money(x.price)+'</b> per '+esc(x.unit||'each'); })+
         list('Taken off, no longer in the design', m.removed, function(x){ return esc(x.description)+' ('+money(lineTotal(x))+')'; })+
         list('Stays as it is', m.kept.filter(function(x){ return !(labCh && x.type==='labour'); }), function(x){ return esc(x.description||'a line without a description')+': '+n2(Number(x.qty)||0)+' '+esc(x.unit||''); })+
         (lab && !L?'<div class="sub" style="margin-top:8px;">Batten\'s own labour estimate for this design is '+n2(lab.qty)+' hours; the '+word+' has '+n2(labQ)+'.</div>':'')+
