@@ -1150,7 +1150,7 @@
     out += tpl.clientViews(s, m);
     // bottom band: materials, hardware, notes
     out += line(M, BAND_Y, TB_X, BAND_Y, 0.5);
-    var mats = m.materials.map(function (x) { return [x.code, x.material + planedTo(m, x), x.colour || openColour(s, x.material), x.finish || openFinish(s, x.material)]; });
+    var mats = m.materials.map(function (x) { return [x.code, x.material + planedTo(m, x), x.colour || (x.hidden ? '' : openColour(s, x.material)), x.finish || (x.hidden ? '' : openFinish(s, x.material))]; });
     out += text(14, BAND_Y + 5.5, 'MATERIALS & FINISHES', 2.6, { weight: 'bold' });
     out += table(14, BAND_Y + 10, [{ title: 'REF', w: 8 }, { title: 'MATERIAL', w: 34 }, { title: 'COLOUR', w: 27 }, { title: 'FINISH', w: 26 }], mats, { boldFirst: true, size: 2.1, rowH: 3.5, wrap: true });
     out += line(110, BAND_Y, 110, PAGE_H - M, 0.3);
@@ -1185,7 +1185,7 @@
     var fy = hy + 7 + 3.6 * (m.totals.length + 1) + 4;
     out += text(x, fy, 'FINISHING', 2.4, { weight: 'bold' });
     out += table(x, fy + 5, [{ title: 'REF', w: 8 }, { title: 'COLOUR', w: (w - 8) / 2 }, { title: 'FINISH', w: (w - 8) / 2 }],
-      m.materials.map(function (x2) { return [x2.code, x2.colour || openColour(s, x2.material), x2.finish || openFinish(s, x2.material)]; }), { size: 2.1, rowH: 3.6, boldFirst: true, wrap: true });
+      m.materials.map(function (x2) { return [x2.code, x2.colour || (x2.hidden ? '' : openColour(s, x2.material)), x2.finish || (x2.hidden ? '' : openFinish(s, x2.material))]; }), { size: 2.1, rowH: 3.6, boldFirst: true, wrap: true });
     out += tpl.workshopViews(s, m);
     // cutting list
     out += line(M, BAND_Y - 22, TB_X, BAND_Y - 22, 0.5);
@@ -1529,7 +1529,7 @@
     // parts sharing a ref are one material: the first one wins, gaps filled from the others
     [cb, fb, pb, db, bb, s.legs, s.stoneTop].forEach(function (x) {
       var have = seen[x.code];
-      if (!have) { seen[x.code] = have = { code: x.code, material: x.material, colour: x.colour || '', finish: x.finish || '', thickness: x.thickness, edging: x.edging, edgingCode: x.edgingCode }; mats.push(have); return; }
+      if (!have) { seen[x.code] = have = { code: x.code, material: x.material, colour: x.colour || '', finish: x.finish || '', thickness: x.thickness, edging: x.edging, edgingCode: x.edgingCode }; if (x.hidden) have.hidden = 1; mats.push(have); return; }
       ['colour', 'finish', 'edging', 'edgingCode'].forEach(function (k) { if (!have[k] && x[k]) have[k] = x[k]; });
     });
     mats.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
@@ -1741,7 +1741,7 @@
     list.forEach(function (x) {
       if (!x) return;
       var have = seen[x.code];
-      if (!have) { seen[x.code] = have = { code: x.code, material: x.material, colour: x.colour || '', finish: x.finish || '', thickness: x.thickness, edging: x.edging, edgingCode: x.edgingCode }; mats.push(have); return; }
+      if (!have) { seen[x.code] = have = { code: x.code, material: x.material, colour: x.colour || '', finish: x.finish || '', thickness: x.thickness, edging: x.edging, edgingCode: x.edgingCode }; if (x.hidden) have.hidden = 1; mats.push(have); return; }
       ['colour', 'finish', 'edging', 'edgingCode'].forEach(function (k) { if (!have[k] && x[k]) have[k] = x[k]; });
     });
     return mats.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
@@ -3241,8 +3241,12 @@
   function laminate(m) {                                 // marks the parts, says it on the cutting list, counts every layer in the material totals
     (m.parts || []).forEach(function (p) {
       if (p.unit === 'm') return;
-      var n = layersFor(p.material, Number(p.thickness)); if (n < 2) return;
-      var t = matThick(p.material); p.layers = n;
+      var n = layersFor(p.material, Number(p.thickness)), t = matThick(p.material), of = /\bfoam\b/i.test(p.material || '') && glued(p.material) ? Math.floor(t / Number(p.thickness) + 1e-9) : 1;
+      if (of > 1) {                                                       // thin foam: so many out of one slab
+        p.share = 1 / of; p.note = of + ' out of one ' + t + ' slab' + (p.note ? '; ' + p.note : '');
+        var t1 = (m.totals || []).filter(function (x) { return x.code === p.code && x.unit === 'm²'; })[0]; if (t1) t1.amount -= (1 - p.share) * p.qty * p.length * p.width / 1e6;
+      }
+      if (n < 2) return; p.layers = n;
       p.note = (planeable(p.material) ? 'laminate ' + n + ' x ' + t + (n * t > p.thickness + 0.01 ? ', plane to ' + p.thickness : '') : n + ' layers of ' + t + ' glued' + (n * t > p.thickness + 0.01 ? ', trimmed to ' + p.thickness : '')) + (p.note ? '; ' + p.note : '');
       var tt = (m.totals || []).filter(function (x) { return x.code === p.code && x.unit === 'm²'; })[0]; if (tt) tt.amount += (n - 1) * p.qty * p.length * p.width / 1e6;
     });
@@ -3302,6 +3306,7 @@
         profile: Array.isArray(p.profile) ? p.profile.map(function (v) { return [Number(v[0]), Number(v[1])]; }) : null,
         cutL: Number(p.cutL) || 0, cutPlus: Number(p.cutPlus) || 0 };
       if (Number(p.coverArea) > 0) q.coverArea = Number(p.coverArea);   // fabric for this part, worked out by its family (m²)
+      if (p.hidden) q.hidden = 1;                          // under upholstery: no finish
       if (p.light) q.light = 1;                            // a small batten: a quarter of a part's labour
       if (q.shape === 'profile' && !(q.profile && q.profile.length >= 3)) q.shape = 'box';
       var who = 'Part ' + q.n + ' (' + q.name + ')';
@@ -3311,7 +3316,7 @@
       q.mat = mats[q.code];
       var mt = matThick(q.mat.material), md = Math.min(q.w, q.h, q.d);
       if (q.shape === 'profile') { var pr0 = profileRect(q.profile), ln0 = [q.w, q.h, q.d][{ x: 0, y: 1, z: 2 }[q.axis]]; md = Math.round(Math.min(ln0, pr0.a, pr0.b) * 10) / 10; }
-      if (mt != null && Math.abs(mt - md) > 0.01 && !((planeable(q.mat.material) || (md > mt && glued(q.mat.material))) && layersFor(q.mat.material, md) <= MAX_LAYERS)) throw new Error(who + ': it is ' + md + ' thick, but ' + q.mat.material + ' is ' + mt + ' mm. Change the part to ' + mt + ', or give it a ' + md + ' mm material.');
+      if (mt != null && Math.abs(mt - md) > 0.01 && !(glued(q.mat.material) && layersFor(q.mat.material, md) <= MAX_LAYERS)) throw new Error(who + ': it is ' + md + ' thick, but ' + q.mat.material + ' is ' + mt + ' mm. Change the part to ' + mt + ', or give it a ' + md + ' mm material.');
       q.lo = [q.x, q.y, q.z]; q.hi = [q.x + q.w, q.y + q.h, q.z + q.d];
       return q;
     });
@@ -3320,7 +3325,12 @@
   function partSolid(q) {
     if (q.shape === 'cushion') {
       var r = Math.min(q.radius || Math.min(q.h / 2, 40), q.h, q.w / 2, q.d / 2), pts = [], lo = q.lo, hi = q.hi;
-      for (var a = 0; a <= 6; a++) for (var b = 0; b < 16; b++) {
+      // the seat of an upholstered bench: exact outlines from every side, points on the axes go to both sides
+      if (q.coverArea) [-1, 1].forEach(function (sx) { [-1, 1].forEach(function (sz) { for (var a2 = 0; a2 <= 8; a2++) for (var b2 = 0; b2 <= 8; b2++) {
+        var t2 = Math.PI / 2 * a2 / 8, p2 = Math.PI / 2 * b2 / 8, X2 = (sx < 0 ? lo[0] + r : hi[0] - r) + sx * r * Math.sin(t2) * Math.cos(p2), Z2 = (sz < 0 ? lo[2] + r : hi[2] - r) + sz * r * Math.sin(t2) * Math.sin(p2);
+        pts.push([X2, hi[1] - r + r * Math.cos(t2), Z2]); if (a2 === 8) pts.push([X2, lo[1], Z2]);
+      } }); });
+      else for (var a = 0; a <= 6; a++) for (var b = 0; b < 16; b++) {
         var th = Math.PI / 2 * a / 6, ph = 2 * Math.PI * b / 16, e = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
         var qq = [e[0] < 0 ? lo[0] + r + r * e[0] : hi[0] - r + r * e[0], hi[1] - r + r * e[1], e[2] < 0 ? lo[2] + r + r * e[2] : hi[2] - r + r * e[2]];
         pts.push(qq); pts.push([qq[0], lo[1], qq[2]]);                 // straight down to the flat bottom
@@ -3369,7 +3379,7 @@
       var c = partCut(q), L = c.L, Wd = c.W, note = c.note;
       if (q.cnc) { note = ('CNC to ' + L + ' x ' + Wd + (note ? ', ' + note : '')); L += CNC_MARGIN; Wd += CNC_MARGIN; }
       var key = [q.name, q.code, L, Wd, c.T, note, q.note].join('|');
-      if (!rows[key]) { rows[key] = { name: q.name, qty: 0, length: Math.round(L), width: Math.round(Wd), thickness: Math.round(c.T), code: q.code, material: q.mat.material, unit: c.unit, edge: '', edgeLen: 0, nums: [], base: note, extra: q.note }; if (q.light) rows[key].light = 1; order.push(key); }
+      if (!rows[key]) { rows[key] = { name: q.name, qty: 0, length: Math.round(L), width: Math.round(Wd), thickness: Math.round(c.T), code: q.code, material: q.mat.material, unit: c.unit, edge: '', edgeLen: 0, nums: [], base: note, extra: q.note }; if (q.light) rows[key].light = 1; if (q.hidden) rows[key].noFinish = true; order.push(key); }
       rows[key].qty++; rows[key].nums.push(q.n);
       if (q.cover && (q.shape === 'cushion' || q.coverArea)) {
         var area = q.coverArea ? q.coverArea * waste : 2 * (q.w * q.d + q.w * q.h + q.d * q.h) * waste / 1e6;
@@ -3952,20 +3962,26 @@
   // shaped armrests and loose cushions in fabric. `height` = the top of the seat; the frame's height above the floor is worked out.
   // Foam is glued up from the thickness on the rate card (150 = 3 x 50). fabric.by 'client' = their own fabric: measured, never costed.
   var OWN_FABRIC = "Client's own fabric";
-  function famDaybed(s) {
+  // legs.type 'posts' = round wooden legs standing on the corners of the frame (Harlow, AOC2098), a pair in the middle if wanted; frame.cross 'edge' = rails on
+  // edge instead of flat slats; box.material = the seat is a board box with foam over it. show: the seat as the one soft block you see, not the parts inside it.
+  function famDaybed(s, show) {
     var W = famNum(s.width, 0), D = famNum(s.depth, 0), Hs = famNum(s.height, 0), fr = s.frame || {}, lg = s.legs || {}, st = famNum((s.seat || {}).thickness, 150), am = s.arms || {}, cu = s.cushions || {};
     var T = planeable(fr.material) && famNum(fr.thickness, 0) > 0 ? famNum(fr.thickness, 0) : matThick(fr.material) || famNum(fr.thickness, 23), fh = famNum(fr.height, 90), top = Hs - st, y0 = top - fh, rs = famNum(fr.railSize, 30), sw = famNum(fr.slatWidth, 50), nm = Math.max(0, Math.round(famNum(fr.slats, 3)));
-    var bar = /\b(bar|tube)\b/i.test(lg.material || ''), sq = /square/i.test(lg.material || ''), ls = (bar && Number((/(\d+(?:\.\d+)?)\s*mm/i.exec(lg.material) || [])[1])) || famNum(lg.size, 25), lh = famNum(lg.height, 0) || top + 40, li = famNum(lg.inset, 100);
+    var bar = /\b(bar|tube)\b/i.test(lg.material || ''), posts = lg.type === 'posts', edge = fr.cross === 'edge', sq = /square/i.test(lg.material || ''), ls = (bar && Number((/(\d+(?:\.\d+)?)\s*mm/i.exec(lg.material) || [])[1])) || famNum(lg.size, posts ? 50 : 25), lh = famNum(lg.height, 0) || (posts ? Math.round(top + st / 2) : top + 40), li = famNum(lg.inset, 100);
     if (!(W > 0 && D > 0 && Hs > 0)) throw new Error('Length, depth and seat height must all be more than 0');
     if (!(st > 0)) throw new Error('Fill in how thick the seat is');
-    if (y0 < ls + 20) throw new Error('The frame is too close to the floor: a higher seat, or a thinner seat or frame');
+    if (y0 < (posts ? 20 : ls + 20)) throw new Error('The frame is too close to the floor: a higher seat, or a thinner seat or frame');
     if (2 * T + 100 > Math.min(W, D)) throw new Error('The frame is too small for ' + T + ' mm wood');
-    if (T + rs > fh) throw new Error('The slats and their support rails do not fit in a frame ' + fh + ' high');
+    if (!edge && T + rs > fh) throw new Error('The slats and their support rails do not fit in a frame ' + fh + ' high');
     if (lh <= y0) throw new Error('The legs stop below the frame: they must be longer than ' + Math.round(y0));
-    if (2 * (li + ls) >= W) throw new Error('The legs touch: less in from the ends');
+    if (posts && lh > Hs) throw new Error('The legs stand higher than the seat: ' + Math.round(Hs) + ' at most');
+    if (posts && famNum(am.width, 0) > 0) throw new Error('Armrests need the steel legs: wooden legs on the corners would stand inside them');
+    if (!posts && 2 * (li + ls) >= W) throw new Error('The legs touch: less in from the ends');
+    var bx = s.box || {}, box = famNum(am.width, 0) > 0 || !String(bx.material || '').trim() ? null : { m: Object.assign(famMat(bx, 'M5'), { hidden: 1 }), b: matThick(bx.material) || 16, tf: famNum(bx.topFoam, 60), sf: famNum(bx.sideFoam, 10) };
     var foam = famMat(s.foam || { material: 'Foam - 50mm' }, 'M3'), fb = famMat(s.fabric || {}, 'M4'), mats = [famMat(fr, 'M1'), famMat(lg, 'M2'), foam], parts = [], own = (s.fabric || {}).by === 'client';
     if (own) fb.material = OWN_FABRIC;
     if (fb.material) mats.push(fb);
+    if (box) mats.push(box.m);
     var fabric = [];
     function P(name, w, h, d, x, y, z, code, extra) { var p = { name: name, shape: 'box', mat: code, w: w, h: h, d: d, x: x, y: y, z: z }; for (var k in extra || {}) p[k] = extra[k]; parts.push(p); }
     function per(pf) { var a = 0, l = 0; pf.forEach(function (v, i) { var n = pf[(i + 1) % pf.length]; a += v[0] * n[1] - n[0] * v[1]; l += Math.hypot(n[0] - v[0], n[1] - v[1]); }); return [Math.abs(a) / 2, l]; }
@@ -3980,7 +3996,12 @@
     P('Frame side, long', W, fh, T, 0, y0, 0, mats[0].code); P('Frame side, long', W, fh, T, 0, y0, D - T, mats[0].code);
     P('Frame end', T, fh, D - 2 * T, 0, y0, T, mats[0].code, { note: 'between the long sides' }); P('Frame end', T, fh, D - 2 * T, W - T, y0, T, mats[0].code, { note: 'between the long sides' });
     var aw = famNum(am.width, 0), ah = famNum(am.height, 355), slats = [];
-    if (aw > 0) {
+    if (edge) {
+      // rails on edge, as high as the frame: the middle ones a set distance apart (blank = all spaces equal), what is left goes to the two ends
+      var cg = fr.crossGap == null || fr.crossGap === '' ? (W - 2 * T - nm * T) / (nm + 1) : famNum(fr.crossGap, 0), x1 = (W - nm * T - (nm - 1) * cg) / 2;
+      if (nm > 0 && (cg < 0 || x1 < T)) throw new Error('The cross rails do not fit: fewer of them, or closer together');
+      for (var ci = 0; ci < nm; ci++) slats.push([x1 + ci * (T + cg), T, 'Cross rail']);
+    } else if (aw > 0) {
       // a slat at each end, a wide one under the front of each armrest (it carries the armrest and the end of the seat), the rest spread equally
       var ww = famNum(fr.wideSlat, 112), eg = fr.endGap == null || fr.endGap === '' ? aw - ww / 2 - T - sw : famNum(fr.endGap, 0), xw = T + sw + eg, left = W - 2 * (xw + ww), gap = (left - nm * sw) / (nm + 1);
       if (eg < 0 || gap < 0) throw new Error('The slats do not fit: fewer or narrower slats');
@@ -3990,17 +4011,43 @@
       var ns = nm + 2, g2 = (W - 2 * T - ns * sw) / (ns - 1); if (g2 < 0) throw new Error('The slats do not fit: fewer or narrower slats');
       for (var j = 0; j < ns; j++) slats.push([T + j * (sw + g2), sw, 'Slat']);
     }
-    slats.forEach(function (q) { P(q[2], q[1], T, D - 2 * T, q[0], top - T, T, mats[0].code, { light: 1, note: 'on the support rails, level with the top of the frame' }); });
-    if (rs > 0) [T, D - T - rs].forEach(function (z) { P('Support rail', W - 2 * T, rs, rs, T, top - T - rs, z, mats[0].code, { light: 1, note: 'under the slats, glued and screwed to the long sides' }); });
+    if (edge) slats.forEach(function (q) { P(q[2], T, fh, D - 2 * T, q[0], y0, T, mats[0].code, { note: 'on edge, between the long sides' }); });
+    else slats.forEach(function (q) { P(q[2], q[1], T, D - 2 * T, q[0], top - T, T, mats[0].code, { light: 1, note: 'on the support rails, level with the top of the frame' }); });
+    if (!edge && rs > 0) [T, D - T - rs].forEach(function (z) { P('Support rail', W - 2 * T, rs, rs, T, top - T - rs, z, mats[0].code, { light: 1, note: 'under the slats, glued and screwed to the long sides' }); });
     // steel end frames: legs on the outside of the wooden frame, the cross bar between them right under it
-    [li, W - li - ls].forEach(function (x) {
+    // or round wooden legs: their centre on the corner of the frame, the corner let into a cut-out; the middle pair with its inside level with the long side's
+    var midOut = Math.max(0, ls / 2 - T), mid = posts && lg.middle === 'yes';
+    if (posts) {
+      var shp = bar && sq ? 'box' : 'round', nl = shp === 'round' ? layersFor(mats[1].material, ls) : 1, ct = (nl > 1 ? 'blank glued up from ' + nl + ' x ' + matThick(mats[1].material) + '; ' : '') + 'cut-out ' + n2(fh) + ' high, from ' + n2(y0) + ' to ' + n2(top) + ' up, for the ';
+      [0, W].forEach(function (x) { [0, D].forEach(function (z) { P('Leg, corner', ls, lh, ls, x - ls / 2, 0, z - ls / 2, mats[1].code, { shape: shp, axis: 'y', note: ct + 'corner of the frame' }); }); });
+      if (mid) [-midOut, D + midOut].forEach(function (z) { P('Leg, middle', ls, lh, ls, W / 2 - ls / 2, 0, z - ls / 2, mats[1].code, { shape: shp, axis: 'y', note: ct + 'long side, ' + n2(T) + ' deep' }); });
+    } else [li, W - li - ls].forEach(function (x) {
       [-ls, D].forEach(function (z) { P('Steel leg', ls, lh, ls, x, 0, z, mats[1].code, { shape: sq || !bar ? 'box' : 'round', axis: 'y' }); });
       P('Steel cross bar', ls, ls, D, x, y0 - ls, 0, mats[1].code, { shape: sq || !bar ? 'box' : 'round', axis: 'z', note: 'welded between the two legs, under the frame' });
     });
     // seat: soft edges at the front and back
-    var sr = Math.min(20, st / 2 - 1), sx0 = aw > 0 ? aw : 0, sl = W - 2 * sx0;
+    var se = s.seat || {}, blank = function (v) { return v == null || v === ''; }, r0 = famNum(se.radius, 0), sr = Math.min(aw > 0 || !r0 ? 20 : r0, st / 2 - 1), soft = !aw && (r0 > 0 || box);
+    var sx0 = aw > 0 ? aw : blank(se.fromEnds) ? (posts ? T / 2 : 0) : famNum(se.fromEnds, 0), sz0 = aw > 0 ? 0 : blank(se.fromSides) ? (posts ? T : 0) : famNum(se.fromSides, 0), sl = W - 2 * sx0, sd = D - 2 * sz0;
+    if (sd < 100) throw new Error('The seat is too narrow: less in from the front and back');
+    if (posts && lh > top && (Math.hypot(Math.max(0, sx0), Math.max(0, sz0)) < ls / 2 - 0.01 || (mid && sz0 < ls / 2 - midOut - 0.01))) throw new Error('The seat runs into the legs: further in from the ends or from the front and back');
     if (sl < 200) throw new Error('The armrests leave no room for the seat');
-    pad('Seat', 'x', bedRound_([[0, top], [D, top], [D, top + st], [0, top + st]], [sr, sr, sr, sr]), sx0, sl, '');
+    if (!soft) pad('Seat', 'x', bedRound_([[sz0, top], [D - sz0, top], [D - sz0, top + st], [sz0, top + st]], [sr, sr, sr, sr]), sx0, sl, '');
+    else {
+      // rounded all round the top, straight down to a flat bottom. Fabric: the top and the four sides, and 50 turned under all round (over a box) or the bottom as well
+      var perS = 2 * (sl + sd), sAr = (sl * sd + perS * st + (box ? perS * 50 : sl * sd)) / 1e6, cv = { cover: fb.material ? fb.code : '', coverArea: sAr };
+      fabric.push({ name: 'Seat', qty: 1, area: sAr });
+      if (!box || show) P('Seat', sl, st, sd, sx0, top, sz0, foam.code, Object.assign({ shape: 'cushion', radius: Math.min(sr, st) }, cv));
+      else {
+        var b = box.b, bh = st - box.tf, bd = sd - 2 * box.sf, H1 = { hidden: 1 };
+        if (!(box.tf > 0 && box.sf >= 0) || bh < 3 * b || bd < 100) throw new Error('The box under the foam does not fit: less foam on top or on the sides');
+        P('Box top and bottom', sl, b, bd, sx0, top, sz0 + box.sf, box.m.code, H1); P('Box top and bottom', sl, b, bd, sx0, top + bh - b, sz0 + box.sf, box.m.code, H1);
+        [sz0 + box.sf, D - sz0 - box.sf - b].forEach(function (z) { P('Box side, long', sl, bh - 2 * b, b, sx0, top + b, z, box.m.code, Object.assign({ note: 'between the top and the bottom' }, H1)); });
+        [sx0, sx0 + sl - b].forEach(function (x) { P('Box end', b, bh - 2 * b, bd - 2 * b, x, top + b, sz0 + box.sf + b, box.m.code, Object.assign({ note: 'between the long sides' }, H1)); });
+        if (box.tf > 0) P('Seat foam, top', sl, box.tf, sd, sx0, top + bh, sz0, foam.code, cv);
+        if (box.sf > 0) [sz0, D - sz0 - box.sf].forEach(function (z) { P('Seat foam, front and back', sl, bh, box.sf, sx0, top, z, foam.code, {}); });
+        box.h = bh; box.d = bd;
+      }
+    }
     var arm = null, cush = null, clear = famNum(am.angle, 90) || 90;
     if (aw > 0) {
       if (ah <= st) throw new Error('The armrests must be higher than the seat (' + st + ' above the frame)');
@@ -4022,7 +4069,7 @@
         cush = { n: nc, w: cw, h: ch, t: ct, r: cr, top: Math.max.apply(null, cp.map(function (v) { return v[1]; })) };
       }
     }
-    var info = { bed: 1, W: W, D: D, H: aw > 0 ? top + ah : Hs, Hs: Hs, T: T, fh: fh, top: top, y0: y0, rs: rs, slats: slats, ls: ls, lh: lh, li: li, st: st, sr: sr, sl: sl, arm: arm, cush: cush, fabric: fabric, own: own, fabricRef: fb.code, fabricName: fb.material, foamName: foam.material, ft: matThick(foam.material) };
+    var info = { bed: 1, posts: posts, mid: mid, midOut: midOut, edge: edge, box: box, soft: soft, sx: sx0, sz: sz0, sd: sd, W: W, D: D, H: aw > 0 ? top + ah : Hs, Hs: Hs, T: T, fh: fh, top: top, y0: y0, rs: edge ? 0 : rs, slats: slats, ls: ls, lh: lh, li: li, st: st, sr: sr, sl: sl, arm: arm, cush: cush, fabric: fabric, own: own, fabricRef: fb.code, fabricName: fb.material, foamName: foam.material, ft: matThick(foam.material) };
     return { materials: mats, parts: parts, hardware: [], info: info };
   }
   // a polygon (anticlockwise, y up) with its own radius on every corner
@@ -4039,9 +4086,9 @@
   }
   var FAMILIES = { shelves: famShelves, legtable: famLegged, bench: famLegged, daybed: famDaybed };
   // a family design as a plain parts design: its parts, then the extras
-  function expandFamily(s) {
+  function expandFamily(s, show) {
     var f = FAMILIES[s.template]; if (!f) return s;
-    var e = f(s), seen = {}, mats = [];
+    var e = f(s, show), seen = {}, mats = [];
     e.materials.concat(s.extraMaterials || []).forEach(function (m) { var c = String(m.code || '').trim(); if (c && !seen[c]) { seen[c] = 1; mats.push(m); } });
     var out = {}; for (var k in s) out[k] = s[k];
     out.materials = mats; out.parts = e.parts.concat(s.extraParts || []); out.hardware = e.hardware.concat(s.hardware || []); out._fam = e.info || null;
@@ -4139,16 +4186,23 @@
   function bedList_(m, keep, order) { return Object.assign({}, m, { list: m.list.filter(keep), isoOrder: order || null }); }
   // from the right front corner: back legs, cross bars, frame, left armrest, seat, cushions, right armrest, front legs
   function bedOrder_(m) { return function (q) { var right = q.lo[0] > m.fam.W / 2; return /^Steel leg/.test(q.name) ? (q.lo[2] < 0 ? 0 : 9) : /^Steel/.test(q.name) ? 1 : !q.cover ? (/^Frame/.test(q.name) ? (q.hi[2] >= m.fam.D ? 2.5 : 2) : 2.2) : q.name === 'Armrest' ? (right ? 8 : 3) : q.name === 'Seat' ? 4 : right ? 6 : 5; }; }
+  // wooden legs stand through the corners of the frame: back side, back legs, ends and cross rails, seat, front side, front legs
+  function bedOrder2_(m) { return function (q) { var f = m.fam, front = q.lo[2] > f.D / 2, x = (q.lo[0] + q.hi[0]) / 2 / f.W / 10; return (/^Leg/.test(q.name) ? (front ? 6 : 2) : q.name === 'Frame side, long' ? (front ? 5 : 1) : /^(Frame end|Cross rail|Slat|Support)/.test(q.name) ? 3 : 4) + x; }; }
+  function bedSoft_(q) { return !!q.cover || /^(Box |Seat)/.test(q.name); }
   function bedBuild(s) {
-    var m = buildParts(expandFamily(s)), f = m.fam, tot = (f.D + 2 * f.ls);
-    var den = pickScale(function (k) { return m.W * k <= 178 && tot * k <= 56 && m.H * k <= 80; });
-    m.k = 1 / den; m.scale = '1:' + den; m.overall = { width: Math.round(f.W), depth: Math.round(tot), height: Math.round(f.H) };
+    var m = buildParts(expandFamily(s)), f = m.fam, tot = f.posts ? m.D : (f.D + 2 * f.ls);
+    if (f.box) m.show = buildParts(expandFamily(s, true));                                       // what you see: one soft block; the 3D pictures use it too
+    var den = pickScale(function (k) { return m.W * k <= 178 && tot * k <= (f.posts ? 58 : 56) && m.H * k <= 80; });
+    m.k = 1 / den; m.scale = '1:' + den; m.overall = { width: Math.round(f.posts ? m.W : f.W), depth: Math.round(tot), height: Math.round(f.H) };
+    if (m.show) { m.show.k = m.k; m.show.scale = m.scale; }
     return m;
   }
   function r1_(v) { return Math.round(v * 10) / 10; }
   TEMPLATES.daybed = {
     build: bedBuild,
     clientViews: function (s, m) {
+      if (m.fam.posts) return postClient_(s, m.show || m);
+      if (m.show) m = Object.assign({}, m.show, { fam: m.fam });
       var f = m.fam, k = m.k, a = f.arm, w = f.W * k, d = f.D * k, l = f.ls * k, ox = 42, oy = 34 + m.H * k, sx = ox + w + 44, out = '';
       m = bedList_(m, function (q) { return !/^S(lat|upport)/.test(q.name); }, bedOrder_(m));      // what is under the seat is on the workshop sheet
       function X(v) { return ox + v * k; } function Y(v) { return oy - v * k; }
@@ -4169,13 +4223,15 @@
       return out + partsIso(s, m, ix, iy, 322 - ix, 200 - iy, false) + viewTitle(ix, 212, 4, '3D VIEW', 'not to scale');
     },
     workshopViews: function (s, m) {
-      var f = m.fam, k = m.k, w = f.W * k, d = f.D * k, T = f.T, ox = 38, out = '', fm = bedList_(m, function (q) { return !q.cover; }), hh = f.lh * k, oy = 34 + hh, wood = '#ead9bd';
+      if (m.fam.posts) return postWorkshop_(s, m);
+      var f = m.fam, k = m.k, w = f.W * k, d = f.D * k, T = f.T, ox = 38, out = '', fm = bedList_(m, function (q) { return !bedSoft_(q); }), hh = f.lh * k, oy = 34 + hh, wood = '#ead9bd';
       function X(v) { return ox + v * k; } function Y(v) { return oy - v * k; }
       var cx = [0, T]; f.slats.forEach(function (q) { cx.push(q[0], q[0] + q[1]); }); cx.push(f.W - T, f.W); cx = edgeChain(0, f.W, cx);
       // 1: the wooden frame and the legs from the front, slats and rails dashed
       out += partsView(s, fm, ox, oy, 'front');
-      f.slats.forEach(function (q) { if (q[0] < f.li + f.ls && q[0] + q[1] > f.li) return; out += line(X(q[0]), Y(f.top), X(q[0]), Y(f.top - T), 0.15, DASH) + line(X(q[0] + q[1]), Y(f.top), X(q[0] + q[1]), Y(f.top - T), 0.15, DASH); });
-      out += line(X(T), Y(f.top - T), X(f.W - T), Y(f.top - T), 0.15, DASH) + (f.rs > 0 ? line(X(T), Y(f.top - T - f.rs), X(f.W - T), Y(f.top - T - f.rs), 0.15, DASH) : '');
+      var sh = f.edge ? f.fh : T;
+      f.slats.forEach(function (q) { if (q[0] < f.li + f.ls && q[0] + q[1] > f.li) return; out += line(X(q[0]), Y(f.top), X(q[0]), Y(f.top - sh), 0.15, DASH) + line(X(q[0] + q[1]), Y(f.top), X(q[0] + q[1]), Y(f.top - sh), 0.15, DASH); });
+      if (!f.edge) out += line(X(T), Y(f.top - T), X(f.W - T), Y(f.top - T), 0.15, DASH) + (f.rs > 0 ? line(X(T), Y(f.top - T - f.rs), X(f.W - T), Y(f.top - T - f.rs), 0.15, DASH) : '');
       out += hChain([X(0), X(f.W)], [f.W], Y(f.lh) - 5, Y(f.lh)) + hChain([0, f.li, f.li + f.ls, f.W - f.li - f.ls, f.W - f.li, f.W].map(X), [f.li, f.ls, r1_(f.W - 2 * f.li - 2 * f.ls), f.ls, f.li], oy + 5, oy);
       out += vChain([f.top, f.y0, 0].map(Y), [f.fh, r1_(f.y0)], ox - 6, ox) + viewTitle(24, oy + 18, 1, 'FRAME, FRONT', m.scale);
       // 2: from above
@@ -4188,18 +4244,18 @@
       // 3: through the frame, with a steel end frame
       var bx = 246, tot = f.D + 2 * f.ls, dn = pickScale(function (q) { return tot * q <= 62 && f.lh * q <= 60; }), e = 1 / dn, by = 40 + f.lh * e, steel = '#a9b0b5';
       function E(z) { return bx + (z + f.ls) * e; } function V(y) { return by - y * e; }
-      out += rect(E(0), V(f.top), T * e, f.fh * e, 0.3, wood) + rect(E(f.D - T), V(f.top), T * e, f.fh * e, 0.3, wood) + rect(E(T), V(f.top), (f.D - 2 * T) * e, T * e, 0.25, '#f3e8d3');
+      out += rect(E(0), V(f.top), T * e, f.fh * e, 0.3, wood) + rect(E(f.D - T), V(f.top), T * e, f.fh * e, 0.3, wood) + rect(E(T), V(f.top), (f.D - 2 * T) * e, (f.edge ? f.fh : T) * e, 0.25, '#f3e8d3');
       if (f.rs > 0) [T, f.D - T - f.rs].forEach(function (z) { out += rect(E(z), V(f.top - T), f.rs * e, f.rs * e, 0.25, '#c9a878'); });
       out += rect(E(0), V(f.y0), f.D * e, f.ls * e, 0.3, steel) + rect(E(-f.ls), V(f.lh), f.ls * e, f.lh * e, 0.3, steel) + rect(E(f.D), V(f.lh), f.ls * e, f.lh * e, 0.3, steel);
       out += hChain([0, T, T + f.rs, f.D - T - f.rs, f.D - T, f.D].filter(function (v, i, q) { return !i || v > q[i - 1]; }).map(E), f.rs > 0 ? [T, f.rs, r1_(f.D - 2 * T - 2 * f.rs), f.rs, T] : [T, f.D - 2 * T, T], V(f.lh) - 5, V(f.lh));
       out += hChain([E(-f.ls), E(0), E(f.D), E(f.D + f.ls)], [f.ls, f.D, f.ls], by + 5, by) + hChain([E(-f.ls), E(f.D + f.ls)], [tot], by + 11, by);
       out += vChain([f.lh, f.y0, f.y0 - f.ls, 0].map(V), [r1_(f.lh - f.y0), f.ls, r1_(f.y0 - f.ls)], bx - 6, bx) + vChain([V(f.lh), V(0)], [f.lh], bx - 13, bx);
-      out += vChain([f.top, f.top - T, f.top - T - f.rs, f.y0].filter(function (v, i, q) { return !i || v < q[i - 1]; }).map(V), (f.rs > 0 ? [T, f.rs, r1_(f.fh - T - f.rs)] : [T, f.fh - T]).filter(function (v) { return v > 0; }), E(f.D + f.ls) + 5, E(f.D + f.ls));
+      out += f.edge ? vChain([V(f.top), V(f.y0)], [f.fh], E(f.D + f.ls) + 5, E(f.D + f.ls)) : vChain([f.top, f.top - T, f.top - T - f.rs, f.y0].filter(function (v, i, q) { return !i || v < q[i - 1]; }).map(V), (f.rs > 0 ? [T, f.rs, r1_(f.fh - T - f.rs)] : [T, f.fh - T]).filter(function (v) { return v > 0; }), E(f.D + f.ls) + 5, E(f.D + f.ls));
       out += viewTitle(bx - 13, by + 21, 3, 'STEEL END FRAME AND SECTION', '1:' + dn);
       var ix = 236, iy = by + 28; if (200 - iy > 30) out += partsIso(s, fm, ix, iy, 84, 194 - iy, true) + viewTitle(ix - 3, 203, 4, 'PART NUMBERS', 'not to scale');
       var ny = tz(f.D + f.ls) + 24, notes = [
         'Wooden frame: long sides run through, ends between them. Glued and screwed or dowelled (confirm).',
-        'Slats: ' + T + ' thick, on the support rails, level with the top of the frame, glued and screwed.',
+        f.edge ? 'Cross rails: on edge, as high as the frame, between the long sides, glued and dowelled or screwed (confirm).' : 'Slats: ' + T + ' thick, on the support rails, level with the top of the frame, glued and screwed.',
         'Steel: 2 end frames, each 2 legs of ' + f.lh + ' and 1 cross bar of ' + f.D + ' welded between them. The cross bar carries the wooden frame. Grind the welds before coating.',
         'Fixing of the steel to the wood is not on the original drawing: screws or bolts through the cross bar (confirm).',
         'Upholstery: see the last sheet.' ];
@@ -4207,17 +4263,116 @@
       return out;
     }
   };
+  // ---- wooden legs on the corners (Harlow, AOC2098) ----
+  function postLegs_(f) { var l = []; [0, f.W].forEach(function (x) { l.push([x, 0], [x, f.D]); }); if (f.mid) l.push([f.W / 2, -f.midOut], [f.W / 2, f.D + f.midOut]); return l; }
+  function postAcross_(f, X, y, from) {                       // the legs along the length: leg, space, leg...
+    var r = f.ls / 2, e = [-r, r]; if (f.mid) e.push(f.W / 2 - r, f.W / 2 + r); e.push(f.W - r, f.W + r);
+    return hChain(e.map(X), chainV(e), y, from);
+  }
+  function postClient_(s, m) {
+    var f = m.fam, k = m.k, r = f.ls / 2, L0 = m.bb.lo[0], Z0 = m.bb.lo[2], w = m.W * k, dd = m.D * k, ox = 42, oy = 34 + m.H * k, sx = ox + w + 44, out = '', o = bedOrder2_(m);
+    m = bedList_(m, function (q) { return !/^(S(lat|upport)|Cross)/.test(q.name); }, o);
+    function X(v) { return ox + (v - L0) * k; } function Y(v) { return oy - v * k; } function Z(v) { return sx + (v - Z0) * k; }
+    var up = [f.Hs, f.lh, 0].filter(function (v, i, q) { return !i || v < q[i - 1]; });
+    out += partsView(s, m, ox, oy, 'front') + hChain([X(-r), X(f.W + r)], [r1_(f.W + 2 * r)], Y(f.Hs) - 10, Y(f.Hs)) + hChain([X(f.sx), X(f.W - f.sx)], [r1_(f.sl)], Y(f.Hs) - 4, Y(f.Hs)) + postAcross_(f, X, oy + 5, oy);
+    out += vChain(up.map(Y), chainV(up.slice().reverse()).reverse(), ox - 6, ox) + vChain([Y(f.Hs), Y(0)], [f.Hs], ox - 13, ox) + vChain([f.Hs, f.top, f.y0, 0].map(Y), [f.st, f.fh, r1_(f.y0)], ox + w + 6, ox + w);
+    out += viewTitle(24, oy + 17, 1, 'FRONT VIEW', m.scale);
+    out += partsView(s, m, sx, oy, 'side') + hChain([-r, r, f.D - r, f.D + r].map(Z), [f.ls, r1_(f.D - f.ls), f.ls], oy + 5, oy) + hChain([Z(-r), Z(f.D + r)], [r1_(f.D + 2 * r)], oy + 11, oy) + hChain([Z(f.sz), Z(f.D - f.sz)], [r1_(f.sd)], Y(f.Hs) - 4, Y(f.Hs));
+    out += vChain(up.map(Y), chainV(up.slice().reverse()).reverse(), sx - 6, sx) + vChain([Y(f.Hs), Y(0)], [f.Hs], sx + dd + 6, sx + dd) + viewTitle(sx - 6, oy + 19, 2, 'SIDE VIEW', m.scale);
+    var ty = oy + 36, lc = shadeHex(partColour((m.list.filter(function (q) { return /^Leg/.test(q.name); })[0] || { mat: {} }).mat.material), 1.08);
+    function T(v) { return ty + (v - Z0) * k; }
+    out += partsView(s, m, ox, ty, 'top') + postLegs_(f).map(function (c) { return circle(X(c[0]), T(c[1]), r * k, lc, 0.25); }).join('');
+    out += vChain([T(-r), T(f.D + r)], [r1_(f.D + 2 * r)], ox - 13, ox) + vChain([T(0), T(f.D)], [f.D], ox - 6, ox) + vChain([0, f.sz, f.D - f.sz, f.D].filter(function (v, i, q) { return !i || v > q[i - 1]; }).map(T), f.sz > 0 ? [r1_(f.sz), r1_(f.sd), r1_(f.sz)] : [f.D], ox + w + 6, ox + w);
+    out += hChain([X(0), X(f.W)], [f.W], T(f.D + r) + 6, T(f.D + r)) + viewTitle(24, T(f.D + r) + 18, 3, 'TOP VIEW', m.scale);
+    if (f.midOut > 0 && f.mid) out += text(80, T(f.D + r) + 21.8, 'The middle legs stand ' + n2(r1_(f.midOut)) + ' further out than the corner legs.', 2, { fill: '#555' });
+    var ix = ox + w + 20, iy = oy + 28;
+    return out + partsIso(s, m, ix, iy, 322 - ix, 200 - iy, false) + viewTitle(ix, 212, 4, '3D VIEW', 'not to scale');
+  }
+  function postWorkshop_(s, m) {
+    var f = m.fam, k = m.k, r = f.ls / 2, T = f.T, ox = 40, out = '', fm = bedList_(m, function (q) { return !bedSoft_(q); }, bedOrder2_(m)), oy = 34 + f.lh * k, L0 = m.bb.lo[0], Z0 = m.bb.lo[2], w = m.W * k, wood = '#ead9bd', legc = '#d3b283';
+    function X(v) { return ox + (v - L0) * k; } function Y(v) { return oy - v * k; }
+    var cx = [0, T]; f.slats.forEach(function (q) { cx.push(q[0], q[0] + q[1]); }); cx.push(f.W - T, f.W); cx = edgeChain(0, f.W, cx);
+    var cross = f.edge ? f.fh : T, legsX = f.mid ? [0, f.W / 2, f.W] : [0, f.W];
+    // 1: from the front
+    out += partsView(s, fm, ox, oy, 'front');
+    f.slats.forEach(function (q) { [q[0], q[0] + q[1]].forEach(function (x) { if (legsX.some(function (c) { return Math.abs(x - c) < r; })) return; out += line(X(x), Y(f.top), X(x), Y(f.top - cross), 0.15, DASH); }); });
+    out += hChain([X(0), X(f.W)], [f.W], Y(f.lh) - 5, Y(f.lh)) + postAcross_(f, X, oy + 5, oy);
+    out += vChain([f.lh, f.top, f.y0, 0].map(Y), [r1_(f.lh - f.top), f.fh, r1_(f.y0)], ox - 6, ox) + vChain([Y(f.lh), Y(0)], [f.lh], ox - 13, ox) + viewTitle(24, oy + 17, 1, 'FRAME AND LEGS, FRONT', m.scale);
+    // 2: from above, the legs over the frame as an outline
+    var ty = oy + 40; function Q(v) { return ty + (v - Z0) * k; }
+    out += partsView(s, bedList_(fm, function (q) { return !/^Leg/.test(q.name); }), ox + (0 - L0) * k - (0 - fm.bb.lo[0]) * k, ty, 'top');
+    if (!f.edge && f.rs > 0) [T + f.rs, f.D - T - f.rs].forEach(function (z) { out += line(X(T), Q(z), X(f.W - T), Q(z), 0.15, DASH); });
+    out += postLegs_(f).map(function (c) { return circle(X(c[0]), Q(c[1]), r * k, 'none', 0.35); }).join('');
+    out += hChain(cx.map(X), chainV(cx), ty - 5, ty) + hChain([X(0), X(f.W)], [f.W], ty - 11, ty) + postAcross_(f, X, Q(f.D + r) + 6, Q(f.D + r));
+    out += vChain([0, T, f.D - T, f.D].map(Q), [T, r1_(f.D - 2 * T), T], ox - 6, ox) + vChain([Q(0), Q(f.D)], [f.D], ox - 13, ox) + vChain([-r, r, f.D - r, f.D + r].map(Q), [f.ls, r1_(f.D - f.ls), f.ls], ox + w + 6, ox + w);
+    var y3 = Q(f.D + r) + 18; out += viewTitle(24, y3, 2, 'FRAME, FROM ABOVE', m.scale);
+    // 3: across, through the frame
+    var bx = 252, dn = pickScale(function (q) { return (f.D + 2 * r) * q <= 60 && f.lh * q <= 46; }), e = 1 / dn, by = 38 + f.lh * e;
+    function E(z) { return bx + (z + r) * e; } function V(y) { return by - y * e; }
+    [-r, f.D - r].forEach(function (z) { out += rect(E(z), V(f.lh), f.ls * e, f.lh * e, 0.3, legc); });
+    out += rect(E(0), V(f.top), T * e, f.fh * e, 0.3, wood) + rect(E(f.D - T), V(f.top), T * e, f.fh * e, 0.3, wood) + rect(E(T), V(f.top), (f.D - 2 * T) * e, cross * e, 0.25, '#f3e8d3');
+    if (!f.edge && f.rs > 0) [T, f.D - T - f.rs].forEach(function (z) { out += rect(E(z), V(f.top - T), f.rs * e, f.rs * e, 0.25, '#c9a878'); });
+    out += hChain([-r, r, f.D - r, f.D + r].map(E), [f.ls, r1_(f.D - f.ls), f.ls], by + 5, by) + hChain([E(-r), E(f.D + r)], [r1_(f.D + f.ls)], by + 11, by) + hChain([0, T, f.D - T, f.D].map(E), [T, r1_(f.D - 2 * T), T], V(f.lh) - 5, V(f.lh));
+    out += vChain([f.lh, f.top, f.y0, 0].map(V), [r1_(f.lh - f.top), f.fh, r1_(f.y0)], bx - 6, bx) + vChain([V(f.lh), V(0)], [f.lh], E(f.D + r) + 6, E(f.D + r)) + viewTitle(bx - 19, by + 19, 3, 'SECTION, ACROSS', '1:' + dn);
+    // 4: the leg joints from above, large
+    var jn = pickScale2_(function (q) { return 80 * q <= 34 && f.ls * q <= 24; }), g = 1 / jn, jy = by + 42;
+    [[bx - 6, 'corner'], [bx + 40, 'middle']].forEach(function (J) {
+      if (J[1] === 'middle' && !f.mid) return;
+      // z out of the frame is up the page: outside face at 0, the inside of the long side at T
+      var cx0 = J[0] + r * g, zc = J[1] === 'middle' ? -f.midOut : 0, far = Math.max(r, T) + 14, Z2 = function (z) { return jy + (z + r + f.midOut) * g; }, a0 = J[1] === 'middle' ? cx0 - (r + 6) * g : cx0, a1 = cx0 + (r + (J[1] === 'middle' ? 6 : 14)) * g;
+      out += rect(a0, Z2(0), a1 - a0, T * g, 0.3, wood); if (J[1] === 'corner') out += rect(cx0, Z2(T), T * g, (far - T) * g, 0.3, '#f3e8d3');
+      out += circle(cx0, Z2(zc), r * g, legc, 0.35, ' fill-opacity="0.45"');
+      if (J[1] === 'corner') out += hChain([cx0 - r * g, cx0, cx0 + r * g], [r1_(r), r1_(r)], Z2(-r) - 4, Z2(-r)) + vChain([Z2(-r), Z2(0), Z2(r)], [r1_(r), r1_(r)], cx0 - r * g - 5, cx0 - r * g);
+      else out += vChain([Z2(zc - r), Z2(0), Z2(zc + r)], [r1_(r + f.midOut), r1_(r - f.midOut)], a1 + 5, cx0 + r * g) + hChain([cx0 - r * g, cx0 + r * g], [f.ls], Z2(zc - r) - 4, Z2(zc - r));
+      out += text(cx0 + (J[1] === 'corner' ? 4 : 0), Z2(far) + 3.5, J[1] === 'corner' ? 'corner leg' : 'middle leg', 2, { anchor: 'middle', fill: '#555' });
+    });
+    var jb = jy + (r + f.midOut + Math.max(r, T) + 14) * g; out += viewTitle(bx - 19, jb + 11, 4, 'LEG CUT-OUTS, FROM ABOVE', '1:' + jn);
+    // 5: the notes under the frame, and the part numbers
+    var notes = [
+      'Frame: ' + n2(T) + ' x ' + n2(f.fh) + ', long sides run through, ends between them. Glued and dowelled or screwed (confirm).',
+      f.edge ? 'Cross rails: on edge, level with the frame top and bottom, between the long sides, glued and dowelled or screwed (confirm).' : 'Slats: ' + n2(T) + ' thick, on the support rails, level with the top of the frame, glued and screwed.',
+      'Legs: round, Ø' + n2(f.ls) + ' x ' + n2(f.lh) + '. Cut-out ' + n2(f.fh) + ' high, starting ' + n2(r1_(f.y0)) + ' from the floor: a quarter (' + n2(r1_(r)) + ' x ' + n2(r1_(r)) + ') in the corner legs' + (f.mid ? ', ' + n2(r1_(r - f.midOut)) + ' deep across the middle legs' : '') + '. Glued, screwed from the inside (confirm).',
+      'Upholstery' + (f.box ? ' and the box inside the seat' : '') + ': see the last sheet.' ], ny = y3 + 12;
+    out += text(24, ny, 'NOTES', 2.4, { weight: 'bold' }); ny += 4; notes.forEach(function (t) { var n = wrapLines(t, 196, 1.9).length; out += wrap(t, 24, ny, 196, 1.9); ny += n * 2.5 + 1; });
+    var iy = jb + 18; if (198 - iy > 24) out += partsIso(s, fm, bx - 14, iy, 82, 191 - iy, true) + viewTitle(bx - 19, 201, 5, 'PART NUMBERS', 'not to scale');
+    return out;
+  }
+  function pickScale2_(fit) { var l = [1, 1.5, 2, 2.5, 3, 4, 5]; for (var i = 0; i < l.length; i++) if (fit(1 / l[i])) return l[i]; return 5; }
+  // a seat rounded all round the top, from the front; the box inside it dashed
+  function softOutline_(w, h, r) { return bedRound_([[0, 0], [w, 0], [w, h], [0, h]], [0, 0, r, r]); }
+  function softSeat_(f, k, ox, oy, col) {
+    var x0 = ox + f.sx * k, b = f.box, out = poly2(softOutline_(f.sl, f.st, Math.min(f.sr, f.st)).map(function (v) { return [x0 + v[0] * k, oy - v[1] * k]; }), col, 0.3);
+    if (!b) return out;
+    var x1 = x0 + f.sl * k, t = b.b * k, h = b.h * k;
+    out += line(x0, oy - h, x1, oy - h, 0.18, DASH) + line(x0, oy - h + t, x1, oy - h + t, 0.18, DASH) + line(x0, oy - t, x1, oy - t, 0.18, DASH) + line(x0 + t, oy - t, x0 + t, oy - h + t, 0.18, DASH) + line(x1 - t, oy - t, x1 - t, oy - h + t, 0.18, DASH);
+    out += hChain([x0, x0 + t, x1 - t, x1], [b.b, r1_(f.sl - 2 * b.b), b.b], oy + 5, oy) + vChain([oy - f.st * k, oy - h, oy], [b.tf, b.h], ox - 6, x0) + vChain([oy - f.st * k, oy], [f.st], ox - 13, x0);
+    return out;
+  }
+  // the same from the end, larger, with every size of the box and the foam
+  function softEnd_(f, m, dn, ex, oy, col) {
+    var b = f.box, de = b ? pickScale(function (q) { return f.sd * q <= 66 && f.st * q <= 62; }) : dn, e = 1 / de, top = b ? 40 : oy - f.st * e, x0 = b ? 236 : ex, y0 = top + f.st * e, w = f.sd * e, out = '';
+    function X(v) { return x0 + v * e; } function Y(v) { return y0 - v * e; }
+    out += poly2(softOutline_(f.sd, f.st, Math.min(f.sr, f.st)).map(function (v) { return [X(v[0]), Y(v[1])]; }), col, 0.35);
+    if (b) {
+      var T = b.b, bd = '#e4d3b4';
+      out += rect(X(b.sf), Y(b.h), b.d * e, T * e, 0.25, bd) + rect(X(b.sf), Y(T), b.d * e, T * e, 0.25, bd) + rect(X(b.sf), Y(b.h - T), T * e, (b.h - 2 * T) * e, 0.25, bd) + rect(X(f.sd - b.sf - T), Y(b.h - T), T * e, (b.h - 2 * T) * e, 0.25, bd);
+      out += (b.sf > 0 ? hChain([0, b.sf, f.sd - b.sf, f.sd].map(X), [b.sf, r1_(b.d), b.sf], Y(f.st) - 5, Y(f.st)) : '') + hChain([X(0), X(f.sd)], [r1_(f.sd)], Y(f.st) - 11, Y(f.st)) + hChain([b.sf, b.sf + T, f.sd - b.sf - T, f.sd - b.sf].map(X), [T, r1_(b.d - 2 * T), T], y0 + 5, y0);
+      out += vChain([f.st, b.h, b.h - T, T, 0].map(Y), [b.tf, T, r1_(b.h - 2 * T), T], x0 + w + 5, x0 + w) + vChain([Y(f.st), y0], [f.st], x0 + w + 12, x0 + w) + text(X(f.sr * 0.45), Y(f.st - f.sr * 0.75), 'R' + n2(f.sr), 2.2);
+      out += text(X(f.sd / 2), Y((b.h + f.st) / 2) + 0.8, 'foam', 2, { anchor: 'middle', fill: '#555' }) + text(X(f.sd / 2), Y(b.h / 2) + 0.8, 'board box', 2, { anchor: 'middle', fill: '#555' });
+    } else out += hChain([X(0), X(f.sd)], [r1_(f.sd)], Y(f.st) - 5, Y(f.st)) + vChain([Y(f.st), y0], [f.st], x0 + w + 6, x0 + w) + text(x0, y0 + 5, 'top edges rounded R' + n2(f.sr), 2, { fill: '#555' });
+    return out + viewTitle(x0 - 2, y0 + (b ? 18 : 13), 2, b ? 'THROUGH THE SEAT, FROM THE END' : 'SEAT, FROM THE END', '1:' + de);
+  }
   // The upholsterer's sheet: every foam block with its sizes, how many layers, and the fabric it takes.
   function sheetUpholstery(s, m, no, count) {
     var f = m.fam, a = f.arm, c = f.cush, was = SCALE; SCALE = 'as shown'; var fr = frame(s, no, count, 'WORKSHOP · UPHOLSTERY', '#7a4b1f'), out = fr.svg, col = '#cfd6dc'; SCALE = was;
     var dn = pickScale(function (q) { return f.W * q <= 178; }), k = 1 / dn, hT = (Math.max(f.H, c ? c.top : 0) - f.top), ox = 42, oy = 34 + hT * k;
     function X(v) { return ox + v * k; } function Y(v) { return oy - v * k; }
-    m.list.forEach(function (q) { if (q.cover) out += poly2((q.axis === 'x' ? [[q.lo[0], q.lo[1]], [q.hi[0], q.lo[1]], [q.hi[0], q.hi[1]], [q.lo[0], q.hi[1]]] : q.profile).map(function (v) { return [X(v[0]), Y(v[1] - f.top)]; }), col, 0.3); });
-    out += hChain([X(0), X(f.W)], [f.W], Y(hT) - 10, Y(hT)) + (a ? hChain([0, a.w, f.W - a.w, f.W].map(X), [a.w, r1_(f.sl), a.w], Y(hT) - 4, Y(hT)) : '');
-    out += (a ? vChain([Y(a.h), Y(f.st), oy], [r1_(a.h - f.st), f.st], ox - 6, ox) + vChain([Y(a.h), oy], [a.h], ox - 13, ox) : vChain([Y(f.st), oy], [f.st], ox - 6, ox)) + viewTitle(24, oy + 13, 1, 'UPHOLSTERY, FRONT', '1:' + dn);
+    if (f.soft) out += softSeat_(f, k, ox, oy, col); else m.list.forEach(function (q) { if (q.cover) out += poly2((q.axis === 'x' ? [[q.lo[0], q.lo[1]], [q.hi[0], q.lo[1]], [q.hi[0], q.hi[1]], [q.lo[0], q.hi[1]]] : q.profile).map(function (v) { return [X(v[0]), Y(v[1] - f.top)]; }), col, 0.3); });
+    out += (f.sx > 0 && !a ? hChain([X(f.sx), X(f.W - f.sx)], [r1_(f.sl)], Y(hT) - 5, Y(hT)) : hChain([X(0), X(f.W)], [f.W], Y(hT) - 10, Y(hT))) + (a ? hChain([0, a.w, f.W - a.w, f.W].map(X), [a.w, r1_(f.sl), a.w], Y(hT) - 4, Y(hT)) : '');
+    out += (a ? vChain([Y(a.h), Y(f.st), oy], [r1_(a.h - f.st), f.st], ox - 6, ox) + vChain([Y(a.h), oy], [a.h], ox - 13, ox) : (f.box ? '' : vChain([Y(f.st), oy], [f.st], ox - 6, ox))) + viewTitle(24, oy + 13, 1, 'UPHOLSTERY, FRONT', '1:' + dn);
     // seat from the end
-    var ex = X(f.W) + 34; out += poly2(bedRound_([[0, 0], [f.D, 0], [f.D, f.st], [0, f.st]], [f.sr, f.sr, f.sr, f.sr]).map(function (v) { return [ex + v[0] * k, oy - v[1] * k]; }), col, 0.3);
-    out += hChain([ex, ex + f.D * k], [f.D], oy - f.st * k - 5, oy - f.st * k) + vChain([oy - f.st * k, oy], [f.st], ex + f.D * k + 6, ex + f.D * k) + text(ex, oy + 5, 'edges rounded R' + n2(f.sr), 2, { fill: '#555' }) + viewTitle(ex - 2, oy + 13, 2, 'SEAT, FROM THE END', '1:' + dn);
+    var ex = X(f.W) + 34; if (f.soft) out += softEnd_(f, m, dn, ex, oy, col); else out += poly2(bedRound_([[0, 0], [f.D, 0], [f.D, f.st], [0, f.st]], [f.sr, f.sr, f.sr, f.sr]).map(function (v) { return [ex + v[0] * k, oy - v[1] * k]; }), col, 0.3);
+    if (!f.soft) out += hChain([ex, ex + f.D * k], [f.D], oy - f.st * k - 5, oy - f.st * k) + vChain([oy - f.st * k, oy], [f.st], ex + f.D * k + 6, ex + f.D * k) + text(ex, oy + 5, 'edges rounded R' + n2(f.sr), 2, { fill: '#555' }) + viewTitle(ex - 2, oy + 13, 2, 'SEAT, FROM THE END', '1:' + dn);
     var y2 = oy + 32;
     if (a) {
       var da = pickScale(function (q) { return a.h * q <= 170 - y2 && a.w * q <= 60; }), e = 1 / da, x3 = 44, b3 = y2 + a.h * e, U = function (v) { return x3 + v * e; }, Q = function (v) { return b3 - v * e; };
@@ -4235,12 +4390,12 @@
     // foam and fabric
     var ty = 206, foam = m.parts.filter(function (p) { return /foam/i.test(p.material); }), waste = 1 + (s.fabricWaste == null ? 15 : Number(s.fabricWaste)) / 100, net = f.fabric.reduce(function (t, x) { return t + x.qty * x.area; }, 0);
     out += line(M, ty - 7, TB_X, ty - 7, 0.4) + text(24, ty, 'FOAM', 2.8, { weight: 'bold' }) + text(24, ty + 4, f.foamName + ', per unit', 2.1, { fill: '#666' });
-    out += table(24, ty + 10, [{ title: 'PIECE', w: 32 }, { title: 'QTY', w: 10, align: 'end' }, { title: 'LENGTH', w: 18, align: 'end' }, { title: 'WIDTH', w: 18, align: 'end' }, { title: 'THICK', w: 16, align: 'end' }, { title: '', w: 4 }, { title: 'GLUED UP FROM', w: 42 }],
-      foam.map(function (p) { return [p.name, p.qty, p.length, p.width, p.thickness, '', p.layers > 1 ? p.layers + ' layers of ' + f.ft + ' mm' + (p.layers * f.ft > p.thickness ? ', trimmed' : '') : 'one piece']; }), { boldFirst: true, zebra: true });
+    out += table(24, ty + 10, [{ title: 'PIECE', w: f.box ? 44 : 32 }, { title: 'QTY', w: 10, align: 'end' }, { title: 'LENGTH', w: 18, align: 'end' }, { title: 'WIDTH', w: 18, align: 'end' }, { title: 'THICK', w: 16, align: 'end' }, { title: '', w: 4 }, { title: 'GLUED UP FROM', w: 42 }],
+      foam.map(function (p) { return [p.name, p.qty, p.length, p.width, p.thickness, '', p.layers > 1 ? p.layers + ' layers of ' + f.ft + ' mm' + (p.layers * f.ft > p.thickness ? ', trimmed' : '') : p.share ? Math.round(1 / p.share) + ' out of one ' + f.ft + ' slab' : 'one piece']; }), { boldFirst: true, zebra: true });
     out += text(180, ty, 'FABRIC', 2.8, { weight: 'bold' }) + text(180, ty + 4, (f.fabricName || 'none') + ', per unit' + (f.own ? '. The client supplies it: not in our price.' : ''), 2.1, { fill: '#666' });
     out += table(180, ty + 10, [{ title: 'COVER', w: 40 }, { title: 'QTY', w: 10, align: 'end' }, { title: 'M² EACH', w: 22, align: 'end' }, { title: 'M²', w: 20, align: 'end' }],
       f.fabric.map(function (x) { return [x.name, x.qty, x.area.toFixed(2), (x.qty * x.area).toFixed(2)]; }).concat([['With ' + Math.round((waste - 1) * 100) + '% for seams and cutting', '', '', (net * waste).toFixed(2)]]), { boldFirst: true, zebra: true });
-    var ny = ty + 38; ['Every cover is counted all the way round, bottom included. Sizes are finished sizes: add your own seam allowance.', 'Foam all the way through in the armrests, unless told otherwise: the original drawing does not show what is inside them (confirm).'].concat(c ? ['Loose cushions lean against the armrests; covers with a zip (confirm).'] : []).forEach(function (t, i) { out += wrap((i + 1) + '. ' + t, 24, ny + i * 4.5, 290, 2.1); });
+    var ny = ty + 38; [f.box ? 'Fabric: the top and the four sides, turned under 50 all round. Sizes are finished sizes: add your own seam allowance.' : 'Every cover is counted all the way round, bottom included. Sizes are finished sizes: add your own seam allowance.'].concat(a ? ['Foam all the way through in the armrests, unless told otherwise: the original drawing does not show what is inside them (confirm).'] : [], f.box ? ['Box: ' + f.box.m.material + ', top and bottom over the sides, glued and screwed (confirm). Sizes are on the cutting list. The seat is screwed to the frame from below, through the cross rails (confirm).'] : [], c ? ['Loose cushions lean against the armrests; covers with a zip (confirm).'] : []).forEach(function (t, i) { out += wrap((i + 1) + '. ' + t, 24, ny + i * 4.5, 290, 2.1); });
     (s.notes || []).slice(1).forEach(function (t, i) { out += wrap(t, 24, ny + 15 + i * 4.5, 290, 2.1); });
     return svgDoc(out);
   }
@@ -4255,7 +4410,7 @@
     if (v[1]) out += '<image href="' + v[1].img + '" x="19" y="192" width="150" height="75" preserveAspectRatio="xMidYMid slice"/>' + rect(19, 192, 150, 75, 0.2) + viewTitle(19, 277, 2, v[1].title.toUpperCase(), 'not to scale');
     var x = 182, y = 197;
     out += text(x, y, 'FINISHES SHOWN', 2.6, { weight: 'bold' });
-    out += table(x, y + 5, [{ title: 'REF', w: 9 }, { title: 'MATERIAL', w: 52 }, { title: 'COLOUR', w: 76 }], (m.materials || []).map(function (x2) { return [x2.code, x2.material, x2.colour || 'natural / to confirm']; }), { boldFirst: true, size: 2.1, rowH: 3.6 });
+    out += table(x, y + 5, [{ title: 'REF', w: 9 }, { title: 'MATERIAL', w: 52 }, { title: 'COLOUR', w: 76 }], (m.materials || []).filter(function (x2) { return !x2.hidden && !(m.fam && m.fam.bed && /\bfoam\b/i.test(x2.material)); }).map(function (x2) { return [x2.code, x2.material, x2.colour || 'natural / to confirm']; }), { boldFirst: true, size: 2.1, rowH: 3.6 });
     var ny = y + 9 + 3.6 * ((m.materials || []).length + 1) + 3;
     var cols = (m.materials || []).map(function (x2) { return String(x2.colour || ''); }), nie = cols.some(function (c) { return /^Niemann /.test(c); }), woodC = cols.some(function (c) { return /^(Jax Oleum|Rubio Monocoat) - /.test(c); });
     var woodNote = 'Wood colours are taken from the makers\' own swatches on oak (Jax Oleum colour chart, Rubio Monocoat Oil Plus 2C on white oak). Real wood varies with the species, the boards and the batch: approve the colour on a sample. ';
