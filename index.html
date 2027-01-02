@@ -1281,7 +1281,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2027-01-02.3"></script>
+<script src="batten-drawings.js?v=2027-01-02.4"></script>
 <script src="batten-dxf.js?v=2026-12-29.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1379,7 +1379,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2027-01-02.3';
+  var BATTEN_VERSION = '2027-01-02.4';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -3518,7 +3518,8 @@
     return out;
   }
   function quoteWarnHtml_(j){ return quoteWarnTexts_(j).map(function(x){ return '<div class="flag">⚠ '+esc(x)+'</div>'; }).join('')+stoneNoteHtml_(j); }
-  function stoneChip_(j){ return stoneOut_(j).length ? ' <span class="chip" title="Stone is charged separately">excl. stone</span>' : ''; }
+  // not when the name already says it (Shane, 2 Jan 2027: "Chelsea Pedestal - Excluding Stone")
+  function stoneChip_(j){ return stoneOut_(j).length && !/\b(excl(uding|\.)?|excludes|without|no) stone\b/i.test(j.productName||'') ? ' <span class="chip" title="Stone is charged separately">excl. stone</span>' : ''; }
   function quoteWarnChips_(j){
     var w=quoteWarnings_(j);
     return stoneChip_(j)+(w.zero.length?' <span class="chip warn" title="'+esc(w.zero.join('; '))+'">'+w.zero.length+' without a price</span>':'')+(w.low?' <span class="chip warn" title="Your default is '+w.min+'%">markup '+pct2_(w.mk)+'%</span>':'');
