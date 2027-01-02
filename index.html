@@ -1281,7 +1281,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2027-01-02.4"></script>
+<script src="batten-drawings.js?v=2027-01-02.5"></script>
 <script src="batten-dxf.js?v=2026-12-29.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1379,7 +1379,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2027-01-02.4';
+  var BATTEN_VERSION = '2027-01-02.5';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -3378,6 +3378,20 @@
     return solidMark_()>mk && !(q.fixedPrice>0) && !q.approved && !q.sageQuoteId && !q.clientSentAt && Math.abs(mk-(Number(settings.markupPct)||0))<0.005 && !(q.lineItems||[]).some(function(x){ return x.solidMk>0; }) &&
       (q.lineItems||[]).some(function(x){ var r=x.type==='material' && x.rateId ? rates.find(function(y){ return y.id===x.rateId; }) : null; return r && isSolidWood_(r, r.name) && lineTotal(x)>0; });
   }
+  // Batten's labour estimate for the open design, where it is no longer the one this price was made with (Shane, 2 Jan 2027: the benches
+  // gave no notification when upholstery got its own hours). Nothing when somebody typed the hours or the client has the price.
+  function labourDue_(q){
+    if(!design_ || designDirty_ || !rates.length || q.approved || q.sageQuoteId || q.clientSentAt) return null;
+    var L=(q.lineItems||[]).filter(function(x){ return x.type==='labour'; }); if(L.length!==1 || !(Number(L[0].qty)>0)) return null;
+    try {
+      var s=design_.spec, m=window.BattenDrawings.sheets(s, {}).model, d=designToExtraction_(s, m), n=design_.range?1:Number(s.quantity)||1, was=Number(L[0].qty);
+      designRateRows_(d, m).forEach(function(r){ if(r.guess.value) (r.kind==='material'?d.materials:d.hardware)[r.idx].rateId = r.guess.value==='__none__' ? '' : r.guess.value; });
+      var b=designLines_(d, n), now=b.lineItems.filter(function(x){ return x.type==='labour'; })[0];
+      if(!now || Number(q.quantity||1)!==n || Math.abs(now.qty-was)<0.05) return null;
+      if(!(L[0].srcQty!=null ? Math.abs(was-L[0].srcQty)<0.006 : Math.abs(was-b.labourPlain)<0.02*Math.max(1,n))) return null;      // typed by hand
+      return { was:was, now:now.qty };
+    } catch(e){ return null; }
+  }
   function solidNote_(j){
     var mk=Number(j.markupPct)||0, S=solidCosts_(j.lineItems).filter(function(x){ return x.mk>mk; }); if(!S.length) return '';
     return 'Solid wood and its extra labour ('+money(S.reduce(function(s,x){ return s+x.cost; }, 0))+' of the costs) are marked up at '+S.map(function(x){ return pct2_(x.mk)+'%'; }).filter(function(x,i,a){ return a.indexOf(x)===i; }).join(' and ')+', everything else at '+pct2_(mk)+'%.';
@@ -4227,7 +4241,8 @@
     if(!list.length) return '<div class="panel"><h2>Nothing in the range yet</h2><div class="sub">Open a job you make often and click <b>Add to the range</b>, or click <b>+ Add a product</b>. After that an order is: how many, what colour, when, who makes it.</div></div>';
     if(!shown.length) return '<div class="empty">Nothing matches. <button type="button" class="btn small" id="jobs-clear">Show all</button></div>';
     return (own4?'<div class="sub" style="margin-bottom:10px;">For '+esc(rangeFor_)+': their own products and our own range. <button type="button" class="btn small ghost" id="jobs-clear">Show all</button></div>':'')+'<table class="dsg-table jobs-table"><thead><tr><th>Product</th><th>Size and colour</th><th>Last ordered</th>'+(money_?'<th class="num">Price each</th>':'')+'<th></th></tr></thead><tbody>'+groupByClient_(shown).map(function(g){
-      return '<tr class="grp"><td colspan="'+(money_?5:4)+'">'+esc(g.name)+' <span class="sub">· '+plural_(g.list.length,'product')+(isOwn_(g.list[0])?' · can be ordered for any client':'')+'</span></td></tr>'+g.list.map(function(e){
+      return '<tr class="grp"><td colspan="'+(money_?5:4)+'">'+esc(g.name)+' <span class="sub">· '+plural_(g.list.length,'product')+(isOwn_(g.list[0])?' · can be ordered for any client':'')+'</span></td></tr>'+
+        g.list.slice().sort(function(a,b){ return String(a.product||'').localeCompare(String(b.product||''), undefined, { numeric:true, sensitivity:'base' }); }).map(function(e){      // by name, so the versions of a product sit together (Shane, 2 Jan 2027)
         var q=e.quote, o=rangeOrders_(e);
         return '<tr data-key="'+esc(e.key)+'" class="job-row"><td data-l="Product"><button type="button" class="job-link" data-act="open">'+esc(e.product)+'</button> <span class="sub">'+esc(e.no)+'</span></td>'+
           '<td data-l="Size and colour">'+esc([sizeText_(q), q&&q.colour].filter(Boolean).join(' · ')||'–')+'</td>'+
@@ -4612,9 +4627,11 @@
     var parts=jobEditorParts(q), old=q.id===e.quote.id && quoteOutdated_(e), flags=(q.flags||[]).map(function(f){ return '<div class="flag">⚠ '+esc(f)+'</div>'; }).join('');
     var empty=e.design && !(q.lineItems||[]).some(function(x){ return x.srcKey; }) && !(computeTotals(q).subtotal>0);        // started with "Fill in the lines by hand"
     var rateOld=!old && e.range && e.design && !(q.fixedPrice>0) && rates.length && Math.abs(computeTotals(atTodaysRates_(q)).total-computeTotals(q).total)>=0.5, solidOld=!old && !rateOld && e.design && q.id===e.quote.id && solidDue_(q);
+    var labOld=!old && !rateOld && !solidOld && !empty && e.design && q.id===e.quote.id ? labourDue_(q) : null;
     box.innerHTML=otherQuotesHtml_(e, q)+
       (empty?'<div class="status-msg job-old"><b>This '+word+' is empty: nothing from the design is in it yet.</b> It was started with "Fill in the lines by hand". <button type="button" class="btn small" data-qact="update">Fill it from the design</button></div>':'')+
       (solidOld?'<div class="status-msg job-old"><b>The solid wood on this '+word+' has no markup of its own yet.</b> Your setting is '+esc(pct2_(solidMark_()))+'%; here everything is at '+esc(pct2_(q.markupPct))+'%. <button type="button" class="btn small" data-qact="update">Update the '+word+'</button></div>':'')+
+      (labOld?'<div class="status-msg job-old"><b>Batten\'s labour estimate changed after this was '+(e.range?'priced':'quoted')+'.</b> It is now '+esc(pct2_(labOld.now))+' hours; here it is '+esc(pct2_(labOld.was))+'. <button type="button" class="btn small" data-qact="update">Update the '+word+'</button></div>':'')+
       (old?'<div class="status-msg job-old"><b>The design changed after this was '+(e.range?'priced':'quoted')+'.</b> Update it? Your markup and any lines you added stay; you choose about labour and rate card prices. <button type="button" class="btn small" data-qact="update">Update the '+word+'</button></div>':'')+
       (rateOld?'<div class="status-msg job-old"><b>The rate card changed after this was priced.</b> The range list and new orders already use '+esc(money(computeTotals(atTodaysRates_(q)).total))+'; the lines below still have the old prices. <button type="button" class="btn small" data-qact="update">Update the price</button></div>':'')+
       '<div class="field-row" style="margin:0 0 14px;"><div class="field"><span class="label">Colour / finish</span><input type="text" data-f="colour" value="'+esc(q.colour||'')+'"></div>'+
