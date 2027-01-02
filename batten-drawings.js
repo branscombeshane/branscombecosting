@@ -1150,7 +1150,7 @@
     out += tpl.clientViews(s, m);
     // bottom band: materials, hardware, notes
     out += line(M, BAND_Y, TB_X, BAND_Y, 0.5);
-    var mats = m.materials.map(function (x) { return [x.code, x.material + planedTo(m, x), x.colour || (x.hidden ? '' : openColour(s, x.material)), x.finish || (x.hidden ? '' : openFinish(s, x.material))]; });
+    var mats = m.materials.map(function (x) { return [x.code, x.material + planedTo(m, x), x.colour || (x.hidden ? '' : (x.stoneIn ? '' : openColour(s, x.material))), x.finish || (x.hidden ? '' : (x.stoneIn ? '' : openFinish(s, x.material)))]; });
     out += text(14, BAND_Y + 5.5, 'MATERIALS & FINISHES', 2.6, { weight: 'bold' });
     out += table(14, BAND_Y + 10, [{ title: 'REF', w: 8 }, { title: 'MATERIAL', w: 34 }, { title: 'COLOUR', w: 27 }, { title: 'FINISH', w: 26 }], mats, { boldFirst: true, size: 2.1, rowH: 3.5, wrap: true });
     out += line(110, BAND_Y, 110, PAGE_H - M, 0.3);
@@ -1163,6 +1163,7 @@
     (s.notes || []).forEach(function (n, i) { out += wrap((i + 1) + '. ' + n, 210, BAND_Y + 29.5 + i * 7, 112, 2.2); });
     if (m.fam && m.fam.own) out += text(210, PAGE_H - M - 7.5, 'The client supplies the fabric (about ' + m.totals.filter(function (x) { return x.code === m.fam.fabricRef; }).reduce(function (a, x) { return a + x.amount; }, 0).toFixed(1) + ' m²): not included in our price.', 2.4, { weight: 'bold' });
     else if (m.hasTop === false) out += text(210, PAGE_H - M - 7.5, 'Base only: the top is not included in our price.', 2.4, { weight: 'bold' });
+    else if (m.materials.some(function (x) { return x.stoneIn; })) out += text(210, PAGE_H - M - 7.5, 'Our price includes the stone top.', 2.4, { weight: 'bold' });
     else if (m.materials.some(function (x) { return isStone(x.material); })) out += text(210, PAGE_H - M - 7.5, 'Stone is not included in our price. It is charged separately, once chosen.', 2.4, { weight: 'bold' });
     out += text(210, PAGE_H - M - 3, 'Solid wood and veneer move with the seasons and vary in colour; samples are indicative only. Indoor and covered outdoor use.', 1.8, { fill: '#666' });
     return svgDoc(out);
@@ -1185,7 +1186,7 @@
     var fy = hy + 7 + 3.6 * (m.totals.length + 1) + 4;
     out += text(x, fy, 'FINISHING', 2.4, { weight: 'bold' });
     out += table(x, fy + 5, [{ title: 'REF', w: 8 }, { title: 'COLOUR', w: (w - 8) / 2 }, { title: 'FINISH', w: (w - 8) / 2 }],
-      m.materials.map(function (x2) { return [x2.code, x2.colour || (x2.hidden ? '' : openColour(s, x2.material)), x2.finish || (x2.hidden ? '' : openFinish(s, x2.material))]; }), { size: 2.1, rowH: 3.6, boldFirst: true, wrap: true });
+      m.materials.map(function (x2) { return [x2.code, x2.colour || (x2.hidden ? '' : (x2.stoneIn ? '' : openColour(s, x2.material))), x2.finish || (x2.hidden ? '' : (x2.stoneIn ? '' : openFinish(s, x2.material)))]; }), { size: 2.1, rowH: 3.6, boldFirst: true, wrap: true });
     out += tpl.workshopViews(s, m);
     // cutting list
     out += line(M, BAND_Y - 22, TB_X, BAND_Y - 22, 0.5);
@@ -1513,7 +1514,9 @@
     });
     part('Leg', 4, H, L, L, s.legs, '', 0, { note: 'Ø' + L + ', slot ' + T + ' x ' + L / 2 + ' deep x ' + slotLen + ', from ' + slotFrom + ' below the top', unit: 'm' });
     var notchR = L / 2 + (s.stoneTop.notchClearance == null ? 1 : s.stoneTop.notchClearance);
+    var stIn = s.stoneTop.inPrice === 'yes';     // the stone is part of our price (Shane, 2 Jan 2027: the Chelsea pedestal including and excluding stone)
     part('Stone top', 1, cw, sideLen, S, s.stoneTop, '', 0, { note: '4 corner notches R' + notchR + ' round the legs' });
+    if (stIn) parts[parts.length - 1].stoneIn = 1;
     var hw = [{ code: 'H1', qty: n, name: runnerName_(s.runners.item, rnf.runner) + ' (pair)' }, { code: 'H2', qty: n, name: s.handles.item }];
     var totals = {}, edging = 0;
     parts.forEach(function (p) {
@@ -1532,6 +1535,7 @@
       if (!have) { seen[x.code] = have = { code: x.code, material: x.material, colour: x.colour || '', finish: x.finish || '', thickness: x.thickness, edging: x.edging, edgingCode: x.edgingCode }; if (x.hidden) have.hidden = 1; mats.push(have); return; }
       ['colour', 'finish', 'edging', 'edgingCode'].forEach(function (k) { if (!have[k] && x[k]) have[k] = x[k]; });
     });
+    if (stIn && seen[s.stoneTop.code]) seen[s.stoneTop.code].stoneIn = 1;
     mats.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
     return { scale: '1:8', k: 1 / 8, materials: mats, W: W, D: D, H: H, L: L, S: S, cw: cw, sideLen: sideLen, ch: ch, T: T, pT: pT, legBelow: legBelow,
       g: g, tg: tg, fronts: fronts, frontTops: frontTops, fw: fw, ft: ft, inner: inner, Din: Din, cx0: cx0, cz0: cz0, rails: rails, railW: railW,

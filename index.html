@@ -1281,7 +1281,7 @@
   <div id="kiosk-grid" class="kiosk-grid"></div>
 </div>
 
-<script src="batten-drawings.js?v=2027-01-02.2"></script>
+<script src="batten-drawings.js?v=2027-01-02.3"></script>
 <script src="batten-dxf.js?v=2026-12-29.19"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -1379,7 +1379,7 @@
   // (never from cache) every 5 minutes and whenever the tab comes back into view; if the
   // version there differs, a bar offers a one-tap reload, so nobody keeps working on an
   // old copy a phone or browser held on to.
-  var BATTEN_VERSION = '2027-01-02.2';
+  var BATTEN_VERSION = '2027-01-02.3';
   function checkForNewVersion_(){
     if(!/^https?:/.test(location.protocol)) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache:'no-store' }).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
@@ -2860,6 +2860,12 @@
     var totalWoodFinishArea = 0;
     var totalSteelFinishArea = 0;
     (data.materials||[]).forEach(function(m){
+      if(m.stoneIn){                                                       // stone in the price: the m² of the finished top at its rate card price; bought cut to size, so no waste, finish or labour
+        var si=linkedRate_(m.rateId, 'material'), sr=si && si.rate ? si.rate : m.rateId==='' ? null : matRate_(m.description, 'stone'), sa=0;
+        (m.components||[]).forEach(function(c){ sa+=(c.length_mm||0)*(c.width_mm||0)/1e6*(c.quantity||1); });
+        lineItems.push({ id:uid(), type:'material', description:matLineText_(m), qty:Math.round(sa*10000)/10000, unit:'m²', wastagePct:0, rateId:sr?sr.id:null, unitPrice:sr?Number(sr.price)||0:0, stoneIn:true, suggestedRateId:null, suggestedScore:null, sizeMissing:!(sa>0) });
+        return;
+      }
       if(isStone_(m.description)){                                         // size only: no price, no rate, no finish or labour
         var sq=0, unsized=!(m.components||[]).length; (m.components||[]).forEach(function(c){ var a=c.shape==='round' ? c.diameter_mm*c.diameter_mm : c.length_mm*c.width_mm; if(a>0) sq+=a/1e6*(c.quantity||1); else unsized=true; });
         lineItems.push({ id:uid(), type:'material', description:matLineText_(m), qty:Math.round(sq*10000)/10000, unit:'m²', wastagePct:0, rateId:null, unitPrice:0, suggestedRateId:null, suggestedScore:null, sizeMissing:unsized });
@@ -3494,7 +3500,9 @@
     var t=String(name||'').split(' — ')[0];
     return /\b(stone|sandstone|limestone|marble|granite|quartz|quartzite|travertine|terrazzo|onyx|caesarstone|dekton|neolith)\b/i.test(t) && !/melamine|veneer|mdf|laminate|board|paint|glue|adhesive|sealer|polish|fabric|foam/i.test(t);
   }
-  function isStoneLine_(i){ return !!i && i.type==='material' && isStone_(i.description); }
+  // Unless the design has it in the price (Shane, 2 Jan 2027: the Chelsea pedestal "including stone and excluding stone"): then the line
+  // carries `stoneIn`, is priced from the rate card and is a line like any other.
+  function isStoneLine_(i){ return !!i && i.type==='material' && !i.stoneIn && isStone_(i.description); }
   function stoneOut_(j){ return ((j&&j.lineItems)||[]).filter(function(i){ return isStoneLine_(i) && !(Number(i.unitPrice)>0); }); }
   function stoneNoteHtml_(j){
     var L=stoneOut_(j); return L.length ? '<div class="stone-note"><b>This price excludes stone.</b> Charge it separately: '+L.map(function(i){ return esc(i.description)+(Number(i.qty)>0?' ('+(Math.round(i.qty*100)/100)+' '+esc(i.unit||'m²')+')':''); }).join('; ')+'.</div>' : '';
@@ -4320,7 +4328,7 @@
       var spec=res.design.spec, build=function(s){ return window.BattenDrawings.sheets(s, {}).model; }, model=build(spec), refs={};
       (function walk(o){ if(!o || typeof o!=='object') return; if(!Array.isArray(o) && o.material!=null && o.code) refs[String(o.code).trim()]=1; Object.keys(o).forEach(function(k){ if(k!=='revisions' && k!=='notes') walk(o[k]); }); })(spec);
       // a mirror has no colour to choose (Shane, 29 Dec 2026): it keeps what the design says
-      var rows=model.materials.filter(function(m){ return refs[m.code] && !m.hidden && !/\b(mirror|foam)\b/i.test(m.material||''); }).map(function(m){ return { code:m.code, material:m.material, kind:m.material ? colourKind_(m.material) : 'text', colour:m.colour||'', finish:m.finish||'' }; });
+      var rows=model.materials.filter(function(m){ return refs[m.code] && !m.hidden && !m.stoneIn && !/\b(mirror|foam)\b/i.test(m.material||''); }).map(function(m){ return { code:m.code, material:m.material, kind:m.material ? colourKind_(m.material) : 'text', colour:m.colour||'', finish:m.finish||'' }; });
       var woods=rows.filter(function(r){ return r.kind==='wood'; }).length;
       el.innerHTML='<div class="label" style="margin-bottom:4px;">Colour and finish for this order</div>'+rows.map(function(r){
         var parts=[]; (model.parts||[]).forEach(function(p){ if(p.code===r.code && parts.indexOf(p.name)===-1) parts.push(p.name); });
@@ -4671,7 +4679,7 @@
   // What the design costs, as a fingerprint: materials, sizes and hardware, then the quantity ("<hash>|q4"; the server swaps
   // the quantity part when an order is made from the range). Colours and wording don't count.
   function designCostKey_(spec, model, range){
-    var x=designToExtraction_(spec, model), t=JSON.stringify([x.materials.map(function(m){ return [m.description, m.components.map(function(c){ return [c.shape,c.length_mm,c.width_mm,c.thickness_mm,c.diameter_mm,c.height_mm,c.quantity]; })]; }), x.hardware.map(function(h){ return [h.description,h.quantity]; })].concat((x.finishOnly||[]).map(function(f){ return f.area; })));
+    var x=designToExtraction_(spec, model), t=JSON.stringify([x.materials.map(function(m){ return [m.description, m.components.map(function(c){ return [c.shape,c.length_mm,c.width_mm,c.thickness_mm,c.diameter_mm,c.height_mm,c.quantity]; })]; }), x.hardware.map(function(h){ return [h.description,h.quantity]; })].concat((x.finishOnly||[]).map(function(f){ return f.area; })).concat(x.materials.some(function(m){ return m.stoneIn; }) ? ['stone in'] : []));
     var a=5381, b=52711; for(var i=0;i<t.length;i++){ var c=t.charCodeAt(i); a=((a*33)^c)>>>0; b=((b*31)+c)>>>0; }
     return a.toString(36)+b.toString(36)+'|q'+(range?1:Number(spec.quantity)||1);
   }
@@ -4752,6 +4760,7 @@
       var tol=/^\s*m\s*(³|3)/i.test(li.unit||'') ? 0.00002 : 0.005;                // solid wood: 0.005 m³ is already more than R200 of oak
       if(Math.abs(f.srcQty-was)>tol){ r.changed.push({ d:li.description, unit:li.unit, from:Number(li.qty)||0, to:f.qty }); c.qty=f.qty; c.sizeMissing=f.sizeMissing; }
       if(!li.srcDesc || li.srcDesc===li.description) c.description=f.description;      // wording nobody changed follows the design's colour
+      if(!!f.stoneIn!==!!c.stoneIn){ if(f.stoneIn) c.stoneIn=true; else { delete c.stoneIn; c.rateId=null; c.unitPrice=0; r.changed.push({ d:f.description+' (no longer in the price)', unit:li.unit, from:Number(li.qty)||0, to:f.qty }); } }
       if(!c.rateId && !(Number(c.unitPrice)>0) && f.rateId && Number(f.unitPrice)>0){ c.rateId=f.rateId; c.unitPrice=f.unitPrice; r.priced.push({ d:c.description, name:f.asLast, price:f.unitPrice, unit:c.unit }); }      // never had a price
       c.srcKey=key; c.srcQty=f.srcQty; c.srcDesc=f.description; r.lines.push(c);
     });
@@ -4772,7 +4781,7 @@
       // start with only where nobody typed other hours / for a range product, whose list price is today's rate card anyway.
       var labs=m.hand.filter(function(x){ return x.type==='labour'; }), L=labs.length===1 && lab ? labs[0] : null, sent=!!(q.approved||q.sageQuoteId||q.clientSentAt);
       var labCh=!!L && Math.abs(lab.qty-labQ*times)>0.005, labOwn=!!L && (labQ>0 || L.srcQty!=null) && !(L.srcQty!=null ? Math.abs(labQ-L.srcQty)<0.006 : Math.abs(labQ*times-c.bom.labourPlain)<0.02*Math.max(1,c.qty));
-      var rch=m.lines.filter(function(x){ var t=x.rateId && !isStone_(x.description) && rates.find(function(y){ return y.id===x.rateId; }); return t && Number(t.price)>0 && Math.abs(Number(t.price)-(Number(x.unitPrice)||0))>0.004; })
+      var rch=m.lines.filter(function(x){ var t=x.rateId && !isStoneLine_(x) && rates.find(function(y){ return y.id===x.rateId; }); return t && Number(t.price)>0 && Math.abs(Number(t.price)-(Number(x.unitPrice)||0))>0.004; })
         .map(function(x){ return { x:x, was:Number(x.unitPrice)||0, now:Number(rates.find(function(y){ return y.id===x.rateId; }).price) }; });
       // The solid wood markup (30 Dec 2026): offered while this price has none, or another figure than the settings. Ticked to start with
       // unless the client has it, or someone typed the markup or the price.
@@ -9730,7 +9739,7 @@
         { title:'Drawer faces', path:'frontBoard', fields: MAT_() },
         { title:'Drawer boxes', path:'drawerBox', fields: MAT_(EDGING_) },
         { title:'Runners & knobs', fields:[['runners.item','Runner','text'],['runners.boxLength','Drawer box length (only what fits the runner)','boxlen'],['runners.sideGap','Box clearance each side (mm; blank = right for Blum: 4 in 17 mm board, 5 in 16 mm)','number'],['runners.boxRaise','Box sits above rail/base (mm)','number'],['handles.item','Knob / handle','text'],['handles.fromTop','Knob from top of face (mm)','number']] },
-        { title:'Stone top', path:'stoneTop', fields: MAT_([['notchClearance','Notch clearance round the legs (mm)','number']]) }
+        { title:'Stone top', path:'stoneTop', fields: [['inPrice','Stone in our price?','select',{options:[['','No, charged separately'],['yes','Yes, at the rate card price']]}]].concat(MAT_([['notchClearance','Notch clearance round the legs (mm)','number']])) }
       ]
     },
     table: {
@@ -10001,12 +10010,13 @@
       if(r.category!=='material' || !r.name || seen[r.name.toLowerCase()]) return false;
       if(!MAT_UNITS_OK_.test(String(r.unit||'').trim())) return false;              // not consumables (soap, cleaner)
       if(kind==='edging' ? !/edg/i.test(r.name) : /edg/i.test(r.name)) return false;
+      if(kind==='stone' && !isStone_(r.name) && !/stone/i.test(r.subcategory||'')) return false;      // a stone top that is in the price
       if(kind==='box' && (!/^1[67]$/.test(String(matThick_(r.name))) || planeable_(r.name) || /^m$/i.test(String(r.unit||'').trim()))) return false;      // drawer boxes: 16 or 17 mm board, never thicker (Shane, 30 Dec 2026); not a 16 mm bar
       seen[r.name.toLowerCase()]=1; return true;
     }).sort(function(a,b){ return a.name.localeCompare(b.name); });
   }
   var STONE_ANY_='Stone top';                                             // in every material list: thickness typed, stone named under Colour
-  function matOff_(v, kind){ return !!v && !!(rates && rates.length) && !isStone_(v) && !matRate_(v, kind); }
+  function matOff_(v, kind){ return !!v && !!(rates && rates.length) && (kind==='stone' || !isStone_(v)) && !matRate_(v, kind); }
   function matRate_(name, kind){
     var n=normalize(name); if(!n) return null;
     var same=function(k, f){ var w=f(name); return matPool_(k).filter(function(r){ return f(r.name)===w; })[0]; }, words=function(x){ return normalize(x).split(' ').sort().join(' '); };
@@ -10030,10 +10040,10 @@
     if(!(rates && rates.length)) return '<option value="'+esc(v)+'" selected>'+esc(v||'Loading the rate card…')+'</option>';
     var known=v ? matRate_(v, kind) : null, pool=matPool_(kind);
     var inGroup=function(r){ return !group || matGroupOf_(r)===group; };
-    var opt=function(r){ return '<option value="'+esc(r.name)+'"'+(known && known.id===r.id?' selected':'')+'>'+esc(r.name)+(isStone_(r.name)?' (not in the price)':'')+'</option>'; };
-    var stone=kind==='edging' || kind==='box' ? '' : '<option value="'+STONE_ANY_+'"'+(v===STONE_ANY_?' selected':'')+'>Stone top (any stone, not in the price)</option>';
+    var opt=function(r){ return '<option value="'+esc(r.name)+'"'+(known && known.id===r.id?' selected':'')+'>'+esc(r.name)+(isStone_(r.name)?(kind==='stone' ? ' ('+money(r.price)+' / '+esc(r.unit||'')+')' : ' (not in the price)'):'')+'</option>'; };
+    var stone=kind==='edging' || kind==='box' || kind==='stone' ? '' : '<option value="'+STONE_ANY_+'"'+(v===STONE_ANY_?' selected':'')+'>Stone top (any stone, not in the price)</option>';
     var html='<option value=""'+(!v?' selected':'')+'>'+(group?'Choose a '+esc(group)+' material…':'Choose from the rate card…')+'</option>'+
-      (v && !known && v!==STONE_ANY_ ? '<option value="'+esc(v)+'" selected>'+(isStone_(v) ? esc(v)+' (not in the price)' : '⚠ '+esc(v)+(kind==='box' && matRate_(v) ? ': drawer boxes are 16 or 17 mm, pick one' : ': not on the rate card, pick one'))+'</option>' : '')+
+      (v && !known && v!==STONE_ANY_ ? '<option value="'+esc(v)+'" selected>'+(isStone_(v) && kind!=='stone' ? esc(v)+' (not in the price)' : '⚠ '+esc(v)+(kind==='box' && matRate_(v) ? ': drawer boxes are 16 or 17 mm, pick one' : ': not on the rate card, pick one'))+'</option>' : '')+
       (known && !inGroup(known) ? '<option value="'+esc(known.name)+'" selected>Now: '+esc(known.name)+'</option>' : '');
     if(group) return html+pool.filter(inGroup).map(opt).join('')+stone;
     return html+matGroups_(kind).map(function(g){
@@ -10044,7 +10054,7 @@
     var off = matOff_(v, kind);
     var known = v && rates && rates.length ? matRate_(v, kind) : null, group = known ? matGroupOf_(known) : '';
     var sel='<select '+attrs+' data-mat="'+kind+'"'+(off?' class="dsg-mat-off"':'')+'>'+matOptionsHtml_(kind, v, group)+'</select>';
-    if(kind==='edging') return sel;                                     // edging is one short list
+    if(kind==='edging' || kind==='stone') return sel;                   // one short list
     return '<span class="dsg-mat-pick"><select class="dsg-mat-group" title="Filter like the rate card">'+matGroupOptionsHtml_(kind, group)+'</select>'+sel+'</span>';
   }
   // the subcategory box re-filters the material box beside it (the material itself only changes when one is picked)
@@ -10112,7 +10122,7 @@
   function refreshBoxLen_(){ var el=document.querySelector('#dsg-form [data-boxlen]'); if(!el || !design_) return; var h=boxLenHtml_(design_.spec); if(el.dataset.was!==h){ el.dataset.was=h; el.innerHTML=h; } }
   // names the design uses that are not rate card materials (only what is really drawn: hidden options don't count)
   function designOffCard_(data){
-    var out=[]; (data.materials||[]).forEach(function(m){ if(!isStone_(m.description) && !matRate_(m.description, m.unitHint==='m'?'edging':'material') && out.indexOf(m.description)===-1) out.push(m.description); });
+    var out=[]; (data.materials||[]).forEach(function(m){ if((m.stoneIn || !isStone_(m.description)) && !matRate_(m.description, m.stoneIn?'stone':m.unitHint==='m'?'edging':'material') && out.indexOf(m.description)===-1) out.push(m.description); });
     return out;
   }
   // Tick boxes, one per compartment (Shane, 29 Dec 2026: "allow to select which compartments get holes"). All ticked = nothing
@@ -10130,14 +10140,15 @@
     var v = type==='intlist' ? (value||[]).join(',') : (value==null?'':value);
     if(type==='select') return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span><select data-path="'+esc(path)+'" data-type="select">'+
       (opts.options||[]).map(function(o){ return '<option value="'+esc(o[0])+'"'+(String(v||opts.options[0][0])===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select></label>';
-    var matKind = type==='text' && /(^|\.)(material|edging)$/.test(path) && path!=='stoneTop.material' && !(opts||{}).readonly ? (/edging$/.test(path) ? 'edging' : /^(drawerBox|drawers\.box|boxBoard)\.material$/.test(path) ? 'box' : 'material') : null;
+    var stIn = path==='stoneTop.material' && ((design_.spec||{}).stoneTop||{}).inPrice==='yes';
+    var matKind = stIn ? 'stone' : type==='text' && /(^|\.)(material|edging)$/.test(path) && path!=='stoneTop.material' && !(opts||{}).readonly ? (/edging$/.test(path) ? 'edging' : /^(drawerBox|drawers\.box|boxBoard)\.material$/.test(path) ? 'box' : 'material') : null;
     var hwKind = type==='text' && design_ ? hwKindFor_(path, design_.spec) : '';
     var input = hwKind ? hwSelectHtml_(hwKind, v, path) : matKind
       ? matSelectHtml_(matKind, v, 'data-path="'+esc(path)+'" data-type="text"')
       : type==='textarea'
       ? '<textarea data-path="'+esc(path)+'" data-type="'+type+'" rows="3">'+esc(v)+'</textarea>'
       : '<input type="'+(type==='number'?'number':'text')+'" data-path="'+esc(path)+'" data-type="'+type+'" value="'+esc(v)+'"'+(type==='number'?' step="any"':'')+((opts||{}).readonly?' readonly title="Set by the material" class="dsg-from-mat"':'')+(type==='text' && /(^|\.)(material|edging)$/.test(path)?' list="dsg-mat-list" autocomplete="off"':'')+(type==='text' && /(leg|top|clip|insert|other)Item$|(^|\.)hanging$/.test(path)?' list="dsg-hw-list" autocomplete="off"':'')+(/finish$/.test(path)?' placeholder="e.g. oil, or stain + 2 coats matt varnish"':'')+'>';
-    return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span>'+input+(path==='stoneTop.material'?'<span class="sub" style="display:block;margin-top:4px;">Type any stone. It is not in the price: charge it separately.</span>':'')+(path==='ring.material'?'<span class="sub" id="dsg-ring-m2" style="margin-top:3px;display:block;">'+ringNote_()+'</span>':'')+'</label>';
+    return '<label class="field dsg-field"><span class="label">'+esc(label)+'</span>'+input+(path==='stoneTop.material'?'<span class="sub" style="display:block;margin-top:4px;">'+(stIn ? 'In the price: the m² of the top at the rate card price. Another stone? Add it under Rate card first.' : 'Type any stone. It is not in the price: charge it separately.')+'</span>':'')+(path==='ring.material'?'<span class="sub" id="dsg-ring-m2" style="margin-top:3px;display:block;">'+ringNote_()+'</span>':'')+'</label>';
   }
   function renderDesignEditor_(){
     var host=document.getElementById('dsg-editor'); if(!host || !design_) return;
@@ -10820,7 +10831,7 @@
       if(p.share) c.length_mm=p.length*p.share;    // thin foam: so many out of one slab
       if(p.layers>1) c.layers=p.layers;            // laminated: costed as that many boards of the size picked
       if(p.noFinish) c.noFinish=true;            // glued on another part: that part is already counted for the finish
-      c.name=p.name; mat(p.material, colourOf[p.code]).components.push(c);
+      c.name=p.name; var mm=mat(p.material, colourOf[p.code]); mm.components.push(c); if(p.stoneIn) mm.stoneIn=true;
     });
     (m.steel||[]).forEach(function(b){
       var t=b.t||(spec.base&&spec.base.tube)||25, w=b.w||t;
@@ -10897,7 +10908,7 @@
       (model.totals||[]).forEach(function(t){ if(t.material===name) add(t.code); });
       return c.join(', ');
     };
-    return (data.materials||[]).map(function(m, i){ return { kind:'material', idx:i, name:m.description, uses:(m.unitHint==='m'?'Edging ':'')+used(m.description) }; }).filter(function(r){ return !isStone_(r.name); })
+    return (data.materials||[]).map(function(m, i){ return { kind:'material', idx:i, name:m.description, uses:(m.unitHint==='m'?'Edging ':'')+used(m.description), stoneIn:m.stoneIn }; }).filter(function(r){ return r.stoneIn || !isStone_(r.name); })
       .concat((data.hardware||[]).map(function(h, i){ return { kind:'hardware', idx:i, name:h.description, uses:'Hardware × '+(h.quantity||1) }; }).filter(function(r){ return !plateWithHinge_(r.name); }))
       .map(function(r){ r.guess=designRateGuess_(r.kind, r.name); return r; });
   }
